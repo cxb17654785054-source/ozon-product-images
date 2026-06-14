@@ -1115,6 +1115,7 @@ async def get_manual_image_selection(product_id: int):
             "product_id": product_id,
             "selection_path": str(selection_path),
             "selected_urls": [],
+            "selected_count": 0,
             "updated_at": None,
             "message": "no manual selection saved yet",
         }
@@ -1122,11 +1123,13 @@ async def get_manual_image_selection(product_id: int):
         data = json.loads(selection_path.read_text(encoding="utf-8"))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"manual_selection.json parse failed: {e}")
+    selected_urls = data.get("selected_urls") or []
     return {
         "success": True,
         "product_id": product_id,
         "selection_path": str(selection_path),
-        "selected_urls": data.get("selected_urls") or [],
+        "selected_urls": selected_urls,
+        "selected_count": len(selected_urls),
         "updated_at": data.get("updated_at"),
         "message": "manual selection loaded",
     }
