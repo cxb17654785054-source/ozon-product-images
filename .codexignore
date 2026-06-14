@@ -1,0 +1,57 @@
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python / Node environments
+.venv/
+venv/
+env/
+node_modules/
+__pycache__/
+.pytest_cache/
+
+# Temporary files
+tmp*/
+.tmp/
+pytest*/
+.pytest_tmp*/
+*.tmp
+*.bak
+
+# Runtime data
+data/
+logs/
+debug_data/
+debug_images/
+debug_*/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.har
+
+# Browser profiles
+Chrome*/
+User Data/
+Preferences
+chrome_cdp_profile/
+chrome_collection_plugin_profile*/
+
+# Media / large binary outputs
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.zip
+*.7z
+*.rar
+
+# Large or historical docs
+todos.md
+PROJECT_LANDING_PLAN.md

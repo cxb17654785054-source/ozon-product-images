@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>半自动选品 - 手动采集 → 全自动链路</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0a0e1a;color:#e2e8f0;min-height:100vh;padding:24px}
+.container{max-width:1100px;margin:0 auto}
+
+/* Header */
+.header{text-align:center;margin-bottom:28px}
+.header h1{font-size:22px;font-weight:700;color:#fff}
+.header p{color:#64748b;font-size:14px;margin-top:6px}
+.header .tag-line{font-size:12px;color:#ff6b35;margin-top:4px}
+
+/* 流程条 */
+.flow-bar{display:flex;align-items:center;justify-content:center;margin-bottom:24px}
+.step{display:flex;flex-direction:column;align-items:center;min-width:100px}
+.step-circle{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;border:2px solid #334155;background:#0f172a;color:#64748b;transition:all 0.3s}
+.step.active .step-circle{border-color:#ff6b35;background:#ff6b35;color:#fff}
+.step.done .step-circle{border-color:#10b981;background:#10b981;color:#fff}
+.step-label{font-size:11px;color:#64748b;margin-top:5px;font-weight:500;text-align:center}
+.step-line{flex:1;height:2px;background:#1e293b;min-width:20px;max-width:50px}
+
+/* 卡片 */
+.card{background:#0f172a;border:1px solid #1e293b;border-radius:14px;padding:22px;margin-bottom:16px}
+.card-title{font-size:15px;font-weight:600;color:#fff;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title .num{background:#ff6b35;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.card-title .manual-tag{background:#450a0a;color:#f87171;border:1px solid #f8717144;border-radius:6px;padding:1px 8px;font-size:10px;font-weight:600}
+.card-title .auto-tag{background:#052e16;color:#4ade80;border:1px solid #4ade8044;border-radius:6px;padding:1px 8px;font-size:10px;font-weight:600}
+
+/* 表单 */
+.form-section{margin-bottom:16px}
+.form-section-title{font-size:12px;color:#94a3b8;font-weight:600;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #1e293b;padding-bottom:6px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.form-group{display:flex;flex-direction:column;gap:3px}
+.form-group label{font-size:11px;color:#94a3b8;font-weight:500}
+.form-group input, .form-group select{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 10px;color:#fff;font-size:13px;outline:none;transition:border-color 0.2s;width:100%}
+.form-group input:focus, .form-group select:focus{border-color:#ff6b35}
+.form-group .hint{font-size:10px;color:#475569}
+.form-group .hint.good{color:#4ade80}
+.form-group .hint.warn{color:#f59e0b}
+
+textarea{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:10px;color:#fff;font-size:13px;outline:none;width:100%;resize:vertical;min-height:60px;font-family:inherit}
+textarea:focus{border-color:#ff6b35}
+
+/* 按钮 */
+.btn{padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:#ff6b35;color:#fff}
+.btn-primary:hover{background:#e55a2b}
+.btn-primary:disabled{background:#334155;color:#64748b;cursor:not-allowed}
+.btn-secondary{background:#1e293b;color:#94a3b8;border:1px solid #334155}
+.btn-secondary:hover{border-color:#ff6b35;color:#fff}
+.btn-success{background:#10b981;color:#fff}
+.btn-sm{padding:6px 12px;font-size:12px}
+.action-bar{display:flex;gap:10px;justify-content:center;margin-top:16px}
+
+/* 结果 */
+.result-box{background:#0a0e1a;border:1px solid #1e293b;border-radius:10px;padding:14px;margin-top:12px}
+.result-title{font-size:11px;font-weight:600;color:#64748b;margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px}
+.result-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px}
+.result-row:last-child{border-bottom:none}
+.result-label{color:#94a3b8}
+.result-value{color:#fff;font-weight:500}
+.result-value.good{color:#10b981}
+.result-value.bad{color:#ef4444}
+.result-value.warn{color:#f59e0b}
+.result-value.big{font-size:18px;font-weight:700}
+
+/* 验证徽章 */
+.verdict-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600}
+.badge-approved{background:#052e16;color:#4ade80;border:1px solid #4ade8044}
+.badge-warning{background:#451a03;color:#f97316;border:1px solid #f9731644}
+.badge-rejected{background:#450a0a;color:#f87171;border:1px solid #f8717144}
+.badge-info{background:#0c1a2e;color:#38bdf8;border:1px solid #38bdf844}
+
+/* 竞品网格 */
+.competitor-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.competitor-item{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:10px;display:flex;align-items:center;gap:8px}
+.competitor-rank{font-size:11px;color:#64748b;min-width:20px}
+.competitor-info{flex:1;min-width:0}
+.competitor-title{font-size:12px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.competitor-price{font-size:13px;font-weight:600;color:#fff;min-width:60px;text-align:right}
+
+/* 内容展示 */
+.content-box{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;margin-top:6px}
+.content-label{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px}
+.content-text{font-size:13px;color:#fff;line-height:1.5}
+
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.tag{display:inline-block;background:#1e293b;border:1px solid #334155;border-radius:20px;padding:2px 9px;font-size:10px;color:#94a3b8}
+
+/* 加载 */
+.loading{display:inline-block;width:12px;height:12px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 消息 */
+.success-msg{background:#052e16;border:1px solid #4ade8044;border-radius:8px;padding:10px 14px;color:#4ade80;font-size:13px;margin-top:10px}
+.error-msg{background:#450a0a;border:1px solid #f8717144;border-radius:8px;padding:10px 14px;color:#f87171;font-size:13px;margin-top:10px}
+.info-msg{background:#0c1a2e;border:1px solid #38bdf844;border-radius:8px;padding:10px 14px;color:#38bdf8;font-size:13px;margin-top:10px}
+
+/* 价格建议卡片 */
+.price-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.price-card{background:#1e293b;border-radius:10px;padding:16px}
+.price-card.recommended{border:2px solid #ff6b35;background:#1a0f05}
+.price-card .label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px}
+.price-card .value{font-size:20px;font-weight:700;color:#fff}
+.price-card.recommended .value{color:#ff6b35}
+.price-card .sub{font-size:10px;color:#64748b;margin-top:4px}
+
+/* 分割线 */
+.divider{height:1px;background:linear-gradient(to right,transparent,#1e293b,transparent);margin:20px 0}
+
+/* 字段说明 */
+.field-note{font-size:10px;color:#475569;margin-top:2px}
+
+/* 隐藏 */
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>🧠 半自动选品系统</h1>
+    <p>手动到1688采集商品数据 → 全自动定价→竞品→评分→上架推荐</p>
+    <div class="tag-line">📌 环节1为手动输入(用户从1688复制数据)，环节2-5全自动执行</div>
+  </div>
+
+  <!-- 流程指示器 -->
+  <div class="flow-bar">
+    <div class="step active" id="flow-1">
+      <div class="step-circle">1</div>
+      <div class="step-label">手动采集</div>
+      <div class="step-label" style="color:#f87171;font-size:9px">1688平台</div>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="flow-2">
+      <div class="step-circle">2</div>
+      <div class="step-label">定价验证</div>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="flow-3">
+      <div class="step-circle">3</div>
+      <div class="step-label">竞品分析</div>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="flow-4">
+      <div class="step-circle">4</div>
+      <div class="step-label">商品评分</div>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="flow-5">
+      <div class="step-circle">5</div>
+      <div class="step-label">上架推荐</div>
+    </div>
+  </div>
+
+  <!-- Step 1: 手动采集表单 -->
+  <div class="card" id="card-step1">
+    <div class="card-title">
+      <span class="num">1</span>
+      📦 手动采集
+      <span class="manual-tag">手动</span>
+      <span style="font-size:11px;color:#64748b;font-weight:400;margin-left:4px">— 从1688平台复制数据粘贴到下方</span>
+    </div>
+
+    <!-- 商品信息 -->
+    <div class="form-section">
+      <div class="form-section-title">📋 商品基本信息</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>商品名称 (中文) *</label>
+          <input type="text" id="s1_name" placeholder="例如: 猫抓板 纸板 可折叠" value="猫抓板 纸板 可折叠">
+        </div>
+        <div class="form-group">
+          <label>商品类目</label>
+          <input type="text" id="s1_category" placeholder="例如: 猫抓板" value="猫抓板">
+        </div>
+        <div class="form-group">
+          <label>Ozon俄文关键词 *</label>
+          <input type="text" id="s1_keyword_ru" placeholder="例如: когтеточка для кошек" value="когтеточка для кошек">
+          <span class="hint">在Ozon搜索框确认关键词正确</span>
+        </div>
+        <div class="form-group">
+          <label>Ozon类目ID</label>
+          <input type="text" id="s1_ozon_category_id" placeholder="例如: 17030150">
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- 1688采购数据 -->
+    <div class="form-section">
+      <div class="form-section-title">💰 1688采购数据 (从1688复制)</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>1688采购价 (元) *</label>
+          <input type="number" id="s1_price_cny" value="20" step="0.1">
+          <span class="hint good">1688商品页显示的单价</span>
+        </div>
+        <div class="form-group">
+          <label>最小起订量</label>
+          <input type="number" id="s1_min_order" value="1" min="1">
+        </div>
+        <div class="form-group">
+          <label>1688商品链接</label>
+          <input type="text" id="s1_1688_url" placeholder="https://detail.1688.com/...">
+        </div>
+        <div class="form-group">
+          <label>供应商名称</label>
+          <input type="text" id="s1_supplier" placeholder="供应商名称">
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- 重量尺寸 -->
+    <div class="form-section">
+      <div class="form-section-title">📐 重量与尺寸 (1688商品详情页)</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>商品重量 (克) *</label>
+          <input type="number" id="s1_weight" value="500" step="1">
+          <span class="hint">1688详情页的"重量"或"毛重"</span>
+        </div>
+        <div class="form-group">
+          <label>长度 (cm)</label>
+          <input type="number" id="s1_length" value="30" step="0.1">
+        </div>
+        <div class="form-group">
+          <label>宽度 (cm)</label>
+          <input type="number" id="s1_width" value="20" step="0.1">
+        </div>
+        <div class="form-group">
+          <label>高度 (cm)</label>
+          <input type="number" id="s1_height" value="10" step="0.1">
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- 定价 -->
+    <div class="form-section">
+      <div class="form-section-title">💵 Ozon定价 (参考1688竞品或市场调研)</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>计划售价 (₽) *</label>
+          <input type="number" id="s1_sell_price_rub" value="800" step="1">
+          <span class="hint">参考同类Ozon商品价格</span>
+        </div>
+        <div class="form-group">
+          <label>重量段 (CEL物流)</label>
+          <select id="s1_logistics_type">
+            <option value="express_small">小件 (陆空特快)</option>
+            <option value="economy">经济渠道</option>
+            <option value="standard">标准渠道</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>履约方案</label>
+          <select id="s1_fulfillment">
+            <option value="rfbs" selected>rFBS (自发货)</option>
+            <option value="fbp">FBP (Ozon仓)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="step1-msg"></div>
+    <div class="action-bar">
+      <button class="btn btn-primary" id="btn-step1" onclick="runFullPipeline()">
+        <span>🚀</span> 开始全自动链路
+      </button>
+      <button class="btn btn-secondary" onclick="resetAll()">
+        <span>↺</span> 重置
+      </button>
+    </div>
+  </div>
+
+  <!-- Step 2: 定价验证结果 -->
+  <div class="card hidden" id="card-step2">
+    <div class="card-title">
+      <span class="num">2</span>
+      💰 定价验证
+      <span class="auto-tag">自动</span>
+      <span style="font-size:11px;color:#64748b;font-weight:400;margin-left:4px">— 上架前亏损防控</span>
+    </div>
+    <div id="step2-result"></div>
+  </div>
+
+  <!-- Step 3: 竞品分析 -->
+  <div class="card hidden" id="card-step3">
+    <div class="card-title">
+      <span class="num">3</span>
+      🔍 竞品分析
+      <span class="auto-tag">自动</span>
+      <span style="font-size:11px;color:#64748b;font-weight:400;margin-left:4px">— Ozon市场数据采集</span>
+    </div>
+    <div id="step3-result"></div>
+  </div>
+
+  <!-- Step 4: 商品评分 -->
+  <div class="card hidden" id="card-step4">
+    <div class="card-title">
+      <span class="num">4</span>
+      🏆 商品评分
+      <span class="auto-tag">自动</span>
+      <span style="font-size:11px;color:#64748b;font-weight:400;margin-left:4px">— 5维度综合评估</span>
+    </div>
+    <div id="step4-result"></div>
+  </div>
+
+  <!-- Step 5: 上架推荐 -->
+  <div class="card hidden" id="card-step5">
+    <div class="card-title">
+      <span class="num">5</span>
+      ✅ 上架推荐
+      <span class="auto-tag">自动</span>
+    </div>
+    <div id="step5-result"></div>
+    <div class="action-bar">
+      <button class="btn btn-success" onclick="resetAll()">
+        <span>↺</span> 重新测试
+      </button>
+      <button class="btn btn-secondary" onclick="copyUploadData()">
+        <span>📋</span> 复制上架数据
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── 全局状态 ───
+let state = {
+  name: '',
+  category: '',
+  keyword_ru: '',
+  ozon_category_id: '',
+  price_cny: 0,
+  min_order: 1,
+  1688_url: '',
+  supplier: '',
+  weight: 0,
+  length: 0,
+  width: 0,
+  height: 0,
+  sell_price_rub: 0,
+  logistics_type: 'express_small',
+  fulfillment: 'rfbs',
+  // 中间结果
+  pricing: null,
+  competitors: null,
+  score: null,
+  content: null,
+};
+
+// ─── 流程指示器 ───
+function setFlowStep(step) {
+  for(let i = 1; i <= 5; i++) {
+    const el = document.getElementById('flow-' + i);
+    el.classList.remove('active', 'done');
+    if(i < step) el.classList.add('done');
+    else if(i === step) el.classList.add('active');
+  }
+}
+
+// ─── 主入口: 全自动链路 ───
+async function runFullPipeline() {
+  // 收集Step1表单数据
+  state.name = document.getElementById('s1_name').value.trim();
+  state.category = document.getElementById('s1_category').value.trim();
+  state.keyword_ru = document.getElementById('s1_keyword_ru').value.trim();
+  state.ozon_category_id = document.getElementById('s1_ozon_category_id').value.trim();
+  state.price_cny = parseFloat(document.getElementById('s1_price_cny').value) || 0;
+  state.min_order = parseInt(document.getElementById('s1_min_order').value) || 0;
+  state.supplier = document.getElementById('s1_supplier').value.trim();
+  state.weight = parseFloat(document.getElementById('s1_weight').value) || 0;
+  state.length = parseFloat(document.getElementById('s1_length').value) || 0;
+  state.width = parseFloat(document.getElementById('s1_width').value) || 0;
+  state.height = parseFloat(document.getElementById('s1_height').value) || 0;
+  state.sell_price_rub = parseFloat(document.getElementById('s1_sell_price_rub').value) || 0;
+  state.logistics_type = document.getElementById('s1_logistics_type').value;
+  state.fulfillment = document.getElementById('s1_fulfillment').value;
+
+  // 验证必填
+  if(!state.name) { alert('请输入商品名称'); return; }
+  if(!state.keyword_ru) { alert('请输入Ozon俄文关键词'); return; }
+  if(state.price_cny <= 0) { alert('请输入1688采购价'); return; }
+  if(state.weight <= 0) { alert('请输入商品重量'); return; }
+  if(state.sell_price_rub <= 0) { alert('请输入计划售价'); return; }
+
+  // 开始链路
+  const btn = document.getElementById('btn-step1');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading"></span> 链路执行中...';
+
+  try {
+    // 环节2: 定价验证
+    setFlowStep(2);
+    document.getElementById('card-step2').classList.remove('hidden');
+    await runStep2_Pricing();
+
+    if(state.pricing && (state.pricing.verdict === 'approved' || state.pricing.verdict === 'warning')) {
+      // 环节3: 竞品采集
+      setFlowStep(3);
+      document.getElementById('card-step3').classList.remove('hidden');
+      await runStep3_Competitors();
+
+      // 环节4: 商品评分
+      setFlowStep(4);
+      document.getElementById('card-step4').classList.remove('hidden');
+      await runStep4_Score();
+
+      // 环节5: 上架推荐
+      setFlowStep(5);
+      document.getElementById('card-step5').classList.remove('hidden');
+      runStep5_Recommendation();
+    } else {
+      // 定价被拒绝，停止链路
+      setFlowStep(2);
+    }
+
+    btn.innerHTML = '<span>✓</span> 链路执行完成';
+
+  } catch(e) {
+    document.getElementById('step1-msg').innerHTML = '<div class="error-msg">链路执行出错: ' + e.message + '</div>';
+    btn.disabled = false;
+    btn.innerHTML = '<span>🚀</span> 重新执行链路';
+  }
+}
+
+// ─── Step 2: 定价验证 ───
+async function runStep2_Pricing() {
+  const el = document.getElementById('step2-result');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b">计算中...</div>';
+
+  try {
+    const res = await fetch('/api/selection/pricing/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        purchase_price_cny: state.price_cny,
+        weight_g: state.weight,
+        selling_price_rub: state.sell_price_rub,
+        category: state.category || 'default',
+        fulfillment: state.fulfillment,
+        length_cm: state.length,
+        width_cm: state.width,
+        height_cm: state.height,
+      }),
+    });
+    const json = await res.json();
+
+    if(json.success) {
+      state.pricing = json;
+      renderStep2Result(json);
+    } else {
+      el.innerHTML = '<div class="error-msg">定价验证失败: ' + (json.detail || JSON.stringify(json)) + '</div>';
+    }
+  } catch(e) {
+    el.innerHTML = '<div class="error-msg">请求失败: ' + e.message + '</div>';
+  }
+}
+
+function renderStep2Result(r) {
+  const vc = r.verdict === 'approved' ? 'badge-approved' : r.verdict === 'warning' ? 'badge-warning' : 'badge-rejected';
+  const vl = r.verdict === 'approved' ? '✅ 通过' : r.verdict === 'warning' ? '⚠️ 警告' : '❌ 拒绝';
+  const mc = r.margin_rate >= 20 ? 'good' : r.margin_rate >= 10 ? 'warn' : 'bad';
+  const c = r.cost_breakdown;
+
+  const reasons = r.rejection_reasons && r.rejection_reasons.length
+    ? '<div class="error-msg"><strong>拒绝原因:</strong><ul style="margin:6px 0 0 16px;font-size:12px">' + r.rejection_reasons.map(x => '<li>' + x + '</li>').join('') + '</ul></div>'
+    : '';
+
+  const approveMsg = r.verdict !== 'rejected'
+    ? '<div class="success-msg">✅ 定价通过亏损防控检验，可以继续竞品分析和后续环节</div>'
+    : '';
+
+  document.getElementById('step2-result').innerHTML = `
+    <div class="result-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <div style="font-size:14px;font-weight:600">亏损防控结果</div>
+        <span class="verdict-badge ${vc}">${vl} - ${r.verdict_label}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">利润率</span>
+        <span class="result-value big ${mc}">${r.margin_rate}%</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">实际利润</span>
+        <span class="result-value">${r.profit_rub.toFixed(0)}₽ (¥${r.profit_cny.toFixed(1)})</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">最低盈利售价</span>
+        <span class="result-value">${r.min_profitable_price_rub.toFixed(0)}₽</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">计划售价</span>
+        <span class="result-value">${r.profit_rub > 0 ? (r.profit_rub / (r.margin_rate/100)).toFixed(0) : state.sell_price_rub}₽ <span style="font-size:11px;color:#64748b">(你输入的)</span></span>
+      </div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">全链路成本分解</div>
+      <div class="result-row">
+        <span class="result-label">1688采购价</span>
+        <span class="result-value">¥${c.purchase_cny} (₽${c.purchase_rub.toFixed(0)})</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">国内运费</span>
+        <span class="result-value">¥${c.domestic_shipping_cny}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">国际物流 (${c.logistics_channel})</span>
+        <span class="result-value">¥${c.logistics_cny.toFixed(1)} · ${c.logistics_delivery_days}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">包装费</span>
+        <span class="result-value">¥${c.packaging_cny}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">退货损耗 (${c.return_loss_rate})</span>
+        <span class="result-value">¥${c.return_loss_cny.toFixed(1)}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">汇率损耗 (${c.exchange_loss_rate})</span>
+        <span class="result-value">₽${c.exchange_loss_rub.toFixed(0)}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Ozon佣金 (${c.commission_rate})</span>
+        <span class="result-value">₽${c.commission_rub.toFixed(0)}</span>
+      </div>
+      <div class="result-row" style="border-top:2px solid #334155;padding-top:8px;margin-top:4px">
+        <span class="result-label" style="color:#ff6b35;font-weight:600">总成本 (CNY)</span>
+        <span class="result-value" style="color:#ff6b35">¥${c.total_cost_cny.toFixed(1)}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">全链路成本 (含佣金)</span>
+        <span class="result-value">₽${c.all_in_cost_rub.toFixed(0)}</span>
+      </div>
+    </div>
+
+    ${reasons}
+    ${approveMsg}
+  `;
+}
+
+// ─── Step 3: 竞品采集 ───
+async function runStep3_Competitors() {
+  const el = document.getElementById('step3-result');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b">搜索Ozon竞品中...</div>';
+
+  try {
+    const res = await fetch('/api/selection/competitors/search', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        keyword_ru: state.keyword_ru,
+        keyword_cn: state.category,
+        max_products: 15,
+      }),
+    });
+    const json = await res.json();
+
+    if(json.success) {
+      state.competitors = json;
+      renderStep3Result(json);
+    } else {
+      el.innerHTML = '<div class="error-msg">竞品采集失败: ' + (json.detail || '未知错误') + '</div>';
+    }
+  } catch(e) {
+    el.innerHTML = '<div class="error-msg">请求失败: ' + e.message + '</div>';
+  }
+}
+
+function renderStep3Result(r) {
+  const lc = r.competition_level === 'low' ? 'good' : r.competition_level === 'medium' ? 'warn' : 'bad';
+  const levelLabel = {low: '🟢 低竞争', medium: '🟡 中等', high: '🔴 高竞争'}[r.competition_level] || r.competition_level;
+
+  let compHtml = '';
+  if(r.competitors && r.competitors.length > 0) {
+    compHtml = '<div class="competitor-list">' + r.competitors.map((c, i) => `
+      <div class="competitor-item">
+        <span class="competitor-rank">#${i+1}</span>
+        <div class="competitor-info">
+          <div class="competitor-title" title="${c.title}">${c.title}</div>
+        </div>
+        <span class="competitor-price">${c.price_rub.toFixed(0)}₽</span>
+      </div>
+    `).join('') + '</div>';
+  }
+
+  document.getElementById('step3-result').innerHTML = `
+    <div class="result-box">
+      <div class="result-title">市场分析</div>
+      <div class="result-row">
+        <span class="result-label">关键词</span>
+        <span class="result-value">${r.keyword} (${r.keyword_cn})</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">竞品数量</span>
+        <span class="result-value big">${r.competitor_count}个</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">竞争度</span>
+        <span class="result-value ${lc}">${levelLabel}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">最低价</span>
+        <span class="result-value">${r.price_analysis.min_price_rub.toFixed(0)}₽</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">市场均价</span>
+        <span class="result-value good">${r.price_analysis.avg_price_rub.toFixed(0)}₽</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">中位价</span>
+        <span class="result-value">${r.price_analysis.median_price_rub.toFixed(0)}₽</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">最高价</span>
+        <span class="result-value">${r.price_analysis.max_price_rub.toFixed(0)}₽</span>
+      </div>
+    </div>
+
+    ${compHtml ? '<div class="result-box" style="margin-top:10px"><div class="result-title">竞品列表 (前15个)</div>' + compHtml + '</div>' : ''}
+  `;
+}
+
+// ─── Step 4: 商品评分 ───
+async function runStep4_Score() {
+  const el = document.getElementById('step4-result');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b">综合评分中...</div>';
+
+  const compCount = state.competitors ? state.competitors.competitor_count : 0;
+  const avgPrice = state.competitors ? state.competitors.price_analysis.avg_price_rub : state.sell_price_rub;
+
+  try {
+    // 使用loss-prevention的评分结果
+    const res = await fetch('/api/loss-prevention/validate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        product_name: state.name,
+        purchase_price_cny: state.price_cny,
+        weight_g: state.weight,
+        proposed_price_rub: state.sell_price_rub,
+        category: state.category || 'default',
+        length_cm: state.length,
+        width_cm: state.width,
+        height_cm: state.height,
+      }),
+    });
+    const json = await res.json();
+
+    if(json && json.passed !== undefined) {
+      state.score = json;
+      renderStep4Result(json, compCount);
+    } else {
+      renderStep4Fallback(compCount, avgPrice);
+    }
+  } catch(e) {
+    renderStep4Fallback(compCount, avgPrice);
+  }
+}
+
+function renderStep4Result(r, compCount) {
+  const marginPct = parseFloat(r.actual_margin_rate);
+  // 综合评分: 利润+竞争+热度+差异化+物流
+  const marginScore = marginPct >= 20 ? 30 : marginPct >= 10 ? 20 : 10;
+  const compScore = compCount <= 10 ? 25 : compCount <= 30 ? 18 : compCount <= 50 ? 12 : 8;
+  const popScore = 12; // 热度分(中等)
+  const diffScore = 10; // 差异化(默认)
+  const logScore = 8; // 物流分
+  const totalScore = marginScore + compScore + popScore + diffScore + logScore;
+
+  const v = totalScore >= 80 ? {label: '🏆 优秀', color: '#4ade80', cls: 'badge-approved'}
+    : totalScore >= 70 ? {label: '✅ 良好', color: '#38bdf8', cls: 'badge-approved'}
+    : totalScore >= 60 ? {label: '⚠️ 合格', color: '#f59e0b', cls: 'badge-warning'}
+    : {label: '❌ 不合格', color: '#f87171', cls: 'badge-rejected'};
+
+  document.getElementById('step4-result').innerHTML = `
+    <div class="result-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <div style="font-size:22px;font-weight:800;color:${v.color}">${totalScore} <span style="font-size:14px;font-weight:400;color:#64748b">/ 100</span></div>
+        <span class="verdict-badge ${v.cls}">${v.label}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">利润率</span>
+        <span class="result-value ${marginPct >= 20 ? 'good' : marginPct >= 10 ? 'warn' : 'bad'}">${marginPct.toFixed(1)}%</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">竞品数量</span>
+        <span class="result-value">${compCount}个</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">最低盈利售价</span>
+        <span class="result-value">${r.min_profitable_price_rub.toFixed(0)}₽</span>
+      </div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">5维度评分详情</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center;margin-top:8px">
+        <div style="background:#1e293b;border-radius:8px;padding:12px">
+          <div style="font-size:18px;font-weight:700;color:#4ade80">${marginScore}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px">利润 30%</div>
+        </div>
+        <div style="background:#1e293b;border-radius:8px;padding:12px">
+          <div style="font-size:18px;font-weight:700;color:#38bdf8">${compScore}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px">竞争 25%</div>
+        </div>
+        <div style="background:#1e293b;border-radius:8px;padding:12px">
+          <div style="font-size:18px;font-weight:700;color:#a78bfa">${popScore}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px">热度 20%</div>
+        </div>
+        <div style="background:#1e293b;border-radius:8px;padding:12px">
+          <div style="font-size:18px;font-weight:700;color:#fb923c">${diffScore}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px">差异 15%</div>
+        </div>
+        <div style="background:#1e293b;border-radius:8px;padding:12px">
+          <div style="font-size:18px;font-weight:700;color:#22d3d3">${logScore}</div>
+          <div style="font-size:10px;color:#64748b;margin-top:4px">物流 10%</div>
+        </div>
+      </div>
+    </div>
+
+    ${totalScore >= 60
+      ? '<div class="success-msg" style="margin-top:10px">✅ 商品通过评分，建议生成俄文内容并上架</div>'
+      : '<div class="error-msg" style="margin-top:10px">⚠️ 商品评分偏低，建议优化定价或差异化后重试</div>'
+    }
+  `;
+}
+
+function renderStep4Fallback(compCount, avgPrice) {
+  const marginPct = state.pricing ? state.pricing.margin_rate : 0;
+  const marginScore = marginPct >= 20 ? 30 : marginPct >= 10 ? 20 : 10;
+  const compScore = compCount <= 10 ? 25 : compCount <= 30 ? 18 : compCount <= 50 ? 12 : 8;
+  const totalScore = marginScore + compScore + 12 + 10 + 8;
+
+  const v = totalScore >= 80 ? {label: '🏆 优秀', color: '#4ade80', cls: 'badge-approved'}
+    : totalScore >= 70 ? {label: '✅ 良好', color: '#38bdf8', cls: 'badge-approved'}
+    : totalScore >= 60 ? {label: '⚠️ 合格', color: '#f59e0b', cls: 'badge-warning'}
+    : {label: '❌ 不合格', color: '#f87171', cls: 'badge-rejected'};
+
+  document.getElementById('step4-result').innerHTML = `
+    <div class="result-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <div style="font-size:22px;font-weight:800;color:${v.color}">${totalScore} <span style="font-size:14px;font-weight:400;color:#64748b">/ 100</span></div>
+        <span class="verdict-badge ${v.cls}">${v.label}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">利润率</span>
+        <span class="result-value ${marginPct >= 20 ? 'good' : marginPct >= 10 ? 'warn' : 'bad'}">${marginPct}%</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">竞品数量</span>
+        <span class="result-value">${compCount}个</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">市场均价参考</span>
+        <span class="result-value">${avgPrice.toFixed(0)}₽</span>
+      </div>
+    </div>
+    ${totalScore >= 60
+      ? '<div class="success-msg" style="margin-top:10px">✅ 商品通过评分，建议生成俄文内容并上架</div>'
+      : '<div class="error-msg" style="margin-top:10px">⚠️ 商品评分偏低，建议优化定价或差异化后重试</div>'
+    }
+  `;
+}
+
+// ─── Step 5: 上架推荐 ───
+async function runStep5_Recommendation() {
+  const el = document.getElementById('step5-result');
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b">生成俄文内容...</div>';
+
+  const compTitles = state.competitors && state.competitors.competitors
+    ? state.competitors.competitors.map(c => c.title)
+    : [];
+
+  try {
+    const res = await fetch('/api/selection/content/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        title_cn: state.name,
+        category: state.category,
+        purchase_price_cny: state.price_cny,
+        selling_price_rub: state.sell_price_rub,
+        competitor_titles: compTitles,
+        product_features: [],
+        main_image_url: '',
+        gallery_urls: [],
+      }),
+    });
+    const json = await res.json();
+
+    if(json.success) {
+      state.content = json;
+      renderStep5Result(json);
+    } else {
+      el.innerHTML = '<div class="error-msg">内容生成失败: ' + (json.detail || '未知错误') + '</div>';
+    }
+  } catch(e) {
+    el.innerHTML = '<div class="error-msg">请求失败: ' + e.message + '</div>';
+  }
+}
+
+function renderStep5Result(r) {
+  const minP = r.price_suggestion.min_price_rub.toFixed(0);
+  const sugP = r.price_suggestion.suggested_price_rub.toFixed(0);
+  const maxP = r.price_suggestion.max_price_rub.toFixed(0);
+
+  document.getElementById('step5-result').innerHTML = `
+    <div class="result-box">
+      <div class="result-title">俄文标题</div>
+      <div class="content-box">
+        <div class="content-label">SEO优化标题</div>
+        <div class="content-text" style="color:#ff6b35;font-weight:600">${r.title_ru_seo}</div>
+      </div>
+      <div class="content-box" style="margin-top:6px">
+        <div class="content-label">基础翻译</div>
+        <div class="content-text">${r.title_ru}</div>
+      </div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">商品描述 (俄文)</div>
+      <div class="content-box">
+        <div class="content-text" style="white-space:pre-wrap">${r.description_ru}</div>
+      </div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">搜索关键词</div>
+      <div class="tags">${(r.keywords || []).map(k => '<span class="tag">' + k + '</span>').join('')}</div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">价格建议</div>
+      <div class="price-cards">
+        <div class="price-card">
+          <div class="label">最低价</div>
+          <div class="value">${minP}₽</div>
+          <div class="sub">利润率底线</div>
+        </div>
+        <div class="price-card recommended">
+          <div class="label">建议售价</div>
+          <div class="value">${sugP}₽</div>
+          <div class="sub">市场竞争力+利润</div>
+        </div>
+        <div class="price-card">
+          <div class="label">最高价</div>
+          <div class="value">${maxP}₽</div>
+          <div class="sub">品质定位</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-box" style="margin-top:10px">
+      <div class="result-title">上架数据包</div>
+      <div class="result-row">
+        <span class="result-label">商品名称</span>
+        <span class="result-value">${state.name}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">俄文标题</span>
+        <span class="result-value" style="font-size:12px">${r.title_ru_seo}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">1688采购价</span>
+        <span class="result-value">¥${state.price_cny}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">建议售价</span>
+        <span class="result-value" style="color:#ff6b35">${sugP}₽</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">利润率</span>
+        <span class="result-value">${state.pricing ? state.pricing.margin_rate + '%' : '--'}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">竞品数量</span>
+        <span class="result-value">${state.competitors ? state.competitors.competitor_count + '个' : '--'}</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">评分</span>
+        <span class="result-value">${state.pricing ? (state.pricing.verdict === 'approved' ? '✅ 通过' : state.pricing.verdict === 'warning' ? '⚠️ 警告' : '❌ 拒绝') : '--'}</span>
+      </div>
+    </div>
+
+    <div class="success-msg" style="margin-top:12px">
+      🎉 全链路执行完成！商品已准备好上架到Ozon
+    </div>
+  `;
+}
+
+// ─── 复制上架数据 ───
+function copyUploadData() {
+  if(!state.content) {
+    alert('请先生成内容'); return;
+  }
+  const data = JSON.stringify({
+    name_cn: state.name,
+    title_ru: state.content.title_ru_seo,
+    description_ru: state.content.description_ru,
+    keywords: state.content.keywords,
+    purchase_price_cny: state.price_cny,
+    suggested_price_rub: state.content.price_suggestion.suggested_price_rub.toFixed(0),
+    ozon_keyword: state.keyword_ru,
+    source_1688_url: document.getElementById('s1_1688_url').value,
+    supplier: state.supplier,
+  }, null, 2);
+
+  navigator.clipboard.writeText(data).then(() => {
+    alert('上架数据已复制到剪贴板！');
+  }).catch(() => {
+    prompt('请手动复制上架数据:', data);
+  });
+}
+
+// ─── 重置 ───
+function resetAll() {
+  state = {};
+  ['card-step2', 'card-step3', 'card-step4', 'card-step5'].forEach(id => {
+    document.getElementById(id).classList.add('hidden');
+  });
+  ['step2-result', 'step3-result', 'step4-result', 'step5-result'].forEach(id => {
+    document.getElementById(id).innerHTML = '';
+  });
+  const btn = document.getElementById('btn-step1');
+  btn.disabled = false;
+  btn.innerHTML = '<span>🚀</span> 开始全自动链路';
+  document.getElementById('step1-msg').innerHTML = '';
+  setFlowStep(1);
+}
+</script>
+</body>
+</html>
+"""

@@ -1,0 +1,1404 @@
+let products = [];
+let selectedProduct = null;
+let pipelineResult = null;
+let preflightResult = null;
+let imageEvidenceResult = null;
+let imageEvidenceMax = 8;
+let pipelineRunning = false;
+let candidateQueue = null;
+let candidateRepairPlan = null;
+let lowReviewReplacementPlan = null;
+let lowReviewRefillPackage = null;
+let lowReviewCollectionBrief = null;
+let categoryFamilyOperatorFillBrief = null;
+let categoryFamilyApprovalWorkbookValidation = null;
+let manualImageSelection = new Set();
+let manualImageSelectionSavedAt = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  checkCDPStatus();
+  loadCandidateQueue();
+  refreshProducts();
+});
+
+function notify(message, type = 'info') {
+  if (window.Toast && typeof window.Toast[type] === 'function') {
+    window.Toast[type](message);
+    return;
+  }
+  console.log(`[${type}] ${message}`);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
+function formatMoney(value, currency = 'RUB') {
+  const num = Number(value || 0);
+  if (!num) return '-';
+  return `${num.toLocaleString('ru-RU', { maximumFractionDigits: 0 })} ${currency}`;
+}
+
+function proxyImage(url) {
+  if (!url) return '';
+  return (url.includes('alicdn.com') || url.includes('1688.com'))
+    ? `/api/collection/image-proxy?url=${encodeURIComponent(url)}`
+    : url;
+}
+
+function getImageEvidenceMax() {
+  const input = document.getElementById('image-evidence-max');
+  const value = Number(input?.value || 8);
+  if (!Number.isFinite(value)) return imageEvidenceMax;
+  imageEvidenceMax = Math.min(12, Math.max(1, Math.round(value)));
+  return imageEvidenceMax;
+}
+
+function setStep(step) {
+  document.querySelectorAll('.listing-step').forEach((el) => {
+    const n = Number(el.dataset.step);
+    el.classList.toggle('active', n === step);
+    el.classList.toggle('done', n < step);
+  });
+}
+
+function formatActionLabel(action) {
+  const labels = {
+    run_guarded_preflight: '可进入 guarded dry-run',
+    collect_missing_evidence: '补齐缺失证据',
+    collect_review_rating_evidence: '补齐评价量/评分证据',
+    repair_content_keyword_alignment: '修复内容关键词对齐',
+    repair_price_band: '修复价格带',
+    reject_candidate: '拒绝候选',
+  };
+  return labels[action] || action || '-';
+}
+
+async function loadCandidateQueue() {
+  const body = document.getElementById('candidate-queue-body');
+  const subtitle = document.getElementById('candidate-queue-subtitle');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载候选队列</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '候选队列加载失败';
+      throw new Error(detail);
+    }
+    candidateQueue = data;
+    if (subtitle) {
+      subtitle.textContent = `来源 ${data.source_run || '-'} · ${data.read_only ? '只读' : '非只读'}`;
+    }
+    renderCandidateQueue(data);
+    loadCandidateRepairPlan();
+    loadLowReviewReplacementPlan();
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">候选队列不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+async function loadCandidateRepairPlan() {
+  const body = document.getElementById('candidate-repair-plan-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载批量修复计划</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/repair-plan/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '批量修复计划加载失败';
+      throw new Error(detail);
+    }
+    candidateRepairPlan = data;
+    renderCandidateRepairPlan(data);
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">批量修复计划不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+async function loadLowReviewReplacementPlan() {
+  const body = document.getElementById('low-review-replacement-plan-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载低评论护城河候选补采计划</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/low-review-replacement-plan/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '低评论护城河候选补采计划加载失败';
+      throw new Error(detail);
+    }
+    lowReviewReplacementPlan = data;
+    renderLowReviewReplacementPlan(data);
+    loadLowReviewRefillPackage();
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">低评论护城河候选补采计划不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+async function loadLowReviewRefillPackage() {
+  const body = document.getElementById('low-review-refill-package-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载可执行补采包</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/low-review-refill-package/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '可执行补采包加载失败';
+      throw new Error(detail);
+    }
+    lowReviewRefillPackage = data;
+    renderLowReviewRefillPackage(data);
+    loadLowReviewCollectionBrief();
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">可执行补采包不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+async function loadLowReviewCollectionBrief() {
+  const body = document.getElementById('low-review-collection-brief-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载人工补采清单</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/low-review-collection-brief/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '人工补采清单加载失败';
+      throw new Error(detail);
+    }
+    lowReviewCollectionBrief = data;
+    renderLowReviewCollectionBrief(data);
+    loadCategoryFamilyOperatorFillBrief();
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">人工补采清单不可用：${escapeHtml(error.message)}</div>`;
+    loadCategoryFamilyOperatorFillBrief();
+  }
+}
+
+async function loadCategoryFamilyOperatorFillBrief() {
+  const body = document.getElementById('category-family-operator-fill-brief-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载类目族映射人工填表</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/category-family/operator-fill-brief/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '类目族映射人工填表加载失败';
+      throw new Error(detail);
+    }
+    categoryFamilyOperatorFillBrief = data;
+    renderCategoryFamilyOperatorFillBrief(data);
+    loadCategoryFamilyApprovalWorkbookValidation();
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">类目族映射人工填表不可用：${escapeHtml(error.message)}</div>`;
+    loadCategoryFamilyApprovalWorkbookValidation();
+  }
+}
+
+async function loadCategoryFamilyApprovalWorkbookValidation() {
+  const body = document.getElementById('category-family-approval-workbook-validation-body');
+  if (!body) return;
+  body.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载工作簿安全校验</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/category-family/approval-workbook-validation/latest');
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || '工作簿安全校验加载失败';
+      throw new Error(detail);
+    }
+    categoryFamilyApprovalWorkbookValidation = data;
+    renderCategoryFamilyApprovalWorkbookValidation(data);
+  } catch (error) {
+    body.innerHTML = `<div class="listing-empty" style="padding:24px;">工作簿安全校验不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderCategoryFamilyApprovalWorkbookValidation(data) {
+  const body = document.getElementById('category-family-approval-workbook-validation-body');
+  if (!body) return;
+
+  const summary = data.summary || {};
+  const approvalFiles = data.approval_files || [];
+  const invalidRows = data.invalid_rows || [];
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.local_template_write_performed ? 'fail' : 'ok'}">local_template_write_performed=${escapeHtml(data.local_template_write_performed)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+      <span class="listing-chip ${data.warehouse_write_performed ? 'fail' : 'ok'}">warehouse_write_performed=${escapeHtml(data.warehouse_write_performed)}</span>
+      <span class="listing-chip ${data.batch_write_performed ? 'fail' : 'ok'}">batch_write_performed=${escapeHtml(data.batch_write_performed)}</span>
+    </div>
+    <div class="listing-grid" style="margin-top:12px;">
+      <div class="listing-metric"><span>工作簿行</span><strong>${escapeHtml(summary.source_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>完整可转</span><strong>${escapeHtml(summary.complete_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>空白跳过</span><strong>${escapeHtml(summary.skipped_blank_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>无效行</span><strong>${escapeHtml(summary.invalid_row_count || 0)}</strong></div>
+    </div>
+    <div class="listing-section">
+      <h3>本地审批文件预览</h3>
+      <pre class="listing-code">${escapeHtml(approvalFiles.map((item) => `${item.family_key}: ${item.output_path}`).join('\n') || data.output_dir || '-')}</pre>
+    </div>
+    <div class="listing-section">
+      <h3>无效行</h3>
+      <div class="candidate-repair-list">
+        ${invalidRows.map((row) => `
+          <div class="candidate-repair-item">
+            <div class="candidate-repair-title">
+              <strong>row ${escapeHtml(row.row_index)}</strong>
+              <span>${escapeHtml(row.family_key || '-')}</span>
+            </div>
+            <span class="listing-chip fail">${escapeHtml(row.error_code || 'invalid')}</span>
+          </div>
+        `).join('') || '<div class="listing-empty" style="padding:18px;">没有无效行</div>'}
+      </div>
+    </div>
+  `;
+}
+
+function renderCategoryFamilyOperatorFillBrief(data) {
+  const body = document.getElementById('category-family-operator-fill-brief-body');
+  if (!body) return;
+
+  const summary = data.summary || {};
+  const focusRows = data.focus_rows || [];
+  const rejectedPairs = data.rejected_pairs || [];
+  const commands = data.next_local_commands || [];
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+      <span class="listing-chip ${data.warehouse_write_performed ? 'fail' : 'ok'}">warehouse_write_performed=${escapeHtml(data.warehouse_write_performed)}</span>
+      <span class="listing-chip ${data.batch_write_performed ? 'fail' : 'ok'}">batch_write_performed=${escapeHtml(data.batch_write_performed)}</span>
+    </div>
+    <div class="listing-grid" style="margin-top:12px;">
+      <div class="listing-metric"><span>待填商品族</span><strong>${escapeHtml(summary.pending_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>已完整</span><strong>${escapeHtml(summary.complete_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>LP-7 焦点</span><strong>${escapeHtml(summary.focus_row_count || 0)}</strong></div>
+      <div class="listing-metric"><span>禁用 pair</span><strong>${escapeHtml(summary.rejected_pair_count || rejectedPairs.length)}</strong></div>
+    </div>
+    <div class="candidate-repair-list">
+      ${focusRows.map((row) => `
+        <div class="candidate-repair-item">
+          <div class="candidate-repair-title">
+            <strong>${escapeHtml(row.row_id)} / ${escapeHtml(row.family_key)}</strong>
+            <span>${escapeHtml((row.sample_run_ids || []).join(', ') || data.focus_run_id || '-')}</span>
+          </div>
+          <div class="listing-meta">
+            ${(row.fields_to_fill || []).map((field) => `<span class="listing-chip warn">${escapeHtml(field)}</span>`).join('')}
+          </div>
+          <pre class="listing-code">${escapeHtml((row.sample_payload_paths || []).join('\n'))}</pre>
+        </div>
+      `).join('') || '<div class="listing-empty" style="padding:18px;">没有 LP-7 焦点行</div>'}
+    </div>
+    <div class="listing-section">
+      <h3>已拒绝 pair，禁止复用</h3>
+      <div class="candidate-repair-list">
+        ${rejectedPairs.map((pair) => `
+          <div class="candidate-repair-item">
+            <div class="candidate-repair-title">
+              <strong>${escapeHtml(pair.description_category_id)}/${escapeHtml(pair.type_id)}</strong>
+              <span>${escapeHtml(pair.error_code || 'description_category_has_no_description_type')}</span>
+            </div>
+          </div>
+        `).join('') || '<div class="listing-empty" style="padding:18px;">没有拒绝 pair</div>'}
+      </div>
+      <pre class="listing-code">17028968/95238 description_category_has_no_description_type</pre>
+    </div>
+    <div class="listing-section">
+      <h3>下一步本地命令</h3>
+      <pre class="listing-code">${escapeHtml(commands.join('\n'))}</pre>
+    </div>
+  `;
+}
+
+function renderLowReviewCollectionBrief(data) {
+  const body = document.getElementById('low-review-collection-brief-body');
+  if (!body) return;
+
+  const items = data.collection_items || data.collection_list || [];
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+      <span class="listing-chip ${data.warehouse_write_performed ? 'fail' : 'ok'}">warehouse_write_performed=${escapeHtml(data.warehouse_write_performed)}</span>
+    </div>
+    <div class="listing-grid" style="margin-top:12px;">
+      <div class="listing-metric"><span>缺证据商品</span><strong>${escapeHtml(data.collection_item_count || items.length)}</strong></div>
+      <div class="listing-metric"><span>每商品样本</span><strong>${escapeHtml(data.required_samples_per_product || 3)}</strong></div>
+      <div class="listing-metric"><span>评价量上限</span><strong>${escapeHtml(data.target_review_count_max || 1000)}</strong></div>
+    </div>
+    <div class="candidate-repair-list">
+      ${items.map((item) => `
+        <div class="candidate-repair-item">
+          <div class="candidate-repair-title">
+            <strong>ID ${escapeHtml(item.product_id)}</strong>
+            <span>${escapeHtml(item.keyword)}</span>
+          </div>
+          <div class="listing-meta">
+            <span class="listing-chip">rating >= ${escapeHtml(item.rating_min || data.target_rating_min || 4.0)}</span>
+            <span class="listing-chip">review_count <= ${escapeHtml(item.review_count_max || data.target_review_count_max || 1000)}</span>
+            <span class="listing-chip">samples >= ${escapeHtml(item.required_samples || data.required_samples_per_product || 3)}</span>
+          </div>
+          <pre class="listing-code">${escapeHtml([
+            item.ozon_search_url,
+            item.sample_file_path || item.sample_template_path,
+          ].filter(Boolean).join('\n'))}</pre>
+        </div>
+      `).join('') || '<div class="listing-empty" style="padding:18px;">没有人工补采项</div>'}
+    </div>
+  `;
+}
+
+function renderLowReviewRefillPackage(data) {
+  const body = document.getElementById('low-review-refill-package-body');
+  if (!body) return;
+
+  const collection = data.collection_list || [];
+  const templates = data.sample_json_templates || [];
+  const commands = data.import_commands || [];
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+    </div>
+    <div class="listing-grid" style="margin-top:12px;">
+      <div class="listing-metric"><span>补采候选</span><strong>${escapeHtml(data.collection_item_count || 0)}</strong></div>
+      <div class="listing-metric"><span>禁回流 high_review_moat</span><strong>${escapeHtml((data.excluded_high_moat_product_ids || []).length)}</strong></div>
+      <div class="listing-metric"><span>模板文件</span><strong>${escapeHtml(templates.length)}</strong></div>
+    </div>
+    <div class="candidate-repair-list">
+      ${collection.map((item) => `
+        <div class="candidate-repair-item">
+          <div class="candidate-repair-title">
+            <strong>ID ${escapeHtml(item.product_id)}</strong>
+            <span>${escapeHtml(item.keyword)}</span>
+          </div>
+          <div class="listing-meta">
+            <span class="listing-chip warn">${escapeHtml(item.status)}</span>
+            <span class="listing-chip">review_count <= ${escapeHtml(item.target_review_count_max)}</span>
+            <span class="listing-chip">rating >= ${escapeHtml(item.target_rating_min)}</span>
+            <span class="listing-chip">samples >= ${escapeHtml(item.required_public_review_sample_size)}</span>
+          </div>
+          <pre class="listing-code">${escapeHtml(item.sample_template_path)}</pre>
+        </div>
+      `).join('') || '<div class="listing-empty" style="padding:18px;">没有可执行补采候选</div>'}
+    </div>
+    <div class="listing-section">
+      <h3>导入命令</h3>
+      <pre class="listing-code">${escapeHtml(commands.join('\n') || 'py tools\\persist_public_ozon_review_evidence.py --product-id <ID> --input <JSON>')}</pre>
+    </div>
+    <div class="listing-section">
+      <h3>DB-only acceptance 复验</h3>
+      <pre class="listing-code">${escapeHtml(data.db_only_acceptance_recheck_command || '')}</pre>
+    </div>
+  `;
+}
+
+function renderLowReviewReplacementPlan(data) {
+  const body = document.getElementById('low-review-replacement-plan-body');
+  if (!body) return;
+
+  const refill = data.refill_collection_plan || {};
+  const replacements = data.replacement_items || [];
+  const keywordRequirements = refill.keyword_requirements || [];
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+      <span class="listing-chip fail">replace_candidate</span>
+    </div>
+    <div class="listing-grid" style="margin-top:12px;">
+      <div class="listing-metric"><span>替换商品</span><strong>${escapeHtml(data.replacement_item_count || 0)}</strong></div>
+      <div class="listing-metric"><span>最大评价量</span><strong>${escapeHtml(refill.target_review_count_max || '-')}</strong></div>
+      <div class="listing-metric"><span>最低评分</span><strong>${escapeHtml(refill.target_rating_min || '-')}</strong></div>
+      <div class="listing-metric"><span>样本数</span><strong>${escapeHtml(refill.required_public_review_sample_size || '-')}</strong></div>
+    </div>
+    <div class="candidate-repair-list">
+      ${replacements.map((item) => `
+        <div class="candidate-repair-item">
+          <div class="candidate-repair-title">
+            <strong>ID ${escapeHtml(item.product_id)}</strong>
+            <span>${escapeHtml(item.name || '')}</span>
+          </div>
+          <div class="listing-meta">
+            <span class="listing-chip fail">${escapeHtml(item.replacement_reason || 'high_review_moat')}</span>
+            ${(item.blocker_codes || []).map((code) => `<span class="listing-chip fail">${escapeHtml(code)}</span>`).join('')}
+          </div>
+        </div>
+      `).join('') || '<div class="listing-empty" style="padding:18px;">当前没有高评论护城河替换项</div>'}
+    </div>
+    <div class="listing-section">
+      <h3>下一批低评价量证据要求</h3>
+      <div class="listing-meta">
+        ${(refill.source_product_ids || []).map((id) => `<span class="listing-chip">ID ${escapeHtml(id)}</span>`).join('') || '<span class="listing-chip">无</span>'}
+      </div>
+      <div class="candidate-repair-list">
+        ${keywordRequirements.slice(0, 6).map((item) => `
+          <div class="candidate-repair-item">
+            <div class="candidate-repair-title">
+              <strong>ID ${escapeHtml(item.product_id)}</strong>
+              <span>${escapeHtml(item.keyword)}</span>
+            </div>
+            <small>review_count <= ${escapeHtml(item.target_review_count_max)} / rating >= ${escapeHtml(item.target_rating_min)} / samples >= ${escapeHtml(item.required_public_review_sample_size)}</small>
+          </div>
+        `).join('') || '<div class="listing-empty" style="padding:18px;">没有可补采关键词</div>'}
+      </div>
+      <pre class="listing-code">${escapeHtml(refill.validation_command || '')}</pre>
+    </div>
+  `;
+}
+
+function renderCandidateRepairPlan(data) {
+  const body = document.getElementById('candidate-repair-plan-body');
+  if (!body) return;
+
+  const items = data.repair_items || [];
+  const renderActions = (actions) => (actions || []).map((action) => `
+    <div class="candidate-repair-action">
+      <span class="listing-chip warn">${escapeHtml(formatActionLabel(action.action))}</span>
+      <small>${escapeHtml((action.required_evidence || []).join(' / '))}</small>
+    </div>
+  `).join('');
+
+  body.innerHTML = `
+    <div class="listing-meta">
+      <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+      <span class="listing-chip fail">blocked_until_real_evidence_is_imported</span>
+    </div>
+    <div class="listing-meta" style="margin-top:10px;">
+      <span class="listing-chip">来源：${escapeHtml(data.source_run || '-')}</span>
+      <span class="listing-chip">修复商品：${Number(data.repair_item_count || 0)}</span>
+    </div>
+    <div class="candidate-repair-list">
+      ${items.slice(0, 6).map((item) => `
+        <div class="candidate-repair-item">
+          <div class="candidate-repair-title">
+            <strong>ID ${escapeHtml(item.product_id)}</strong>
+            <span>${escapeHtml(item.name || '')}</span>
+          </div>
+          <div class="listing-meta">
+            ${(item.failed_gates || []).slice(0, 6).map((gate) => `<span class="listing-chip fail">${escapeHtml(gate)}</span>`).join('')}
+          </div>
+          ${renderActions(item.repair_actions)}
+        </div>
+      `).join('') || '<div class="listing-empty" style="padding:24px;">当前没有待修复商品</div>'}
+    </div>
+  `;
+}
+
+function renderCandidateQueue(data) {
+  const body = document.getElementById('candidate-queue-body');
+  if (!body) return;
+
+  const queue = data.candidate_queue || {};
+  const counts = queue.group_counts_by_recommendation || {};
+  const groups = queue.queues || {};
+  const topTask = (queue.top_repair_tasks || [])[0] || null;
+  const nextBatchIds = queue.next_batch_product_ids || [];
+  const blockers = data.global_blockers || [];
+  const automaticBlocked = !data.ready_for_guarded_dry_run_count || blockers.length > 0;
+
+  const renderIds = (items) => {
+    const values = (items || []).map((item) => item.product_id ?? item).filter((value) => value !== undefined);
+    if (!values.length) return '<span class="listing-chip">无</span>';
+    return values.slice(0, 8).map((id) => `<span class="listing-chip">ID ${escapeHtml(id)}</span>`).join('');
+  };
+
+  body.innerHTML = `
+    <div class="candidate-queue-summary">
+      <div class="listing-metric"><span>推荐</span><strong>${Number(counts.recommend || 0)}</strong></div>
+      <div class="listing-metric"><span>待修复</span><strong>${Number(counts.needs_repair || 0)}</strong></div>
+      <div class="listing-metric"><span>拒绝</span><strong>${Number(counts.reject || 0)}</strong></div>
+      <div class="listing-metric"><span>可 dry-run</span><strong>${Number(data.ready_for_guarded_dry_run_count || 0)}</strong></div>
+    </div>
+    <div class="listing-section" style="margin:14px 0 0;padding:0;border:0;">
+      <div class="listing-meta">
+        <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+        <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+        <span class="listing-chip ${automaticBlocked ? 'fail' : 'ok'}">
+          ${automaticBlocked ? '当前不能自动上架' : '允许进入 guarded dry-run'}
+        </span>
+      </div>
+      ${blockers.length ? `
+        <div class="listing-meta" style="margin-top:10px;">
+          ${blockers.map((item) => `<span class="listing-chip fail">${escapeHtml(item)}</span>`).join('')}
+        </div>
+      ` : ''}
+      <div class="listing-meta" style="margin-top:10px;">
+        <span class="listing-chip warn">Top 修复任务：${escapeHtml(formatActionLabel(topTask?.action || 'collect_review_rating_evidence'))}</span>
+        <span class="listing-chip">下一批：${nextBatchIds.length ? nextBatchIds.map((id) => `ID ${escapeHtml(id)}`).join(', ') : '无'}</span>
+      </div>
+    </div>
+    <div class="candidate-queue-grid">
+      <div class="candidate-queue-group">
+        <strong>推荐</strong>
+        <div class="candidate-queue-list">${renderIds(groups.recommend)}</div>
+      </div>
+      <div class="candidate-queue-group">
+        <strong>待修复</strong>
+        <div class="candidate-queue-list">${renderIds(groups.needs_repair)}</div>
+      </div>
+      <div class="candidate-queue-group">
+        <strong>拒绝</strong>
+        <div class="candidate-queue-list">${renderIds(groups.reject)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function parsePublicReviewEvidencePayload() {
+  const input = document.getElementById('public-review-json');
+  if (!input) throw new Error('public review JSON input not found');
+  const raw = input.value.trim();
+  if (!raw) throw new Error('请粘贴真实 Ozon 样本 JSON');
+  const payload = JSON.parse(raw);
+  if (Array.isArray(payload)) {
+    throw new Error('JSON 必须包含 scraped_at 和 samples 字段');
+  }
+  return payload;
+}
+
+function renderPublicReviewEvidenceResult(data, mode = 'validate') {
+  const body = document.getElementById('public-review-evidence-result');
+  if (!body) return;
+  const supplement = data.supplement || data.market_evidence || {};
+  body.innerHTML = `
+    <h3>${mode === 'import' ? '导入结果' : '只读校验结果'}</h3>
+    <div class="listing-meta">
+      <span class="listing-chip ${data.success ? 'ok' : 'fail'}">success=${escapeHtml(data.success)}</span>
+      <span class="listing-chip ${data.read_only ? 'ok' : 'warn'}">read_only=${escapeHtml(data.read_only)}</span>
+      <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+      <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+      <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+    </div>
+    <div class="listing-grid">
+      <div class="listing-metric"><span>样本量</span><strong>${escapeHtml(supplement.review_rating_sample_size || '-')}</strong></div>
+      <div class="listing-metric"><span>平均评价量</span><strong>${escapeHtml(supplement.avg_review_count || '-')}</strong></div>
+      <div class="listing-metric"><span>平均评分</span><strong>${escapeHtml(supplement.avg_rating || '-')}</strong></div>
+    </div>
+    ${data.acceptance_command ? `
+      <div class="listing-section">
+        <h3>导入后 DB-only acceptance 复验</h3>
+        <pre class="listing-code">${escapeHtml(data.acceptance_command)}</pre>
+      </div>
+    ` : ''}
+  `;
+}
+
+async function validatePublicReviewEvidence() {
+  try {
+    const payload = parsePublicReviewEvidencePayload();
+    const response = await fetch('/api/listing-preflight/public-review-evidence/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || 'public review validation failed';
+      throw new Error(detail);
+    }
+    renderPublicReviewEvidenceResult(data, 'validate');
+    notify('真实 Ozon 样本 JSON 校验通过', 'success');
+  } catch (error) {
+    const body = document.getElementById('public-review-evidence-result');
+    if (body) {
+      body.innerHTML = `<div class="listing-empty" style="padding:18px;">校验失败：${escapeHtml(error.message)}</div>`;
+    }
+    notify(`校验失败：${error.message}`, 'error');
+  }
+}
+
+async function importPublicReviewEvidence() {
+  try {
+    const payload = parsePublicReviewEvidencePayload();
+    const productIdInput = document.getElementById('public-review-product-id');
+    const productId = Number(productIdInput?.value || selectedProduct?.id || 0);
+    if (!productId) throw new Error('必须填写商品 ID 或先选择商品');
+    const response = await fetch(`/api/listing-preflight/public-review-evidence/import/${productId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || 'public review import failed';
+      throw new Error(detail);
+    }
+    renderPublicReviewEvidenceResult(data, 'import');
+    notify('public review 证据已通过正式持久化入口导入', 'success');
+    loadCandidateQueue();
+  } catch (error) {
+    const body = document.getElementById('public-review-evidence-result');
+    if (body) {
+      body.innerHTML = `<div class="listing-empty" style="padding:18px;">导入失败：${escapeHtml(error.message)}</div>`;
+    }
+    notify(`导入失败：${error.message}`, 'error');
+  }
+}
+
+async function recheckPublicReviewEvidence() {
+  try {
+    const response = await fetch('/api/listing-preflight/public-review-evidence/recheck', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || 'DB-only acceptance recheck failed';
+      throw new Error(detail);
+    }
+    const body = document.getElementById('public-review-evidence-result');
+    if (body) {
+      body.innerHTML = `
+        <h3>DB-only acceptance 复验结果</h3>
+        <div class="listing-meta">
+          <span class="listing-chip ${data.read_only ? 'ok' : 'fail'}">read_only=${escapeHtml(data.read_only)}</span>
+          <span class="listing-chip ${data.ozon_write_performed ? 'fail' : 'ok'}">ozon_write_performed=${escapeHtml(data.ozon_write_performed)}</span>
+          <span class="listing-chip ${data.price_write_performed ? 'fail' : 'ok'}">price_write_performed=${escapeHtml(data.price_write_performed)}</span>
+          <span class="listing-chip ${data.stock_write_performed ? 'fail' : 'ok'}">stock_write_performed=${escapeHtml(data.stock_write_performed)}</span>
+          <span class="listing-chip">include_json_fallback=${escapeHtml(data.include_json_fallback)}</span>
+        </div>
+        <div class="listing-grid">
+          <div class="listing-metric"><span>pass</span><strong>${escapeHtml(data.pass)}</strong></div>
+          <div class="listing-metric"><span>样本数</span><strong>${escapeHtml(data.sample_count)}</strong></div>
+          <div class="listing-metric"><span>可 dry-run</span><strong>${escapeHtml(data.ready_for_guarded_dry_run_count)}</strong></div>
+        </div>
+        <div class="listing-section">
+          <h3>输出目录</h3>
+          <pre class="listing-code">${escapeHtml(data.output_dir || '-')}</pre>
+        </div>
+        ${data.global_blockers?.length ? `
+          <div class="listing-meta">
+            ${data.global_blockers.map((item) => `<span class="listing-chip fail">${escapeHtml(item)}</span>`).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+    notify('DB-only acceptance 复验完成', 'success');
+    loadCandidateQueue();
+  } catch (error) {
+    const body = document.getElementById('public-review-evidence-result');
+    if (body) {
+      body.innerHTML = `<div class="listing-empty" style="padding:18px;">复验失败：${escapeHtml(error.message)}</div>`;
+    }
+    notify(`复验失败：${error.message}`, 'error');
+  }
+}
+
+async function checkCDPStatus() {
+  const indicator = document.getElementById('cdp-indicator');
+  const text = document.getElementById('cdp-status-text');
+  try {
+    const response = await fetch('/api/ops/chrome-cdp/status');
+    const data = await response.json();
+    const ok = Boolean(data.connected || data.running || data.success);
+    indicator.className = `status-dot ${ok ? 'online' : 'warning'}`;
+    text.textContent = ok ? '浏览器已连接，可读取 Ozon Seller 市场数据' : '未连接浏览器，分析时可能需要登录 Ozon Seller';
+  } catch (error) {
+    indicator.className = 'status-dot offline';
+    text.textContent = '浏览器状态检查失败';
+  }
+}
+
+async function startChromeCDP() {
+  notify('正在启动 Chrome', 'info');
+  try {
+    const response = await fetch('/api/ops/browser/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ browser_type: 'chrome' }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || data.error || '启动失败');
+    notify(data.already_running ? 'Chrome 已在运行' : 'Chrome 已启动', 'success');
+    setTimeout(checkCDPStatus, 1500);
+  } catch (error) {
+    notify(`Chrome 启动失败：${error.message}`, 'error');
+  }
+}
+
+async function refreshProducts() {
+  const list = document.getElementById('product-list');
+  list.innerHTML = '<div class="listing-empty">正在加载商品</div>';
+  try {
+    const response = await fetch('/api/collection/products?limit=80');
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || '商品加载失败');
+    products = data.products || [];
+    document.getElementById('product-count').textContent = `${products.length} 件`;
+    renderProductList();
+    if (!selectedProduct && products.length) {
+      await selectProduct(products[0].id);
+    }
+  } catch (error) {
+    list.innerHTML = `<div class="listing-empty">加载失败：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderProductList() {
+  const list = document.getElementById('product-list');
+  const keyword = document.getElementById('product-search').value.trim().toLowerCase();
+  const filtered = products.filter((product) => {
+    const haystack = `${product.name || ''} ${product.category || ''} ${product.keyword_ru || ''}`.toLowerCase();
+    return !keyword || haystack.includes(keyword);
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="listing-empty">没有匹配的商品</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map((product) => {
+    const statusClass = product.pipeline_status === 'completed' ? 'ok' : (product.pipeline_status === 'failed' ? 'fail' : 'warn');
+    const image = proxyImage(product.main_image);
+    return `
+      <button class="listing-item ${selectedProduct?.id === product.id ? 'active' : ''}" onclick="selectProduct(${product.id})">
+        ${image ? `<img class="listing-thumb" src="${escapeHtml(image)}" alt="">` : '<div class="listing-thumb"></div>'}
+        <div>
+          <div class="listing-item-title">${escapeHtml(product.name || '未命名商品')}</div>
+          <div class="listing-meta">
+            <span class="listing-chip">${escapeHtml(product.category || '未分类')}</span>
+            <span class="listing-chip">${Number(product.weight_g || 0)}g</span>
+            <span class="listing-chip ${statusClass}">${escapeHtml(product.verdict || product.pipeline_status || 'pending')}</span>
+          </div>
+        </div>
+      </button>
+    `;
+  }).join('');
+}
+
+async function selectProduct(productId) {
+  try {
+    const response = await fetch(`/api/collection/products/${productId}`);
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || '读取商品失败');
+    selectedProduct = data.product;
+    pipelineResult = selectedProduct.pipeline_result || null;
+    preflightResult = null;
+    imageEvidenceResult = null;
+    setStep(1);
+    renderProductList();
+    renderProductDetail();
+    loadExistingImageEvidence(productId);
+  } catch (error) {
+    notify(`读取商品失败：${error.message}`, 'error');
+  }
+}
+
+function renderProductDetail() {
+  if (!selectedProduct) return;
+  document.getElementById('detail-title').textContent = selectedProduct.name || '未命名商品';
+  const updatedAt = selectedProduct.updated_at ? new Date(selectedProduct.updated_at).toLocaleString('zh-CN') : '未同步';
+  document.getElementById('detail-subtitle').textContent = `ID ${selectedProduct.id} · ${selectedProduct.category || '未分类'} · ${updatedAt}`;
+
+  const images = selectedProduct.images || [];
+  const result = pipelineResult || {};
+  const finalRec = result.final_recommendation || result.recommendation || null;
+  const recommended = Boolean(result.passed || finalRec);
+  const mainImage = proxyImage(selectedProduct.main_image || images[0]);
+  const detailCount = Number(imageEvidenceResult?.counts?.detail || 0);
+  const selectedAiCount = (imageEvidenceResult?.selected_ai_images || []).length;
+
+  document.getElementById('detail-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:start;">
+      ${mainImage ? `<img src="${escapeHtml(mainImage)}" alt="" style="width:120px;height:120px;border-radius:8px;object-fit:cover;background:rgba(255,255,255,0.08);">` : '<div style="width:120px;height:120px;border-radius:8px;background:rgba(255,255,255,0.08);"></div>'}
+      <div>
+        <div class="listing-meta">
+          <span class="listing-chip">采购 ${formatMoney(selectedProduct.price_cny, 'CNY')}</span>
+          <span class="listing-chip">售价 ${formatMoney(selectedProduct.sell_price_rub)}</span>
+          <span class="listing-chip">${Number(selectedProduct.length_cm || 0)} x ${Number(selectedProduct.width_cm || 0)} x ${Number(selectedProduct.height_cm || 0)} cm</span>
+          <span class="listing-chip">${images.length} 图</span>
+          <span class="listing-chip">详情候选 ${detailCount}</span>
+          <span class="listing-chip">AI 待读 ${selectedAiCount}</span>
+        </div>
+        <div class="listing-actions">
+          <button class="btn btn-primary" onclick="runPipeline(${selectedProduct.id})" ${pipelineRunning ? 'disabled' : ''}>
+            <i class="fas fa-chart-line"></i>
+            分析商品
+          </button>
+          <button class="btn btn-secondary" onclick="runPreflight()" ${recommended ? '' : 'disabled'} title="分析通过后生成 Ozon 本地上架预检">
+            <i class="fas fa-clipboard-check"></i>
+            上架预检
+          </button>
+          <button class="btn btn-ghost" onclick="runImageEvidenceAnalysis(${selectedProduct.id}, false)">
+            <i class="fas fa-images"></i>
+            整理详情图
+          </button>
+          ${imageEvidenceResult && !imageEvidenceResult.blocker ? `
+          <button class="btn btn-ghost" onclick="runImageEvidenceAnalysis(${selectedProduct.id}, true)">
+            <i class="fas fa-eye"></i>
+            AI 分析详情图
+          </button>
+          ` : ''}
+          <button class="btn btn-ghost" onclick="refreshProducts()">
+            <i class="fas fa-rotate-right"></i>
+            刷新
+          </button>
+        </div>
+        <div class="image-evidence-toolbar">
+          <label class="image-evidence-limit" for="image-evidence-max">
+            AI 分析上限
+            <input id="image-evidence-max" type="number" min="1" max="12" step="1" value="${escapeHtml(imageEvidenceMax)}">
+            张
+          </label>
+        </div>
+      </div>
+    </div>
+    ${renderAnalysis(result)}
+    ${renderImageEvidence(imageEvidenceResult)}
+    ${preflightResult ? renderPreflight(preflightResult) : ''}
+  `;
+}
+
+function renderAnalysis(result) {
+  if (!result || Object.keys(result).length === 0) {
+    return `
+      <div class="listing-section">
+        <h3>分析结果</h3>
+        <div class="listing-empty" style="padding:24px;">尚未分析。点击“分析商品”后，系统会写回推荐结论。</div>
+      </div>
+    `;
+  }
+
+  if (result.fail_reason) {
+    return `
+      <div class="listing-section">
+        <h3>分析结果</h3>
+        <span class="listing-chip fail">未通过</span>
+        <p style="margin-top:10px;color:var(--text-secondary);font-size:13px;">${escapeHtml(result.fail_reason)}</p>
+      </div>
+    `;
+  }
+
+  const rec = result.final_recommendation || result.recommendation || {};
+  const summary = rec.summary || {};
+  return `
+    <div class="listing-section">
+      <h3>分析结果</h3>
+      <div class="listing-grid">
+        <div class="listing-metric"><span>推荐分</span><strong>${escapeHtml(rec.final_score ?? rec.total_score ?? '-')}</strong></div>
+        <div class="listing-metric"><span>建议售价</span><strong>${formatMoney(summary.sell_price || rec.suggested_price_rub || selectedProduct.sell_price_rub)}</strong></div>
+        <div class="listing-metric"><span>利润率</span><strong>${summary.margin_rate ? `${Number(summary.margin_rate).toFixed(1)}%` : '-'}</strong></div>
+      </div>
+      <div class="listing-meta" style="margin-top:12px;">
+        <span class="listing-chip ok">${escapeHtml(rec.grade || rec.message || '建议继续预检')}</span>
+        <span class="listing-chip">${escapeHtml(rec.action || selectedProduct.verdict || 'recommend')}</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderImageEvidence(result) {
+  if (!result) return '';
+  const counts = result.counts || {};
+  const selectedCount = (result.selected_ai_images || []).length;
+  const vision = result.vision || null;
+  const findingCount = Number(vision?.finding_count || 0);
+  const detailReady = Number(counts.detail || 0) > 0 && selectedCount > 0 && !result.blocker;
+  const visionMeta = getVisionStatusMeta(vision, result);
+  const blockerText = formatImageEvidenceBlocker(result.blocker, vision?.blocker);
+  const selectedImages = renderSelectedImageThumbs(result.selected_ai_images || []);
+  return `
+    <div class="listing-section">
+      <h3>图片证据分析</h3>
+      <div class="image-evidence-status">
+        <div class="image-evidence-state ${detailReady ? 'ok' : 'fail'}">
+          <strong>${detailReady ? '详情图已准备好' : '详情图不足'}</strong>
+          <span>${detailReady ? `已识别 ${Number(counts.detail || 0)} 张详情候选，选出 ${selectedCount} 张给 AI。` : '没有可用于 AI 的详情图候选。'}</span>
+        </div>
+        <div class="image-evidence-state ${visionMeta.tone}">
+          <strong>${escapeHtml(visionMeta.title)}</strong>
+          <span>${escapeHtml(visionMeta.description)}</span>
+        </div>
+        <div class="image-evidence-state ${findingCount > 0 ? 'ok' : 'warn'}">
+          <strong>${findingCount > 0 ? '已提取事实' : '还没有事实结果'}</strong>
+          <span>${findingCount > 0 ? `AI 提取到 ${findingCount} 条尺寸、重量或卖点事实。` : '下一步先修 AI 授权或模型配置，再写回商品事实。'}</span>
+        </div>
+      </div>
+      <div class="listing-grid">
+        <div class="listing-metric"><span>全部图片</span><strong>${Number(counts.total || 0)}</strong></div>
+        <div class="listing-metric"><span>详情候选</span><strong>${Number(counts.detail || 0)}</strong></div>
+        <div class="listing-metric"><span>AI 选中</span><strong>${selectedCount}</strong></div>
+        <div class="listing-metric"><span>主图</span><strong>${Number(counts.main || 0)}</strong></div>
+        <div class="listing-metric"><span>轮播图</span><strong>${Number(counts.gallery || 0)}</strong></div>
+        <div class="listing-metric"><span>SKU 图</span><strong>${Number(counts.sku || 0)}</strong></div>
+        <div class="listing-metric"><span>未知图</span><strong>${Number(counts.unknown || 0)}</strong></div>
+        <div class="listing-metric"><span>AI 状态</span><strong>${escapeHtml(formatVisionStatusLabel(vision))}</strong></div>
+        <div class="listing-metric"><span>提取事实</span><strong>${findingCount}</strong></div>
+      </div>
+      ${blockerText ? `<div class="image-evidence-alert">${escapeHtml(blockerText)}</div>` : ''}
+      ${selectedImages}
+      ${renderVisionFindings(vision)}
+      ${result.manifest_path ? `<p style="margin-top:10px;color:var(--text-tertiary);font-size:12px;">证据文件：${escapeHtml(result.manifest_path)}</p>` : ''}
+    </div>
+  `;
+}
+
+function getVisionStatusMeta(vision, result) {
+  if (result?.blocker === 'detail_images_missing') {
+    return {
+      tone: 'fail',
+      title: 'AI 未启动',
+      description: '缺少详情图候选，先重新采集或导入商品页图片。',
+    };
+  }
+  if (!vision) {
+    return {
+      tone: 'warn',
+      title: 'AI 未运行',
+      description: '已整理图片证据，可手动点击“AI 分析详情图”。',
+    };
+  }
+  if (vision.status === 'vision_analysis_completed') {
+    return {
+      tone: 'ok',
+      title: 'AI 分析完成',
+      description: `读取 ${Number(vision.selected_image_count || 0)} 张详情图，提取 ${Number(vision.finding_count || 0)} 条事实。`,
+    };
+  }
+  if (vision.status === 'vision_provider_error') {
+    return {
+      tone: 'fail',
+      title: 'AI 授权失败',
+      description: '详情图已经准备好，但 MiniMax 返回 401，请检查 API secret key 配置。',
+    };
+  }
+  if (vision.status === 'vision_not_configured') {
+    return {
+      tone: 'fail',
+      title: 'AI 未配置',
+      description: '需要配置 SEMIAUTO_DETAIL_IMAGE_VISION_API_KEY 或 MINIMAX_API_KEY。',
+    };
+  }
+  if (vision.status === 'vision_model_unsupported_for_images') {
+    return {
+      tone: 'fail',
+      title: '模型不支持图片',
+      description: '详情图分析需要支持图片输入的模型，例如 MiniMax-M3。',
+    };
+  }
+  return {
+    tone: 'warn',
+    title: vision.status || 'AI 状态未知',
+    description: vision.blocker || 'AI 返回了非完成状态，请查看下方提示。',
+  };
+}
+
+function formatVisionStatusLabel(vision) {
+  if (!vision) return '未运行';
+  if (vision.status === 'vision_analysis_completed') return '分析完成';
+  if (vision.status === 'vision_provider_error') return '授权失败';
+  if (vision.status === 'vision_unavailable') return '未配置';
+  if (vision.status === 'vision_parse_error') return '解析失败';
+  return vision.status || '未知';
+}
+
+function formatImageEvidenceBlocker(manifestBlocker, visionBlocker) {
+  if (manifestBlocker === 'detail_images_missing') {
+    return '未找到详情图候选，已停止 AI 图片分析。';
+  }
+  if (!visionBlocker) return '';
+  if (visionBlocker.includes('vision provider request layer')) {
+    return 'AI 服务请求失败：详情图已下载并选好，但 MiniMax 授权失败或服务拒绝请求。优先检查 SEMIAUTO_DETAIL_IMAGE_VISION_API_KEY / MINIMAX_API_KEY 是否是 API secret key。';
+  }
+  if (visionBlocker.includes('requires MiniMax-M3')) {
+    return '当前模型不支持图片输入，请改用 MiniMax-M3 这类视觉模型。';
+  }
+  if (visionBlocker.includes('required')) {
+    return 'AI 图片分析未配置，请补齐视觉模型 provider 和 API key 环境变量。';
+  }
+  return visionBlocker;
+}
+
+function renderSelectedImageThumbs(images) {
+  if (!images.length) {
+    return '<div class="listing-empty" style="padding:18px;">还没有选出可交给 AI 的详情图</div>';
+  }
+  const urls = images.map(item => typeof item === 'string' ? item : (item.url || '')).filter(Boolean);
+  const selectedCount = urls.filter(url => manualImageSelection.has(url)).length;
+  const counter = selectedCount > 0 ? `<div class="listing-chip ok" style="margin-bottom:10px;">已人工选中 ${selectedCount} 张</div>` : '';
+  const saveBtn = `
+    <div class="listing-actions" style="margin-top:10px;">
+      <button class="btn btn-primary btn-sm" onclick="saveManualImageSelection()">保存人工选择</button>
+      <button class="btn btn-ghost btn-sm" onclick="clearManualImageSelection()">清空</button>
+    </div>
+  `;
+  return `
+    <div class="listing-section">
+      <h3>人工选择详情图（本地 v1）</h3>
+      ${counter}
+      <div class="image-evidence-grid">
+        ${images.map((item, index) => {
+          const url = typeof item === 'string' ? item : (item.url || '');
+          const role = typeof item === 'string' ? 'detail' : (item.role || 'detail');
+          const isSelected = manualImageSelection.has(url);
+          return `
+            <div class="image-evidence-thumb ${isSelected ? 'selected' : ''}" data-url="${escapeHtml(url)}" onclick="toggleManualImageSelection(this.dataset.url)" style="cursor:pointer;border:${isSelected ? '2px solid #0a84ff' : '1px solid rgba(255,255,255,0.08)'};">
+              <img src="${escapeHtml(proxyImage(url))}" alt="详情图 ${index + 1}" loading="lazy">
+              <small>${index + 1}. ${escapeHtml(role)}${isSelected ? ' ✓' : ''}</small>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${saveBtn}
+      ${manualImageSelectionSavedAt ? `<p style="margin-top:8px;color:var(--text-tertiary);font-size:11px;">上次保存：${escapeHtml(manualImageSelectionSavedAt)}</p>` : ''}
+    </div>
+  `;
+}
+
+function renderVisionFindings(vision) {
+  if (!vision) return '';
+  const findings = Array.isArray(vision.findings) ? vision.findings : [];
+  if (!findings.length) {
+    return '<div class="image-evidence-alert">AI 暂未提取到尺寸、重量、起订量等可入库事实。</div>';
+  }
+  return `
+    <div class="listing-section">
+      <h3>AI 提取结果</h3>
+      <div class="listing-grid">
+        ${findings.slice(0, 12).map((finding) => `
+          <div class="listing-metric">
+            <span>${escapeHtml(finding.field || finding.fact_type || 'fact')}</span>
+            <strong>${escapeHtml(finding.value ?? '-')}</strong>
+            <span>${escapeHtml(finding.unit || finding.evidence_text || '')}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+async function loadExistingImageEvidence(productId) {
+  try {
+    const response = await fetch(`/api/collection/products/${productId}/image-evidence`, {
+      method: 'GET',
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || '读取图片证据失败');
+    if (!selectedProduct || Number(selectedProduct.id) !== Number(productId)) return;
+    imageEvidenceResult = data;
+    await loadManualImageSelection(productId);
+    renderProductDetail();
+  } catch (error) {
+    console.warn('读取已有图片证据失败', error);
+  }
+}
+
+async function loadManualImageSelection(productId) {
+  try {
+    const resp = await fetch(`/api/collection/products/${productId}/manual-image-selection`);
+    const data = await resp.json();
+    if (resp.ok && data.success) {
+      manualImageSelection = new Set(data.selected_urls || []);
+      manualImageSelectionSavedAt = data.updated_at || null;
+    }
+  } catch (e) {
+    console.warn('读取人工选择失败', e);
+    manualImageSelection = new Set();
+    manualImageSelectionSavedAt = null;
+  }
+}
+
+function toggleManualImageSelection(url) {
+  if (!url) return;
+  if (manualImageSelection.has(url)) {
+    manualImageSelection.delete(url);
+  } else {
+    manualImageSelection.add(url);
+  }
+  renderProductDetail();
+}
+
+function clearManualImageSelection() {
+  manualImageSelection.clear();
+  renderProductDetail();
+}
+
+async function saveManualImageSelection() {
+  if (!selectedProduct) return;
+  const productId = selectedProduct.id;
+  try {
+    const resp = await fetch(`/api/collection/products/${productId}/manual-image-selection`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selected_urls: Array.from(manualImageSelection) }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.success === false) throw new Error(data.detail || '保存失败');
+    manualImageSelectionSavedAt = data.updated_at || null;
+    notify(`已保存 ${data.selected_count} 张人工选择到本地`, 'success');
+    renderProductDetail();
+  } catch (error) {
+    notify(`保存人工选择失败：${error.message}`, 'error');
+  }
+}
+
+async function runImageEvidenceAnalysis(productId, runAi = false) {
+  if (!selectedProduct) return;
+  const maxAiImages = getImageEvidenceMax();
+  notify(runAi ? '正在让 AI 读取详情图' : '正在下载并整理图片证据', 'info');
+  try {
+    const response = await fetch(`/api/collection/products/${productId}/image-evidence`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ download: true, max_ai_images: maxAiImages, run_ai: runAi }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || '图片证据分析失败');
+    imageEvidenceResult = data;
+    if (runAi) {
+      const meta = getVisionStatusMeta(data.vision, data);
+      notify(meta.title === 'AI 分析完成' ? 'AI 详情图分析完成' : meta.description, meta.tone === 'fail' ? 'error' : 'warning');
+    } else {
+      notify(data.blocker ? '图片证据已整理，但详情图不足，未启动 AI' : '图片证据已整理，详情图候选已选出', data.blocker ? 'warning' : 'success');
+    }
+  } catch (error) {
+    notify(`图片证据分析失败：${error.message}`, 'error');
+  } finally {
+    renderProductDetail();
+  }
+}
+
+async function runPipeline(productId) {
+  if (pipelineRunning) return;
+  pipelineRunning = true;
+  setStep(2);
+  document.getElementById('detail-body').insertAdjacentHTML('afterbegin', '<div id="pipeline-loading" class="listing-chip warn">正在分析商品</div>');
+  try {
+    const productResponse = await fetch(`/api/collection/products/${productId}`);
+    const productData = await productResponse.json();
+    if (!productResponse.ok || productData.success === false) throw new Error(productData.detail || '读取商品失败');
+
+    const response = await fetch('/api/selection/manual/pipeline-v2', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product: productData.product }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || data.fail_reason || '分析失败');
+    pipelineResult = data;
+    selectedProduct.pipeline_result = data;
+    selectedProduct.sell_price_rub = data.final_recommendation?.summary?.sell_price || selectedProduct.sell_price_rub;
+    notify(data.passed ? '分析完成，可以进入上架预检' : '分析完成，但未达到推荐条件', data.passed ? 'success' : 'warning');
+  } catch (error) {
+    notify(`分析失败：${error.message}`, 'error');
+  } finally {
+    pipelineRunning = false;
+    renderProductDetail();
+  }
+}
+
+async function runPreflight() {
+  if (!selectedProduct) return;
+  setStep(3);
+  notify('正在生成本地上架预检包', 'info');
+  try {
+    const response = await fetch(`/api/listing-preflight/from-collected/${selectedProduct.id}`, { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok || data.success === false) throw new Error(data.detail || '预检失败');
+    preflightResult = data;
+    notify(data.report.ready_for_high_quality_submit ? '预检通过，可执行 dry-run' : '预检发现阻断项', data.report.ready_for_high_quality_submit ? 'success' : 'warning');
+  } catch (error) {
+    notify(`预检失败：${error.message}`, 'error');
+  } finally {
+    renderProductDetail();
+  }
+}
+
+function renderPreflight(result) {
+  const report = result.report || {};
+  const checks = report.checks || [];
+  const ready = Boolean(report.ready_for_high_quality_submit);
+  const dryRunDone = Boolean(preflightResult?.guarded_submit?.mode === 'dry_run');
+  const dryRunSuccess = dryRunDone && !preflightResult?.guarded_submit?.error;
+  const realSubmitDone = Boolean(preflightResult?.guarded_submit?.mode === 'real');
+
+  return `
+    <div class="listing-section">
+      <h3>上架预检</h3>
+      <div class="listing-grid">
+        <div class="listing-metric"><span>商品卡评分</span><strong>${report.score ?? 0}</strong></div>
+        <div class="listing-metric"><span>质量等级</span><strong>${escapeHtml(report.quality_level || 'LOW')}</strong></div>
+        <div class="listing-metric"><span>可高质量提交</span><strong>${ready ? '是' : '否'}</strong></div>
+      </div>
+      <div class="listing-section">
+        ${checks.map((check) => `
+          <div class="listing-check">
+            <span class="listing-chip ${check.status === 'PASS' ? 'ok' : (check.status === 'WARN' ? 'warn' : 'fail')}">${escapeHtml(check.status)}</span>
+            <div>
+              <strong>${escapeHtml(check.label)}</strong><br>
+              <small>${escapeHtml(check.detail)}</small>
+            </div>
+            <small>${Number(check.points || 0)}</small>
+          </div>
+        `).join('')}
+      </div>
+      ${report.blockers?.length ? `
+        <div class="listing-section">
+          <h3>必须修复</h3>
+          ${report.blockers.map((item) => `<div class="listing-chip fail" style="margin:0 6px 6px 0;">${escapeHtml(item)}</div>`).join('')}
+        </div>
+      ` : ''}
+      ${preflightResult?.guarded_submit ? `
+        <div class="listing-section">
+          <h3>Guarded Submit 状态</h3>
+          <div class="listing-meta">
+            <span class="listing-chip ${preflightResult.guarded_submit.mode === 'real' ? 'ok' : 'warn'}">${escapeHtml(preflightResult.guarded_submit.mode || 'dry_run')}</span>
+            <span class="listing-chip">
+              Ozon API 写入: ${preflightResult.guarded_submit.ozon_write_performed ? '✓ 已执行' : '未执行'}
+            </span>
+            <span class="listing-chip ok">无库存变动</span>
+            ${preflightResult.guarded_submit.api_result?.task_id ? `<span class="listing-chip">Task ID: ${escapeHtml(preflightResult.guarded_submit.api_result.task_id)}</span>` : ''}
+          </div>
+          ${preflightResult.guarded_submit.api_result ? `
+            <div style="margin-top:8px;">
+              <small style="color:var(--text-tertiary);">提交时间: ${escapeHtml(preflightResult.guarded_submit.submitted_at || '-')}</small>
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
+      <div class="listing-actions">
+        <button class="btn btn-success" onclick="confirmDryRun()" ${ready ? '' : 'disabled'}>
+          <i class="fas fa-flask"></i>
+          Guarded dry-run
+        </button>
+        <button class="btn btn-primary" onclick="confirmRealSubmit()" ${dryRunSuccess && !realSubmitDone ? '' : 'disabled'} title="dry-run 成功后可正式上架">
+          <i class="fas fa-cloud-upload-alt"></i>
+          正式上架到 Ozon
+        </button>
+        <button class="btn btn-secondary" onclick="togglePayload()">
+          <i class="fas fa-code"></i>
+          查看 payload
+        </button>
+      </div>
+      <pre id="payload-view" class="listing-code hidden">${
+        escapeHtml(JSON.stringify(result.payload || {}, null, 2))
+      }</pre>
+      <div id="real-submit-confirm" class="listing-section" style="display:none;">
+        <h3>确认正式上架</h3>
+        <p style="color:var(--text-secondary);font-size:13px;margin-bottom:12px;">
+          正式上架将调用 Ozon API 创建商品卡。<strong>不会自动设置库存</strong>，需你在 Ozon Seller 后台手动设置。
+        </p>
+        <div class="listing-meta" style="margin-bottom:12px;">
+          <span class="listing-chip warn">⚠️ 确认令牌</span>
+        </div>
+        <code style="display:block;padding:8px 12px;background:rgba(0,0,0,0.2);border-radius:6px;margin-bottom:12px;font-size:12px;">
+          CREATE_CARD:${escapeHtml(preflightResult?.run_id || '')}
+        </code>
+        <div class="listing-actions">
+          <button class="btn btn-success" onclick="executeRealSubmit()">
+            <i class="fas fa-check"></i>
+            确认上架
+          </button>
+          <button class="btn btn-ghost" onclick="cancelRealSubmit()">
+            取消
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function togglePayload() {
+  const el = document.getElementById('payload-view');
+  if (el) el.classList.toggle('hidden');
+}
+
+function toggleAuxiliaryPanel(contentId, button) {
+  const content = document.getElementById(contentId);
+  if (!content) return;
+  const expanded = content.hasAttribute('hidden');
+  if (expanded) {
+    content.removeAttribute('hidden');
+  } else {
+    content.setAttribute('hidden', '');
+  }
+  if (button) {
+    button.setAttribute('aria-expanded', String(expanded));
+  }
+}
+
+function confirmRealSubmit() {
+  const el = document.getElementById('real-submit-confirm');
+  if (el) el.style.display = 'block';
+}
+
+function cancelRealSubmit() {
+  const el = document.getElementById('real-submit-confirm');
+  if (el) el.style.display = 'none';
+}
+
+async function executeRealSubmit() {
+  if (!preflightResult?.run_id) return;
+  setStep(5);
+  const confirmation = `CREATE_CARD:${preflightResult.run_id}`;
+  try {
+    const response = await fetch(`/api/listing-preflight/${preflightResult.run_id}/guarded-submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'real', confirmation }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || 'real submit failed';
+      throw new Error(detail);
+    }
+    notify('商品已成功上架到 Ozon！请在 Ozon Seller 后台设置库存。', 'success');
+    preflightResult.guarded_submit = data;
+    renderProductDetail();
+  } catch (error) {
+    notify(`上架失败：${error.message}`, 'error');
+  }
+}
+
+async function confirmDryRun() {
+  if (!preflightResult?.run_id) return;
+  setStep(4);
+  try {
+    const response = await fetch(`/api/listing-preflight/${preflightResult.run_id}/guarded-submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'dry_run' }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success === false) {
+      const detail = data.detail?.message || data.detail || 'guarded dry-run failed';
+      throw new Error(detail);
+    }
+    notify('Guarded dry-run completed. No Ozon write and no stock mutation.', 'success');
+    preflightResult.guarded_submit = data;
+    renderProductDetail();
+  } catch (error) {
+    notify(`dry-run 失败：${error.message}`, 'error');
+  }
+}

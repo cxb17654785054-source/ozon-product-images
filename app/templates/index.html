@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ozon 全自动运营平台</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+:root {
+  --bg1: #0a0a0f; --bg2: #12121a; --bg3: #1a1a25;
+  --text: #e8e8ed; --text2: #9898a8; --text3: #58586a;
+  --border: #2a2a3a; --accent: #6366f1; --green: #4ade80;
+  --orange: #fb923c; --red: #f87171; --purple: #a78bfa;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg1); color: var(--text); min-height: 100vh; display: flex; }
+
+/* ─── 侧边栏 ─── */
+.sidebar { width: 220px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: fixed; height: 100vh; z-index: 100; }
+.sidebar-logo { padding: 20px; font-size: 22px; font-weight: 800; border-bottom: 1px solid var(--border); }
+.sidebar-logo span { color: var(--accent); }
+.sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+.nav-section { padding: 8px 16px; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; margin-top: 8px; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: var(--text2); text-decoration: none; cursor: pointer; transition: all 0.2s; font-size: 13px; }
+.nav-item:hover { background: var(--bg3); color: var(--text); }
+.nav-item.active { background: linear-gradient(90deg, rgba(99,102,241,0.15), transparent); color: var(--text); border-left: 3px solid var(--accent); }
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+/* ─── 主内容 ─── */
+.main { flex: 1; margin-left: 220px; min-height: 100vh; }
+.page { display: none; padding: 24px 32px; animation: fadeIn 0.3s ease; }
+.page.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.page-title { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+.page-subtitle { color: var(--text2); font-size: 13px; margin-bottom: 24px; }
+
+/* ─── 流水线步骤 ─── */
+.pipeline-container { display: flex; flex-direction: column; gap: 16px; }
+.pipeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.pipeline-steps { display: flex; gap: 12px; margin-bottom: 24px; }
+.step { flex: 1; padding: 16px; background: var(--bg2); border: 2px solid var(--border); border-radius: 12px; text-align: center; transition: all 0.3s; cursor: pointer; position: relative; }
+.step:hover { border-color: var(--accent); }
+.step.active { border-color: var(--accent); background: rgba(99,102,241,0.1); }
+.step.completed { border-color: var(--green); background: rgba(74,222,128,0.05); }
+.step-number { width: 28px; height: 28px; border-radius: 50%; background: var(--bg3); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+.step.active .step-number { background: var(--accent); color: white; }
+.step.completed .step-number { background: var(--green); color: #000; }
+.step-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.step-desc { font-size: 11px; color: var(--text2); }
+.step-arrow { position: absolute; right: -18px; top: 50%; transform: translateY(-50%); color: var(--text3); font-size: 18px; z-index: 1; }
+
+/* ─── 卡片 ─── */
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+.card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-weight: 600; font-size: 15px; }
+.stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; text-align: center; }
+.stat-value { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+.stat-label { font-size: 12px; color: var(--text2); }
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+
+/* ─── 表单 ─── */
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: var(--text2); }
+.form-group input, .form-group select {
+  background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px 12px; color: var(--text); font-size: 13px; outline: none;
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+
+/* ─── 按钮 ─── */
+.btn { padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; border: none; }
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: #5558e3; }
+.btn-success { background: var(--green); color: #000; }
+.btn-success:hover { background: #3fcf6e; }
+.btn-secondary { background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--border); }
+.btn-danger { background: var(--red); color: white; }
+.btn-sm { padding: 6px 12px; font-size: 12px; }
+
+/* ─── 表格 ─── */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: var(--bg3); color: var(--text2); padding: 10px 12px; text-align: left; font-weight: 500; border-bottom: 1px solid var(--border); }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+tr:hover td { background: rgba(99,102,241,0.05); }
+
+/* ─── 标签 ─── */
+.tag { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.tag-green { background: rgba(74,222,128,0.15); color: var(--green); }
+.tag-orange { background: rgba(251,146,60,0.15); color: var(--orange); }
+.tag-red { background: rgba(248,113,113,0.15); color: var(--red); }
+.tag-blue { background: rgba(99,102,241,0.15); color: var(--accent); }
+
+/* ─── Toast ─── */
+.toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg2); border: 2px solid var(--border); border-radius: 10px; padding: 14px 20px; font-size: 13px; z-index: 9999; opacity: 0; transform: translateY(20px); transition: all 0.3s; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { border-color: var(--green); color: var(--green); }
+.toast.error { border-color: var(--red); color: var(--red); }
+
+/* ─── 进度条 ─── */
+.progress-bar { height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.5s ease; }
+
+/* ─── 加载动画 ─── */
+.loading { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── 结果面板 ─── */
+.result-panel { background: var(--bg3); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.result-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.result-item:last-child { border-bottom: none; }
+
+/* ─── 漏斗图 ─── */
+.funnel { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.funnel-item { padding: 10px 16px; background: var(--bg3); border-radius: 8px; font-size: 12px; }
+.funnel-arrow { color: var(--text3); font-size: 20px; }
+
+/* ─── 工作流可视化 ─── */
+.workflow { display: flex; align-items: center; gap: 8px; padding: 20px 0; overflow-x: auto; }
+.workflow-step { flex: 1; min-width: 120px; padding: 16px 12px; background: var(--bg2); border: 2px solid var(--border); border-radius: 10px; text-align: center; }
+.workflow-step.active { border-color: var(--accent); background: rgba(99,102,241,0.1); }
+.workflow-step.completed { border-color: var(--green); background: rgba(74,222,128,0.05); }
+.workflow-step.pending { opacity: 0.5; }
+.workflow-icon { font-size: 24px; margin-bottom: 8px; }
+.workflow-name { font-size: 12px; font-weight: 600; }
+.workflow-arrow { color: var(--text3); font-size: 20px; }
+
+/* ─── 产品卡片 ─── */
+.product-card { background: var(--bg3); border-radius: 8px; padding: 14px; margin-bottom: 10px; border-left: 4px solid var(--accent); }
+.product-card.top { border-left-color: var(--green); }
+.product-name { font-weight: 600; margin-bottom: 6px; }
+.product-meta { display: flex; gap: 16px; font-size: 12px; color: var(--text2); }
+.product-meta span { display: flex; align-items: center; gap: 4px; }
+.product-price { font-size: 18px; font-weight: 700; color: var(--green); margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<!-- 侧边栏 -->
+<aside class="sidebar">
+  <div class="sidebar-logo">OZON<span>.ai</span></div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">核心工作流</div>
+    <a class="nav-item active" data-page="pipeline"><span class="nav-icon">🚀</span><span>选品流水线</span></a>
+    <a class="nav-item" data-page="products"><span class="nav-icon">📦</span><span>商品管理</span></a>
+
+    <div class="nav-section">运营工具</div>
+    <a class="nav-item" data-page="profit"><span class="nav-icon">💰</span><span>利润核算</span></a>
+    <a class="nav-item" data-page="localization"><span class="nav-icon">🌐</span><span>AI本地化</span></a>
+    <a class="nav-item" data-page="image"><span class="nav-icon">🖼️</span><span>图片处理</span></a>
+
+    <div class="nav-section">监控</div>
+    <a class="nav-item" data-page="ads"><span class="nav-icon">📢</span><span>广告优化</span></a>
+    <a class="nav-item" data-page="logistics"><span class="nav-icon">🚚</span><span>物流追踪</span></a>
+
+    <div class="nav-section">系统</div>
+    <a class="nav-item" data-page="settings"><span class="nav-icon">⚙️</span><span>设置</span></a>
+  </nav>
+  <div style="padding: 12px; text-align: center; font-size: 10px; color: var(--text3); border-top: 1px solid var(--border);">
+    v0.2.0 | 选品流水线
+  </div>
+</aside>
+
+<!-- 主内容区 -->
+<main class="main">
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 选品流水线页面 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page active" id="page-pipeline">
+
+  <div class="pipeline-header">
+    <div>
+      <h1 class="page-title">🚀 选品到上架流水线</h1>
+      <p class="page-subtitle">一键自动完成从选品分析到批量上架的全部流程</p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-success" onclick="runFullPipeline()" id="btn-run-all">
+        🚀 一键运行
+      </button>
+    </div>
+  </div>
+
+  <!-- 工作流可视化 -->
+  <div class="card">
+    <div class="card-header">工作流程</div>
+    <div class="workflow">
+      <div class="workflow-step" id="wf-step1">
+        <div class="workflow-icon">📊</div>
+        <div class="workflow-name">蓝海分析</div>
+      </div>
+      <div class="workflow-arrow">→</div>
+      <div class="workflow-step" id="wf-step2">
+        <div class="workflow-icon">📦</div>
+        <div class="workflow-name">1688寻货源</div>
+      </div>
+      <div class="workflow-arrow">→</div>
+      <div class="workflow-step" id="wf-step3">
+        <div class="workflow-icon">🔮</div>
+        <div class="workflow-name">多维漏斗</div>
+      </div>
+      <div class="workflow-arrow">→</div>
+      <div class="workflow-step" id="wf-step4">
+        <div class="workflow-icon">🎯</div>
+        <div class="workflow-name">推荐商品</div>
+      </div>
+      <div class="workflow-arrow">→</div>
+      <div class="workflow-step" id="wf-step5">
+        <div class="workflow-icon">🤖</div>
+        <div class="workflow-name">内容生成</div>
+      </div>
+      <div class="workflow-arrow">→</div>
+      <div class="workflow-step" id="wf-step6">
+        <div class="workflow-icon">📤</div>
+        <div class="workflow-name">批量上架</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 品类输入 -->
+  <div class="card">
+    <div class="card-header">Step 1: 蓝海分析</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>中文品类名称 *</label>
+        <input type="text" id="pipeline-category-cn" placeholder="例如: 猫抓板、宠物饮水机">
+      </div>
+      <div class="form-group">
+        <label>俄语品类名称</label>
+        <input type="text" id="pipeline-category-ru" placeholder="例如: когтеточка">
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn btn-primary" onclick="runStep1()" id="btn-step1">📊 开始蓝海分析</button>
+    </div>
+  </div>
+
+  <!-- 分析结果 -->
+  <div id="step1-results" style="display:none;">
+    <div class="card">
+      <div class="card-header">信号源数据</div>
+      <div id="step1-signals" class="funnel"></div>
+    </div>
+  </div>
+
+  <!-- Step 2: 货源 -->
+  <div id="step2-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">Step 2: 1688货源</div>
+      <div id="step2-sources" style="max-height:300px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Step 3: 漏斗结果 -->
+  <div id="step3-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">Step 3: 多维漏斗筛选</div>
+      <div style="display:flex;gap:12px;margin-bottom:16px;">
+        <div class="form-group" style="width:150px;">
+          <label>最低评分</label>
+          <input type="number" id="filter-min-score" value="60" min="0" max="100">
+        </div>
+        <div class="form-group" style="width:150px;">
+          <label>最低利润率</label>
+          <input type="number" id="filter-min-margin" value="20" min="0" max="100"> %
+        </div>
+        <div class="form-group" style="width:150px;">
+          <label>最高采购价(CNY)</label>
+          <input type="number" id="filter-max-price" value="200">
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button class="btn btn-secondary" onclick="applyFilters()">🔍 应用过滤</button>
+        </div>
+      </div>
+      <div id="step3-candidates" style="max-height:400px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Step 4: 推荐商品 -->
+  <div id="step4-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">Step 4: 推荐上架商品</div>
+      <div id="step4-recommendations"></div>
+    </div>
+  </div>
+
+  <!-- Step 5: 内容生成 -->
+  <div id="step5-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">Step 5: AI内容生成</div>
+      <div style="margin-bottom:16px;">
+        <button class="btn btn-primary" onclick="generateAllContent()">🤖 一键生成俄语内容</button>
+      </div>
+      <div id="step5-content" style="max-height:400px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Step 6: 批量上架 -->
+  <div id="step6-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">Step 6: 批量上架文件</div>
+      <div style="margin-bottom:16px;">
+        <button class="btn btn-success" onclick="generateUploadFile()">📤 生成Excel上架文件</button>
+        <span style="margin-left:12px;color:var(--text2);font-size:12px;">文件将保存到 data/uploads/ 目录</span>
+      </div>
+      <div id="step6-result"></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 商品管理 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-products">
+  <h1 class="page-title">📦 商品管理</h1>
+  <p class="page-subtitle">查看和管理已推荐上架的商品</p>
+
+  <div class="card">
+    <div class="card-header">
+      <span>已推荐商品</span>
+      <span id="product-count" style="font-size:12px;color:var(--text2);"></span>
+    </div>
+    <div id="product-list" style="max-height:500px;overflow-y:auto;"></div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 利润核算 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-profit">
+  <h1 class="page-title">💰 利润核算</h1>
+  <p class="page-subtitle">精确计算每件商品的跨境全链路利润</p>
+
+  <div class="card">
+    <div class="card-header">利润计算</div>
+    <div class="form-row">
+      <div class="form-group"><label>采购价 (CNY)</label><input type="number" id="profit-price" value="20"></div>
+      <div class="form-group"><label>重量 (g)</label><input type="number" id="profit-weight" value="500"></div>
+      <div class="form-group"><label>售价 (RUB)</label><input type="number" id="profit-selling" value="0"></div>
+      <div class="form-group"><label>类目</label>
+        <select id="profit-category">
+          <option value="pet_supplies">宠物用品</option>
+          <option value="phone_case">手机壳</option>
+          <option value="home_goods">家居用品</option>
+          <option value="clothing">服装</option>
+          <option value="default">其他</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="calcProfit()">计算利润</button>
+  </div>
+
+  <div id="profit-result" style="display:none;">
+    <div class="card">
+      <div class="card-header">利润分析结果</div>
+      <div id="profit-details"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- AI本地化 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-localization">
+  <h1 class="page-title">🌐 AI俄语本地化</h1>
+  <p class="page-subtitle">MiniMax AI 驱动的俄语内容生成</p>
+
+  <div class="card">
+    <div class="card-header">标题优化</div>
+    <div class="form-row">
+      <div class="form-group" style="grid-column: span 2;">
+        <label>中文标题</label>
+        <input type="text" id="loc-title" placeholder="输入中文商品标题" style="width:100%;font-size:14px;">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="optimizeTitle()">🌐 优化标题</button>
+  </div>
+
+  <div id="loc-result" style="display:none;">
+    <div class="card">
+      <div class="card-header">优化结果</div>
+      <div id="loc-output" style="font-size:16px;padding:16px;background:var(--bg3);border-radius:8px;color:var(--green);"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 图片处理 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-image">
+  <h1 class="page-title">🖼️ 图片处理</h1>
+  <p class="page-subtitle">Ozon商品图片白底化、尺寸规范</p>
+
+  <div class="card">
+    <div class="card-header">图片处理流水线</div>
+    <div class="form-group">
+      <label>图片URL</label>
+      <input type="text" id="img-url" placeholder="https://example.com/image.jpg" style="width:100%;">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn btn-primary" onclick="processImage()">🖼️ 完整处理</button>
+      <button class="btn btn-secondary" onclick="validateImage()">✓ 合规检测</button>
+    </div>
+  </div>
+
+  <div id="img-result" style="display:none;">
+    <div class="card">
+      <div class="card-header">处理结果</div>
+      <div id="img-output"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 广告优化 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-ads">
+  <h1 class="page-title">📢 广告优化</h1>
+  <p class="page-subtitle">基于ACOS阈值的自动出价调整</p>
+
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-value" id="ad-total">--</div><div class="stat-label">活动总数</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--green)" id="ad-excellent">--</div><div class="stat-label">优秀</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--red)" id="ad-problem">--</div><div class="stat-label">问题</div></div>
+    <div class="stat-card"><div class="stat-value" id="ad-spend">--</div><div class="stat-label">总花费</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span>广告绩效</span>
+      <button class="btn btn-primary btn-sm" onclick="runAdOptimize()">⚡ 执行优化</button>
+    </div>
+    <div id="ad-list"></div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 物流追踪 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-logistics">
+  <h1 class="page-title">🚚 物流追踪</h1>
+  <p class="page-subtitle">实时追踪包裹状态</p>
+
+  <div class="card">
+    <div class="card-header">运单查询</div>
+    <div class="form-row">
+      <div class="form-group"><label>运单号</label><input type="text" id="log-tracking" placeholder="输入运单号"></div>
+    </div>
+    <button class="btn btn-primary" onclick="trackPackage()">🔍 查询</button>
+  </div>
+
+  <div id="logistics-result" style="display:none;">
+    <div class="card">
+      <div class="card-header">物流信息</div>
+      <div id="logistics-info"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<!-- 设置 -->
+<!-- ═══════════════════════════════════════════════════════════════════ -->
+<section class="page" id="page-settings">
+  <h1 class="page-title">⚙️ 系统设置</h1>
+  <p class="page-subtitle">API配置与系统参数</p>
+
+  <div class="card">
+    <div class="card-header">API配置状态</div>
+    <div id="settings-content"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">系统参数</div>
+    <div class="form-row">
+      <div class="form-group"><label>默认汇率 (CNY→RUB)</label><input type="number" id="set-rate" value="12.5"></div>
+      <div class="form-group"><label>ACOS阈值</label><input type="number" id="set-acos" value="0.30" step="0.01"></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── 全局变量 ───
+let pipelineState = {
+  step: 0,
+  category: '',
+  recommendations: [],
+  content: [],
+  uploadFile: ''
+};
+
+// ─── 工具函数 ───
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function updateWorkflowStep(stepNum, status) {
+  const step = document.getElementById(`wf-step${stepNum}`);
+  if (!step) return;
+  step.classList.remove('active', 'completed', 'pending');
+  step.classList.add(status);
+}
+
+// ─── 页面导航 ───
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    item.classList.add('active');
+    document.getElementById(`page-${item.dataset.page}`).classList.add('active');
+  });
+});
+
+// ─── 流水线Step 1: 蓝海分析 ───
+async function runStep1() {
+  const category_cn = document.getElementById('pipeline-category-cn').value.trim();
+  const category_ru = document.getElementById('pipeline-category-ru').value.trim();
+
+  if (!category_cn) {
+    toast('请输入中文品类名称', 'error');
+    return;
+  }
+
+  pipelineState.category = category_cn;
+  document.getElementById('btn-step1').innerHTML = '<span class="loading"></span> 分析中...';
+  document.getElementById('btn-step1').disabled = true;
+
+  try {
+    // 运行完整流水线
+    const resp = await fetch('/api/pipeline/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ category_cn, category_ru })
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      pipelineState.step = 4;
+      pipelineState.recommendations = data.recommendations || [];
+
+      // 更新工作流
+      for (let i = 1; i <= 4; i++) {
+        updateWorkflowStep(i, 'completed');
+      }
+
+      // 显示结果
+      showStep1Results(data);
+      showStep2Sources(data);
+      showStep3Candidates(data);
+      showStep4Recommendations(data);
+
+      toast(`流水线完成！找到 ${data.recommendations?.length || 0} 个推荐商品`, 'success');
+    } else {
+      toast(data.detail || '执行失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误: ' + e.message, 'error');
+  } finally {
+    document.getElementById('btn-step1').innerHTML = '📊 开始蓝海分析';
+    document.getElementById('btn-step1').disabled = false;
+  }
+}
+
+function showStep1Results(data) {
+  document.getElementById('step1-results').style.display = 'block';
+  const summary = data.summary || {};
+
+  let html = '';
+  if (summary.signals_found > 0) {
+    html += `<div class="funnel-item">📊 信号源: ${summary.signals_found} 个</div>`;
+  }
+  if (summary.supply_sources > 0) {
+    html += `<div class="funnel-item">📦 货源: ${summary.supply_sources} 个</div>`;
+  }
+  if (summary.candidates) {
+    html += `<div class="funnel-item">🔮 候选: ${summary.candidates.total || 0} 个</div>`;
+  }
+
+  document.getElementById('step1-signals').innerHTML = html || '<div class="funnel-item">暂无数据</div>';
+}
+
+function showStep2Sources(data) {
+  document.getElementById('step2-section').style.display = 'block';
+}
+
+function showStep3Candidates(data) {
+  document.getElementById('step3-section').style.display = 'block';
+  updateWorkflowStep(3, 'completed');
+}
+
+function showStep4Recommendations(data) {
+  document.getElementById('step4-section').style.display = 'block';
+  updateWorkflowStep(4, 'completed');
+
+  const recs = data.recommendations || [];
+  if (!recs.length) {
+    document.getElementById('step4-recommendations').innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);">暂无推荐商品</div>';
+    return;
+  }
+
+  let html = '';
+  recs.forEach((r, i) => {
+    const isTop = i < 3;
+    html += `
+      <div class="product-card ${isTop ? 'top' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:start;">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span style="background:${isTop ? 'var(--green)' : 'var(--accent)'};color:${isTop ? '#000' : '#fff'};padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;">TOP ${i+1}</span>
+              <span class="tag ${r.blue_score >= 80 ? 'tag-green' : r.blue_score >= 60 ? 'tag-blue' : 'tag-orange'}">${r.blue_score}分</span>
+            </div>
+            <div class="product-name">${escapeHtml(r.name)}</div>
+            <div class="product-meta">
+              <span>💰 采购价: ¥${r.purchase_price_cny}</span>
+              <span>📈 利润率: ${r.margin_pct}</span>
+            </div>
+          </div>
+          <div class="product-price">${r.suggested_price_rub}₽</div>
+        </div>
+      </div>
+    `;
+  });
+
+  document.getElementById('step4-recommendations').innerHTML = html;
+  document.getElementById('step4-recommendations').innerHTML += `
+    <div style="margin-top:16px;text-align:center;">
+      <button class="btn btn-primary" onclick="proceedToStep5()">继续 → Step 5: 生成内容</button>
+    </div>
+  `;
+}
+
+// ─── Step 5: 内容生成 ───
+function proceedToStep5() {
+  document.getElementById('step5-section').style.display = 'block';
+  updateWorkflowStep(5, 'active');
+
+  const recs = pipelineState.recommendations;
+  let html = '<div style="font-size:12px;color:var(--text2);margin-bottom:12px;">请先点击下方按钮生成AI内容</div>';
+  recs.forEach((r, i) => {
+    html += `
+      <div class="product-card">
+        <div class="product-name">${escapeHtml(r.name)}</div>
+        <div id="content-${i}" style="margin-top:8px;">
+          <span style="color:var(--text3);font-size:12px;">点击上方按钮生成内容</span>
+        </div>
+      </div>
+    `;
+  });
+
+  document.getElementById('step5-content').innerHTML = html;
+}
+
+async function generateAllContent() {
+  const recs = pipelineState.recommendations;
+  if (!recs || !recs.length) {
+    toast('无可用商品', 'error');
+    return;
+  }
+
+  const products = recs.map(r => ({
+    name: r.name,
+    purchase_price_cny: r.purchase_price_cny,
+    suggested_price_rub: r.suggested_price_rub
+  }));
+
+  try {
+    const resp = await fetch('/api/pipeline/generate-content', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ products })
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      pipelineState.content = data.data?.items || [];
+
+      // 更新显示
+      data.data?.items?.forEach((item, i) => {
+        const el = document.getElementById(`content-${i}`);
+        if (el) {
+          el.innerHTML = `
+            <div style="background:var(--bg2);padding:10px;border-radius:6px;margin-top:8px;">
+              <div style="font-size:12px;color:var(--text2);margin-bottom:4px;">俄语标题:</div>
+              <div style="color:var(--green);font-size:13px;">${escapeHtml(item.title_ru || '生成中...')}</div>
+              ${item.search_terms?.length ? `<div style="font-size:11px;color:var(--text3);margin-top:6px;">关键词: ${item.search_terms.slice(0,5).join(', ')}</div>` : ''}
+            </div>
+          `;
+        }
+      });
+
+      updateWorkflowStep(5, 'completed');
+      document.getElementById('step6-section').style.display = 'block';
+      updateWorkflowStep(6, 'active');
+
+      toast('内容生成完成！', 'success');
+    } else {
+      toast(data.detail || '生成失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+// ─── Step 6: 生成上架文件 ───
+async function generateUploadFile() {
+  try {
+    const resp = await fetch('/api/pipeline/generate-upload-file', {
+      method: 'POST'
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      document.getElementById('step6-result').innerHTML = `
+        <div style="background:rgba(74,222,128,0.1);padding:16px;border-radius:8px;border-left:4px solid var(--green);">
+          <div style="color:var(--green);font-weight:600;margin-bottom:8px;">✓ 文件生成成功！</div>
+          <div style="font-size:13px;">📁 文件路径: <code style="background:var(--bg2);padding:2px 6px;border-radius:4px;">${data.file?.path || ''}</code></div>
+          <div style="font-size:13px;margin-top:4px;">📊 包含商品: ${data.file?.rows || 0} 个</div>
+        </div>
+      `;
+      updateWorkflowStep(6, 'completed');
+      toast('上架文件已生成！', 'success');
+    } else {
+      toast(data.detail || '生成失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+// ─── 一键运行 ───
+async function runFullPipeline() {
+  const category_cn = document.getElementById('pipeline-category-cn').value.trim();
+  if (!category_cn) {
+    toast('请先输入品类名称', 'error');
+    return;
+  }
+
+  document.getElementById('btn-run-all').innerHTML = '<span class="loading"></span> 运行中...';
+
+  try {
+    const resp = await fetch('/api/pipeline/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ category_cn })
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      pipelineState.recommendations = data.recommendations || [];
+
+      // 显示所有步骤
+      showStep1Results(data);
+      showStep2Sources(data);
+      showStep3Candidates(data);
+      showStep4Recommendations(data);
+
+      // 更新工作流
+      for (let i = 1; i <= 6; i++) {
+        updateWorkflowStep(i, 'completed');
+      }
+
+      toast(`🎉 流水线完成！推荐 ${data.recommendations?.length || 0} 个商品`, 'success');
+    } else {
+      toast(data.detail || '运行失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  } finally {
+    document.getElementById('btn-run-all').innerHTML = '🚀 一键运行';
+  }
+}
+
+// ─── 过滤 ───
+function applyFilters() {
+  toast('应用过滤条件...', 'success');
+}
+
+// ─── 利润计算 ───
+async function calcProfit() {
+  const body = {
+    purchase_price_cny: parseFloat(document.getElementById('profit-price').value),
+    weight_g: parseFloat(document.getElementById('profit-weight').value),
+    category: document.getElementById('profit-category').value,
+    profit_strategy: 'profit',
+    selling_price_rub: parseFloat(document.getElementById('profit-selling').value) || 0,
+  };
+
+  try {
+    const resp = await fetch('/api/profit/calculate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      document.getElementById('profit-result').style.display = 'block';
+      const d = data.data;
+      document.getElementById('profit-details').innerHTML = `
+        <div class="result-panel">
+          <div class="result-item"><span>采购价</span><span>¥${d.cost_detail.purchase_cny}</span></div>
+          <div class="result-item"><span>全链路成本</span><span>¥${d.cost_detail.total_cost_cny}</span></div>
+          <div class="result-item"><span>建议售价</span><span style="color:var(--green);font-weight:700;">${d.pricing.suggested_price_rub}₽</span></div>
+          <div class="result-item"><span>净利润</span><span style="color:var(--green);">¥${d.profit.profit_cny}</span></div>
+          <div class="result-item"><span>实际利润率</span><span style="color:var(--green);">${d.profit.actual_profit_rate}</span></div>
+        </div>
+      `;
+    } else {
+      toast(data.detail || '计算失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+// ─── 本地化 ───
+async function optimizeTitle() {
+  const title = document.getElementById('loc-title').value.trim();
+  if (!title) {
+    toast('请输入标题', 'error');
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/localization/title/optimize', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ cn_title: title, category_ru: '', keywords: [], max_length: 120 })
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      document.getElementById('loc-result').style.display = 'block';
+      document.getElementById('loc-output').textContent = data.data.optimized_title || data.data.title_ru || '生成完成';
+      toast('标题优化完成', 'success');
+    } else {
+      toast(data.detail || '优化失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+// ─── 图片处理 ───
+async function processImage() {
+  const url = document.getElementById('img-url').value.trim();
+  if (!url) {
+    toast('请输入图片URL', 'error');
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/image/process', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ image_url: url, operations: ['remove_bg', 'resize', 'compress', 'validate'] })
+    });
+    const data = await resp.json();
+
+    document.getElementById('img-result').style.display = 'block';
+    if (data.success) {
+      document.getElementById('img-output').innerHTML = `
+        <div style="color:var(--green);">✓ 处理完成</div>
+        <div style="margin-top:8px;font-size:13px;">
+          <div>原始大小: ${((data.file_size_before || 0) / 1024).toFixed(1)}KB → 处理后: ${((data.file_size_after || 0) / 1024).toFixed(1)}KB</div>
+          ${data.violations?.length ? `<div style="color:var(--orange);margin-top:8px;">⚠️ 违规项: ${data.violations.join(', ')}</div>` : '<div style="color:var(--green);margin-top:8px;">✓ 符合Ozon要求</div>'}
+        </div>
+      `;
+    } else {
+      document.getElementById('img-output').innerHTML = `<div style="color:var(--red);">处理失败: ${data.error}</div>`;
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+async function validateImage() {
+  const url = document.getElementById('img-url').value.trim();
+  if (!url) {
+    toast('请输入图片URL', 'error');
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/image/ozon-requirements').then(r => r.json());
+    document.getElementById('img-result').style.display = 'block';
+    document.getElementById('img-output').innerHTML = `<pre>${JSON.stringify(resp.data || resp, null, 2)}</pre>`;
+  } catch (e) {
+    toast('加载失败', 'error');
+  }
+}
+
+// ─── 广告优化 ───
+async function loadAdPerformance() {
+  try {
+    const resp = await fetch('/api/automation/ad/performance').then(r => r.json());
+    if (resp.success) {
+      const d = resp.data;
+      document.getElementById('ad-total').textContent = d.total_campaigns;
+      document.getElementById('ad-excellent').textContent = d.excellent_count;
+      document.getElementById('ad-problem').textContent = d.problem_count;
+      document.getElementById('ad-spend').textContent = d.total_spend?.toFixed(0) + '₽';
+
+      const campaigns = [...d.excellent_campaigns || [], ...d.problem_campaigns || []];
+      let html = '';
+      campaigns.slice(0, 5).forEach(c => {
+        const acos = (c.acos * 100).toFixed(1);
+        const color = c.acos <= 0.2 ? 'var(--green)' : c.acos > 0.3 ? 'var(--red)' : 'var(--orange)';
+        html += `
+          <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);">
+            <span>${c.campaign_name}</span>
+            <span style="color:${color};">ACOS ${acos}%</span>
+          </div>
+        `;
+      });
+      document.getElementById('ad-list').innerHTML = html || '<div style="padding:20px;text-align:center;color:var(--text2);">暂无数据</div>';
+    }
+  } catch (e) {
+    document.getElementById('ad-list').innerHTML = '<div style="padding:20px;text-align:center;color:var(--red);">加载失败</div>';
+  }
+}
+
+async function runAdOptimize() {
+  toast('执行优化...', 'success');
+  try {
+    await fetch('/api/automation/ad/optimize', { method: 'POST' });
+    loadAdPerformance();
+    toast('优化完成', 'success');
+  } catch (e) {
+    toast('优化失败', 'error');
+  }
+}
+
+// ─── 物流 ───
+async function trackPackage() {
+  const tracking = document.getElementById('log-tracking').value.trim();
+  if (!tracking) {
+    toast('请输入运单号', 'error');
+    return;
+  }
+
+  try {
+    const resp = await fetch(`/api/logistics/track/${tracking}`).then(r => r.json());
+    if (resp.success) {
+      document.getElementById('logistics-result').style.display = 'block';
+      document.getElementById('logistics-info').innerHTML = `
+        <div class="result-panel">
+          <div class="result-item"><span>运单号</span><span>${resp.data.tracking_number}</span></div>
+          <div class="result-item"><span>状态</span><span style="color:var(--green);">${resp.data.status_label || resp.data.status}</span></div>
+          <div class="result-item"><span>快递</span><span>${resp.data.carrier || '--'}</span></div>
+        </div>
+      `;
+    } else {
+      toast(resp.detail || '查询失败', 'error');
+    }
+  } catch (e) {
+    toast('网络错误', 'error');
+  }
+}
+
+// ─── 设置 ───
+async function loadSettings() {
+  try {
+    const resp = await fetch('/api/ops/system/status').then(r => r.json());
+    let html = '';
+    const apiKeys = resp.api_keys || {};
+    for (const [key, val] of Object.entries(apiKeys)) {
+      html += `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
+        <span>${key}</span>
+        <span class="tag ${val ? 'tag-green' : ''}" style="background:${val ? 'rgba(74,222,128,0.15)' : 'var(--bg3)'};color:${val ? 'var(--green)' : 'var(--text2)'};">${val ? '✓ 已配置' : '✗ 未配置'}</span>
+      </div>`;
+    }
+    document.getElementById('settings-content').innerHTML = html;
+  } catch (e) {}
+}
+
+// ─── 初始化 ───
+loadSettings();
+</script>
+</body>
+</html>

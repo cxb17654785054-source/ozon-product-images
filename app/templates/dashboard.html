@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<!-- KPI卡片区 -->
+<div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+  <!-- 今日销售额 -->
+  <div class="stat-card rounded-2xl p-5 relative overflow-hidden">
+    <div class="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-accent/20 to-transparent rounded-bl-full"></div>
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <div class="text-dark-400 text-xs font-medium mb-1">今日销售额</div>
+        <div class="text-2xl font-bold text-white">{{ stats.today_revenue_rub }} ₽</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-accent/10 flex items-center justify-center">
+        <i class="fas fa-ruble-sign text-accent text-sm"></i>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-emerald-400"><i class="fas fa-arrow-up mr-1"></i>+12.5%</span>
+      <span class="text-xs text-dark-500">vs 昨日</span>
+    </div>
+  </div>
+
+  <!-- 今日订单 -->
+  <div class="stat-card rounded-2xl p-5 relative overflow-hidden">
+    <div class="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-blue-500/20 to-transparent rounded-bl-full"></div>
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <div class="text-dark-400 text-xs font-medium mb-1">今日订单</div>
+        <div class="text-2xl font-bold text-white">{{ stats.today_orders }}</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+        <i class="fas fa-cart-shopping text-blue-400 text-sm"></i>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-emerald-400"><i class="fas fa-arrow-up mr-1"></i>+8</span>
+      <span class="text-xs text-dark-500">vs 昨日</span>
+    </div>
+  </div>
+
+  <!-- 今日利润 -->
+  <div class="stat-card rounded-2xl p-5 relative overflow-hidden glow-green">
+    <div class="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-emerald-500/20 to-transparent rounded-bl-full"></div>
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <div class="text-dark-400 text-xs font-medium mb-1">今日利润</div>
+        <div class="text-2xl font-bold text-emerald-400">{{ stats.today_profit_rub }} ₽</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+        <i class="fas fa-trending-up text-emerald-400 text-sm"></i>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-emerald-400"><i class="fas fa-arrow-up mr-1"></i>+15.2%</span>
+      <span class="text-xs text-dark-500">利润率 {{ stats.avg_margin }}%</span>
+    </div>
+  </div>
+
+  <!-- 在线商品 -->
+  <div class="stat-card rounded-2xl p-5 relative overflow-hidden">
+    <div class="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-purple-500/20 to-transparent rounded-bl-full"></div>
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <div class="text-dark-400 text-xs font-medium mb-1">在线商品</div>
+        <div class="text-2xl font-bold text-white">{{ stats.total_products }}</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center">
+        <i class="fas fa-box-open text-purple-400 text-sm"></i>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-accent"><i class="fas fa-plus mr-1"></i>{{ stats.new_today }} 今日新增</span>
+    </div>
+  </div>
+</div>
+
+<!-- 次级KPI + 告警 -->
+<div class="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
+  <!-- 低库存告警 -->
+  <div class="glass-card rounded-xl p-4 border border-red-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-triangle-exclamation text-red-400 text-xs"></i>
+      <span class="text-xs text-dark-400">低库存告警</span>
+    </div>
+    <div class="text-xl font-bold text-red-400">{{ stats.low_stock_alerts }}</div>
+  </div>
+
+  <!-- 待发货 -->
+  <div class="glass-card rounded-xl p-4 border border-amber-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-clock text-amber-400 text-xs"></i>
+      <span class="text-xs text-dark-400">待发货订单</span>
+    </div>
+    <div class="text-xl font-bold text-amber-400">{{ stats.pending_shipment }}</div>
+  </div>
+
+  <!-- 汇率 -->
+  <div class="glass-card rounded-xl p-4 border border-blue-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-coins text-blue-400 text-xs"></i>
+      <span class="text-xs text-dark-400">CNY/RUB 汇率</span>
+    </div>
+    <div class="text-xl font-bold text-white">{{ exchange_rate }}</div>
+  </div>
+
+  <!-- ACOS -->
+  <div class="glass-card rounded-xl p-4 border border-purple-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-ad text-purple-400 text-xs"></i>
+      <span class="text-xs text-dark-400">广告 ACOS</span>
+    </div>
+    <div class="text-xl font-bold" id="acos-value">{{ stats.avg_acos }}%</div>
+  </div>
+
+  <!-- 自动化状态 -->
+  <div class="glass-card rounded-xl p-4 border border-emerald-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-robot text-emerald-400 text-xs"></i>
+      <span class="text-xs text-dark-400">自动化引擎</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full {% if engine_status == 'running' %}bg-emerald-400 pulse-dot{% else %}bg-dark-500{% endif %}"></span>
+      <span class="text-sm font-medium {% if engine_status == 'running' %}text-emerald-400{% else %}text-dark-400{% endif %}">
+        {% if engine_status == 'running' %}运行中{% else %}已停止{% endif %}
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- 主要内容区 -->
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+
+  <!-- 左侧：最近订单 & 待处理 -->
+  <div class="xl:col-span-2 space-y-6">
+
+    <!-- 最近选品候选 -->
+    <div class="glass-card rounded-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-dark-700 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
+            <i class="fas fa-wand-magic-sparkles text-accent text-sm"></i>
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-white">选品候选 TOP 5</div>
+            <div class="text-xs text-dark-500">蓝海评分最高的潜力商品</div>
+          </div>
+        </div>
+        <a href="/pipeline" class="text-xs text-accent hover:text-accent/80 transition-colors">
+          前往流水线 <i class="fas fa-arrow-right ml-1"></i>
+        </a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead class="bg-dark-800/50">
+            <tr class="text-xs text-dark-500 uppercase text-left">
+              <th class="px-5 py-3">商品</th>
+              <th class="px-3 py-3 text-center">蓝海分</th>
+              <th class="px-3 py-3 text-right">采购价</th>
+              <th class="px-3 py-3 text-right">建议售价</th>
+              <th class="px-3 py-3 text-right">利润率</th>
+              <th class="px-3 py-3 text-center">操作</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-dark-800">
+            {% for product in top_candidates %}
+            <tr class="table-row">
+              <td class="px-5 py-3">
+                <div class="text-sm font-medium text-white truncate max-w-[200px]">{{ product.name }}</div>
+                <div class="text-xs text-dark-500">{{ product.category }}</div>
+              </td>
+              <td class="px-3 py-3 text-center">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg {% if product.blue_score >= 60 %}bg-emerald-500/15 text-emerald-400{% elif product.blue_score >= 40 %}bg-amber-500/15 text-amber-400{% else %}bg-red-500/15 text-red-400{% endif %} text-xs font-bold">
+                  {{ product.blue_score }}
+                </span>
+              </td>
+              <td class="px-3 py-3 text-right text-sm text-dark-300">{{ product.purchase_price_cny }} ¥</td>
+              <td class="px-3 py-3 text-right text-sm text-white">{{ product.suggested_price_rub }} ₽</td>
+              <td class="px-3 py-3 text-right">
+                <span class="text-sm font-semibold {% if product.margin_rate >= 30 %}text-emerald-400{% elif product.margin_rate >= 15 %}text-amber-400{% else %}text-red-400{% endif %}">
+                  {{ product.margin_rate }}%
+                </span>
+              </td>
+              <td class="px-3 py-3 text-center">
+                <button onclick="quickValidate('{{ product.name }}', {{ product.purchase_price_cny }}, {{ product.weight_g }}, {{ product.suggested_price_rub }})" class="text-xs px-3 py-1.5 rounded-lg bg-accent/10 text-accent hover:bg-accent/20 transition-all">
+                  亏损验证
+                </button>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="px-5 py-12 text-center text-dark-500 text-sm">
+                <i class="fas fa-inbox text-2xl mb-3 text-dark-600"></i>
+                <div>暂无候选商品</div>
+                <div class="text-xs mt-1">运行选品流水线获取推荐商品</div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 最近订单列表 -->
+    <div class="glass-card rounded-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-dark-700 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
+            <i class="fas fa-receipt text-blue-400 text-sm"></i>
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-white">最近订单</div>
+            <div class="text-xs text-dark-500">实时同步 Ozon 订单数据</div>
+          </div>
+        </div>
+        <a href="/orders" class="text-xs text-blue-400 hover:text-blue-300 transition-colors">
+          查看全部 <i class="fas fa-arrow-right ml-1"></i>
+        </a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead class="bg-dark-800/50">
+            <tr class="text-xs text-dark-500 uppercase text-left">
+              <th class="px-5 py-3">订单号</th>
+              <th class="px-3 py-3 text-center">状态</th>
+              <th class="px-3 py-3 text-right">金额</th>
+              <th class="px-3 py-3 text-right">利润</th>
+              <th class="px-3 py-3 text-center">日期</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-dark-800">
+            {% for order in recent_orders %}
+            <tr class="table-row">
+              <td class="px-5 py-3 text-sm text-white font-mono">{{ order.order_number }}</td>
+              <td class="px-3 py-3 text-center">
+                <span class="badge {% if order.status == 'new' %}bg-blue-500/20 text-blue-400{% elif order.status == 'processing' %}bg-amber-500/20 text-amber-400{% elif order.status == 'delivered' %}bg-emerald-500/20 text-emerald-400{% else %}bg-red-500/20 text-red-400{% endif %}">
+                  {{ order.status }}
+                </span>
+              </td>
+              <td class="px-3 py-3 text-right text-sm text-white">{{ order.total_rub }} ₽</td>
+              <td class="px-3 py-3 text-right text-sm {% if order.profit_pct >= 20 %}text-emerald-400{% elif order.profit_pct >= 10 %}text-amber-400{% else %}text-red-400{% endif %}">{{ order.profit_rub }} ₽</td>
+              <td class="px-3 py-3 text-center text-xs text-dark-500">{{ order.created_at }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="px-5 py-12 text-center text-dark-500 text-sm">
+                <i class="fas fa-inbox text-2xl mb-3 text-dark-600"></i>
+                <div>暂无订单数据</div>
+                <div class="text-xs mt-1">从 Ozon 同步后显示</div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 右侧：快捷操作 + 告警 -->
+  <div class="space-y-6">
+
+    <!-- 快捷操作 -->
+    <div class="glass-card rounded-2xl p-5">
+      <div class="text-sm font-semibold text-white mb-4">快捷操作</div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="location.href='/products/create'" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-accent/10 hover:bg-accent/20 border border-accent/20 transition-all">
+          <i class="fas fa-plus-circle text-accent text-lg"></i>
+          <span class="text-xs text-accent font-medium">上架新品</span>
+        </button>
+        <button onclick="location.href='/pipeline'" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 transition-all">
+          <i class="fas fa-wand-magic-sparkles text-purple-400 text-lg"></i>
+          <span class="text-xs text-purple-400 font-medium">运行选品</span>
+        </button>
+        <button onclick="location.href='/orders'" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition-all">
+          <i class="fas fa-rotate text-blue-400 text-lg"></i>
+          <span class="text-xs text-blue-400 font-medium">同步订单</span>
+        </button>
+        <button onclick="location.href='/reports'" class="flex flex-col items-center gap-2 p-4 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition-all">
+          <i class="fas fa-file-export text-emerald-400 text-lg"></i>
+          <span class="text-xs text-emerald-400 font-medium">导出报表</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 亏损防控验证器 -->
+    <div class="glass-card rounded-2xl p-5 border border-accent/20">
+      <div class="flex items-center gap-2 mb-4">
+        <i class="fas fa-shield-halved text-accent text-sm"></i>
+        <div class="text-sm font-semibold text-white">亏损防控验证</div>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="text-xs text-dark-400 mb-1 block">采购价 (¥)</label>
+          <input type="number" id="lp-purchase" placeholder="0.00" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-accent/50" oninput="lpRealtimeCalc()">
+        </div>
+        <div>
+          <label class="text-xs text-dark-400 mb-1 block">重量 (g)</label>
+          <input type="number" id="lp-weight" value="100" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-3 py-2 text-sm text-white focus:border-accent/50" oninput="lpRealtimeCalc()">
+        </div>
+        <div>
+          <label class="text-xs text-dark-400 mb-1 block">建议售价 (₽)</label>
+          <input type="number" id="lp-price" placeholder="0" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-3 py-2 text-sm text-white placeholder-dark-500 focus:border-accent/50" oninput="lpRealtimeCalc()">
+        </div>
+        <div class="rounded-xl bg-dark-800/50 p-3 space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <span class="text-dark-500">总成本</span>
+            <span id="lp-total-cost" class="text-dark-300">—</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-dark-500">含佣金成本</span>
+            <span id="lp-allin-cost" class="text-dark-300">—</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-dark-500">最低盈利售价</span>
+            <span id="lp-min-price" class="text-amber-400">—</span>
+          </div>
+          <div class="flex justify-between text-xs pt-1.5 border-t border-dark-700">
+            <span class="text-dark-400 font-medium">利润率</span>
+            <span id="lp-margin" class="font-bold">—</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-dark-500">判定</span>
+            <span id="lp-verdict" class="badge bg-dark-700 text-dark-400">—</span>
+          </div>
+        </div>
+        <button onclick="lpRunValidation()" class="w-full py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors">
+          <i class="fas fa-shield-halved mr-1.5"></i>执行亏损防控验证
+        </button>
+      </div>
+    </div>
+
+    <!-- 告警面板 -->
+    <div class="glass-card rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <i class="fas fa-bell text-amber-400 text-sm"></i>
+          <div class="text-sm font-semibold text-white">告警中心</div>
+        </div>
+        <span id="alert-count" class="badge bg-red-500/20 text-red-400">{{ stats.active_alerts }}</span>
+      </div>
+      <div class="space-y-2 max-h-48 overflow-y-auto">
+        {% for alert in active_alerts %}
+        <div class="flex items-start gap-2 p-2.5 rounded-lg {% if alert.level == 'critical' %}bg-red-500/10 border border-red-500/20{% elif alert.level == 'warning' %}bg-amber-500/10 border border-amber-500/20{% else %}bg-blue-500/10 border border-blue-500/20{% endif %}">
+          <i class="fas {% if alert.level == 'critical' %}fa-circle-exclamation text-red-400{% elif alert.level == 'warning' %}fa-triangle-exclamation text-amber-400{% else %}fa-info-circle text-blue-400{% endif %} text-xs mt-0.5 flex-shrink-0"></i>
+          <div>
+            <div class="text-xs text-white font-medium">{{ alert.message }}</div>
+            <div class="text-[10px] text-dark-500 mt-0.5">{{ alert.created_at }}</div>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center py-6 text-dark-500 text-xs">
+          <i class="fas fa-check-circle text-emerald-400 text-lg mb-2"></i>
+          <div>暂无告警</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+// 实时成本计算
+async function lpRealtimeCalc() {
+  const purchase = parseFloat(document.getElementById('lp-purchase').value) || 0;
+  const weight = parseFloat(document.getElementById('lp-weight').value) || 100;
+  const price = parseFloat(document.getElementById('lp-price').value) || 0;
+  if (!purchase || !price) return;
+
+  try {
+    const res = await fetch('/api/loss-prevention/cost-calculate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({purchase_price_cny: purchase, weight_g: weight, proposed_price_rub: price})
+    });
+    const data = await res.json();
+    const cb = data.cost_breakdown;
+    document.getElementById('lp-total-cost').textContent = cb.total_cost_rub.toLocaleString() + ' ₽';
+    document.getElementById('lp-allin-cost').textContent = cb.all_in_cost_rub.toLocaleString() + ' ₽';
+    document.getElementById('lp-min-price').textContent = (data.profit_analysis.min_profitable_price_rub || '—') + ' ₽';
+    const margin = data.profit_analysis.margin_rate;
+    document.getElementById('lp-margin').textContent = data.profit_analysis.margin_rate_pct;
+    document.getElementById('lp-margin').className = profitRateColor(data.profit_analysis.margin_rate_pct);
+    const verdict = data.profit_analysis.verdict;
+    const verdictEl = document.getElementById('lp-verdict');
+    if (verdict === 'approved') {
+      verdictEl.textContent = '通过 ✓';
+      verdictEl.className = 'badge bg-emerald-500/20 text-emerald-400';
+    } else if (verdict === 'warning') {
+      verdictEl.textContent = '警告 ⚠';
+      verdictEl.className = 'badge bg-amber-500/20 text-amber-400';
+    } else {
+      verdictEl.textContent = '拒绝 ✗';
+      verdictEl.className = 'badge bg-red-500/20 text-red-400';
+    }
+  } catch(e) { console.error(e); }
+}
+
+// 完整验证
+async function lpRunValidation() {
+  const purchase = parseFloat(document.getElementById('lp-purchase').value) || 0;
+  const weight = parseFloat(document.getElementById('lp-weight').value) || 100;
+  const price = parseFloat(document.getElementById('lp-price').value) || 0;
+  if (!purchase || !price) {
+    showToast('请填写采购价和建议售价', 'warning');
+    return;
+  }
+  try {
+    const res = await fetch('/api/loss-prevention/validate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        product_name: '手动验证商品',
+        purchase_price_cny: purchase,
+        weight_g: weight,
+        proposed_price_rub: price
+      })
+    });
+    const data = await res.json();
+    if (data.verdict === 'rejected') {
+      openModal('<div class="text-center"><div class="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4"><i class="fas fa-times-circle text-2xl text-red-400"></i></div><h3 class="text-lg font-bold text-white mb-2">亏损风险 - 拒绝上架</h3><p class="text-dark-400 text-sm mb-4">实际利润率 ' + data.actual_margin_rate + '，低于20%最低要求</p><div class="bg-red-500/10 rounded-xl p-4 text-left space-y-2 mb-4 max-h-48 overflow-y-auto">' + data.rejection_reasons.map(r => '<div class="text-xs text-red-300"><i class="fas fa-xmark mr-1"></i>' + r + '</div>').join('') + '</div><button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-dark-700 text-dark-300 text-sm hover:bg-dark-600">关闭</button></div>');
+    } else if (data.verdict === 'warning') {
+      openModal('<div class="text-center"><div class="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center mx-auto mb-4"><i class="fas fa-exclamation-triangle text-2xl text-amber-400"></i></div><h3 class="text-lg font-bold text-white mb-2">利润率偏低 - 可上架</h3><p class="text-dark-400 text-sm mb-4">实际利润率 ' + data.actual_margin_rate + '，建议优化至30%以上</p><div class="bg-amber-500/10 rounded-xl p-4 text-left space-y-2 mb-4 max-h-48 overflow-y-auto">' + data.warnings.map(w => '<div class="text-xs text-amber-300"><i class="fas fa-exclamation mr-1"></i>' + w + '</div>').join('') + '</div><div class="flex gap-3 justify-center"><button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-dark-700 text-dark-300 text-sm">取消</button><button onclick="closeModal();showToast(\'商品已记录，上架时需二次确认\',\'warning\')" class="px-5 py-2 rounded-lg bg-amber-600 text-white text-sm">确认上架</button></div></div>');
+    } else {
+      showToast('验证通过！利润率 ' + data.actual_margin_rate + '，符合上架要求 ✓', 'success');
+    }
+  } catch(e) { showToast('验证失败：' + e.message, 'error'); }
+}
+
+// 快捷亏损验证
+async function quickValidate(name, purchase, weight, price) {
+  document.getElementById('lp-purchase').value = purchase;
+  document.getElementById('lp-weight').value = weight;
+  document.getElementById('lp-price').value = Math.round(price);
+  await lpRealtimeCalc();
+  document.querySelector('.glass-card.border-accent\\/20').scrollIntoView({behavior:'smooth'});
+}
+</script>
+{% endblock %}

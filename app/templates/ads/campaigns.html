@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}广告投放 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">广告投放</h1>
+  <p class="text-dark-400 text-sm">ROAS自动竞价，熔断保护机制</p>
+</div>
+
+<!-- KPI卡片 -->
+<div class="grid grid-cols-4 gap-4 mb-6">
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">广告花费</div>
+    <div class="text-xl font-bold text-white">0 ₽</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">广告收入</div>
+    <div class="text-xl font-bold text-emerald-400">0 ₽</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">平均ACOS</div>
+    <div class="text-xl font-bold text-amber-400">—%</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">ROAS</div>
+    <div class="text-xl font-bold text-white">—</div>
+  </div>
+</div>
+
+<!-- 广告活动列表 -->
+<div class="glass-card rounded-2xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-dark-700 flex items-center justify-between">
+    <div class="text-sm font-semibold text-white">广告活动</div>
+    <div class="flex gap-2">
+      <button class="px-3 py-1.5 bg-purple-500/10 text-purple-400 rounded-lg text-xs hover:bg-purple-500/20">
+        <i class="fas fa-robot mr-1"></i>自动调价
+      </button>
+      <button class="px-3 py-1.5 bg-dark-700 text-dark-300 rounded-lg text-xs hover:bg-dark-600">
+        <i class="fas fa-plus mr-1"></i>新建活动
+      </button>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full">
+      <thead class="bg-dark-800/50">
+        <tr class="text-xs text-dark-500 uppercase text-left">
+          <th class="px-5 py-3">活动名称</th>
+          <th class="px-3 py-3 text-right">花费</th>
+          <th class="px-3 py-3 text-right">收入</th>
+          <th class="px-3 py-3 text-center">ACOS</th>
+          <th class="px-3 py-3 text-center">ROAS</th>
+          <th class="px-3 py-3 text-center">状态</th>
+          <th class="px-3 py-3 text-center">操作</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-dark-800">
+        <tr>
+          <td colspan="7" class="px-5 py-12 text-center text-dark-500 text-sm">
+            <i class="fas fa-ad text-2xl mb-3 text-dark-600"></i>
+            <div>暂无广告活动</div>
+            <div class="text-xs mt-1">从 Ozon Ads 同步或新建活动</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

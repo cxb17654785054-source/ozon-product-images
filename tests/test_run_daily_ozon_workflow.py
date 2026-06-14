@@ -1,0 +1,204 @@
+import json
+from pathlib import Path
+
+from tools.run_daily_ozon_workflow import build_daily_workflow
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _write_research_placeholders(root: Path) -> None:
+    research_dir = root / "data" / "research"
+    research_dir.mkdir(parents=True, exist_ok=True)
+    body = "\n".join(
+        [
+            "## Wiki Pages Checked",
+            "- wiki/projects/ozon/ozon.md",
+            "## Adopted Old Conclusions",
+            "- rejected pair 17028968/95238 is blocked",
+            "## Stale Or Conflicting Conclusions",
+            "- API write listing is paused",
+            "TODO placeholder",
+        ]
+    )
+    for name in (
+        "ozon_upload_methods_hermes.md",
+        "lp7_seller_backend_category_exploration_hermes.md",
+        "lp7_xls_template_field_map_hermes.md",
+    ):
+        (research_dir / name).write_text(body, encoding="utf-8")
+
+
+def test_daily_workflow_writes_blocked_dry_run_artifacts(tmp_path):
+    _write_research_placeholders(tmp_path)
+    (tmp_path / "data" / "ozon_templates").mkdir(parents=True)
+    _write_json(
+        tmp_path / "data" / "listing_preflight" / "LP-7-20260603121221" / "payload.json",
+        {
+            "offer_id": "PLATFORM-7",
+            "name": "Игрушка для собак",
+            "family_id": "FM-004",
+            "family_key": "игрушка_собак",
+            "description_category_id": 17028968,
+            "type_id": 95238,
+            "brand": "Нет бренда",
+            "attributes": [{"id": 85, "values": [{"value": "Нет бренда"}]}],
+            "price": 100,
+            "stock": 9,
+            "warehouse_id": 1,
+        },
+    )
+    _write_json(
+        tmp_path / "data" / "listing_preflight" / "LP-7-20260603121221" / "guarded_submit_import_status.json",
+        {
+            "status_result": {
+                "result": {
+                    "items": [
+                        {
+                            "offer_id": "PLATFORM-7",
+                            "product_id": 4831438063,
+                            "status": "imported",
+                            "errors": [
+                                {
+                                    "code": "description_category_has_no_description_type",
+                                    "field": "description_category_id",
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }
+        },
+    )
+    _write_json(
+        tmp_path / "data" / "listing_preflight" / "LP-7-20260603121221" / "guarded_submit_product_list_check.json",
+        {"product_list_result": {"result": {"items": [{"offer_id": "PLATFORM-7", "archived": True}]}}},
+    )
+    _write_json(
+        tmp_path / "data" / "ozon_metadata" / "category_tree.json",
+        {
+            "source": "ozon_seller_api",
+            "categories": [
+                {
+                    "description_category_id": 17028968,
+                    "category_name": "Игрушки для животных",
+                    "types": [{"type_id": 95238, "type_name": "Игрушка для животных"}],
+                }
+            ],
+        },
+    )
+    _write_json(
+        tmp_path / "data" / "ozon_metadata" / "rejected_category_type_pairs.json",
+        {
+            "pairs": [
+                {
+                    "description_category_id": 17028968,
+                    "type_id": 95238,
+                    "error_code": "description_category_has_no_description_type",
+                }
+            ]
+        },
+    )
+    _write_json(
+        tmp_path / "data" / "research" / "lp7_online_table_evidence_intake_template.json",
+        {
+            "source_type": "online_table",
+            "family_id": "FM-004",
+            "family_key": "игрушка_собак",
+            "safety_flags": {},
+            "forbidden_data_accessed": {},
+        },
+    )
+    output_dir = tmp_path / "data" / "daily_ops" / "TEST-RUN"
+
+    report = build_daily_workflow(
+        project_root=tmp_path,
+        output_dir=output_dir,
+        run_id="LP-7-20260603121221",
+        mode="dry-run",
+    )
+
+    saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    draft = json.loads((output_dir / "listing_drafts" / "lp7_table_upload_draft.json").read_text(encoding="utf-8"))
+    blocked = json.loads((output_dir / "blocked_reasons.json").read_text(encoding="utf-8"))
+    family_queue = json.loads((output_dir / "family_review_queue.json").read_text(encoding="utf-8"))
+
+    assert report["status"] == "blocked"
+    assert saved_report["mode"] == "dry-run"
+    assert saved_report["read_only"] is True
+    assert draft["status"] == "blocked"
+    assert "category_type_pair_rejected_by_ozon_import" in draft["blockers"]
+    assert blocked["blocked"] is True
+    assert "hermes_backend_exploration_missing_evidence" in blocked["blockers"]
+    assert family_queue["family_review_queue"]
+    assert all(value is False for value in saved_report["safety_flags"].values())
+    assert "price" not in draft["template_row"]
+    assert "stock" not in draft["template_row"]
+    assert "warehouse_id" not in draft["template_row"]
+
+
+def test_daily_workflow_reads_product_preflight_manual_image_selection(tmp_path):
+    output_dir = tmp_path / "data" / "daily_ops" / "PRODUCT-38"
+    preflight_dir = tmp_path / "data" / "listing_preflight" / "LP-38-20260614132612"
+    _write_json(
+        preflight_dir / "preflight_report.json",
+        {
+            "run_id": "LP-38-20260614132612",
+            "product_id": 38,
+            "manual_image_selection_recognized": True,
+            "manual_image_selection_selected_count": 2,
+            "manual_image_selection_updated_at": "2026-06-14T12:50:56.715431Z",
+            "manual_image_selection_path": "data/collection_images/38/manual_selection.json",
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+        },
+    )
+    _write_json(
+        preflight_dir / "operational_package.json",
+        {
+            "manual_image_selection": {
+                "recognized": True,
+                "selected_count": 2,
+                "updated_at": "2026-06-14T12:50:56.715431Z",
+                "path": "data/collection_images/38/manual_selection.json",
+            }
+        },
+    )
+
+    report = build_daily_workflow(
+        project_root=tmp_path,
+        output_dir=output_dir,
+        product_id=38,
+        mode="dry-run",
+    )
+
+    saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    candidate_queue = json.loads((output_dir / "candidate_queue.json").read_text(encoding="utf-8"))
+    markdown_report = (output_dir / "daily_ops_report.md").read_text(encoding="utf-8")
+
+    assert report["product_id"] == 38
+    assert saved_report["preflight_run_id"] == "LP-38-20260614132612"
+    assert saved_report["manual_image_selection"]["recognized"] is True
+    assert saved_report["manual_image_selection"]["selected_count"] == 2
+    assert candidate_queue["candidate_queue"][0]["manual_image_selection"]["recognized"] is True
+    assert all(value is False for value in saved_report["safety_flags"].values())
+    assert "- product_id: `38`" in markdown_report
+    assert "- preflight_run_id: `LP-38-20260614132612`" in markdown_report
+    assert "- recognized: `True`" in markdown_report
+    assert "- selected_count: `2`" in markdown_report
+    assert "- all_false: `True`" in markdown_report
+    assert "- no Ozon write operations were triggered" in markdown_report
+    assert "## Next Manual Actions" in markdown_report
+
+
+def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):
+    try:
+        build_daily_workflow(project_root=tmp_path, output_dir=tmp_path / "out", mode="real")
+    except ValueError as exc:
+        assert "only supports dry-run" in str(exc)
+    else:
+        raise AssertionError("real mode must be rejected")

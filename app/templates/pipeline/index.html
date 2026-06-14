@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}选品流水线 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">选品流水线</h1>
+  <p class="text-dark-400 text-sm">自动化选品 + 内容生成 + 一键上架</p>
+</div>
+
+<!-- 流水线状态 -->
+<div class="glass-card rounded-xl p-4 mb-6">
+  <div class="flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div id="pipeline-status-indicator" class="w-3 h-3 rounded-full bg-dark-500"></div>
+      <span id="pipeline-status-text" class="text-sm text-dark-400">引擎已停止</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <select id="pipeline-category" class="bg-dark-800 border border-dark-700 rounded-lg px-3 py-2 text-sm text-white">
+        <option value="手机配件">手机配件</option>
+        <option value="家居用品">家居用品</option>
+        <option value="服装">服装</option>
+        <option value="玩具">玩具</option>
+        <option value="电子产品">电子产品</option>
+      </select>
+      <button id="btn-run-pipeline" onclick="runPipeline()" class="px-4 py-2 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90">
+        <i class="fas fa-play mr-1"></i>启动流水线
+      </button>
+      <button onclick="stopPipeline()" class="px-4 py-2 bg-dark-700 text-dark-300 rounded-lg text-sm hover:bg-dark-600">
+        <i class="fas fa-stop mr-1"></i>停止
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 流水线步骤 -->
+<div class="grid grid-cols-7 gap-3 mb-6">
+  {% for step in steps %}
+  <div id="step-{{ loop.index }}" class="glass-card rounded-xl p-4 text-center border border-dark-700 transition-all">
+    <div class="w-10 h-10 rounded-lg bg-dark-800 mx-auto mb-2 flex items-center justify-center">
+      <i class="fas {{ step.icon }} text-dark-500"></i>
+    </div>
+    <div class="text-xs font-semibold text-dark-300">{{ step.name }}</div>
+    <div class="text-[10px] text-dark-500 mt-1">{{ step.desc }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- 选品结果 -->
+<div class="glass-card rounded-2xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-dark-700 flex items-center justify-between">
+    <div class="text-sm font-semibold text-white">选品候选</div>
+    <div class="flex gap-2">
+      <button class="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg text-xs hover:bg-emerald-500/20">
+        <i class="fas fa-check mr-1"></i>批量通过亏损验证
+      </button>
+      <button onclick="refreshCandidates()" class="px-3 py-1.5 bg-dark-700 text-dark-300 rounded-lg text-xs hover:bg-dark-600">
+        <i class="fas fa-sync mr-1"></i>刷新
+      </button>
+    </div>
+  </div>
+  <div id="candidates-container" class="overflow-x-auto">
+    <table class="w-full">
+      <thead class="bg-dark-800/50">
+        <tr class="text-xs text-dark-500 uppercase text-left">
+          <th class="px-5 py-3">商品</th>
+          <th class="px-3 py-3 text-center">蓝海分</th>
+          <th class="px-3 py-3 text-right">采购价</th>
+          <th class="px-3 py-3 text-right">建议售价</th>
+          <th class="px-3 py-3 text-center">利润率</th>
+          <th class="px-3 py-3 text-center">亏损验证</th>
+          <th class="px-3 py-3 text-center">操作</th>
+        </tr>
+      </thead>
+      <tbody id="candidates-body" class="divide-y divide-dark-800">
+        <tr>
+          <td colspan="7" class="px-5 py-12 text-center text-dark-500 text-sm">
+            <i class="fas fa-wand-magic-sparkles text-2xl mb-3 text-dark-600"></i>
+            <div>暂无候选商品</div>
+            <div class="text-xs mt-1">点击"启动流水线"开始选品</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let pipelineRunning = false;
+
+async function runPipeline() {
+  if (pipelineRunning) return;
+  pipelineRunning = true;
+
+  const btn = document.getElementById('btn-run-pipeline');
+  const category = document.getElementById('pipeline-category').value;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>运行中...';
+
+  document.getElementById('pipeline-status-indicator').className = 'w-3 h-3 rounded-full bg-amber-400 pulse-dot';
+  document.getElementById('pipeline-status-text').textContent = '流水线运行中 (' + category + ')...';
+  document.getElementById('pipeline-status-text').className = 'text-sm text-amber-400';
+
+  // 更新步骤状态
+  for (let i = 1; i <= 7; i++) {
+    const stepEl = document.getElementById('step-' + i);
+    if (stepEl) stepEl.style.opacity = '0.5';
+  }
+
+  try {
+    const res = await fetch('/api/pipeline/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({category_cn: category})
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('流水线完成！发现 ' + (data.recommendations?.length || 0) + ' 个候选商品', 'success');
+      // 更新步骤状态为完成
+      for (let i = 1; i <= 7; i++) {
+        const stepEl = document.getElementById('step-' + i);
+        if (stepEl) {
+          stepEl.style.opacity = '1';
+          stepEl.style.borderColor = '#10b981';
+          stepEl.querySelector('i').style.color = '#10b981';
+        }
+      }
+      renderCandidates(data.recommendations || []);
+    } else {
+      showToast('流水线运行失败: ' + (data.detail || data.message || '未知错误'), 'error');
+    }
+  } catch(e) {
+    showToast('流水线启动失败: ' + e.message, 'error');
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<i class="fas fa-play mr-1"></i>重新运行';
+  pipelineRunning = false;
+  document.getElementById('pipeline-status-indicator').className = 'w-3 h-3 rounded-full bg-emerald-400';
+  document.getElementById('pipeline-status-text').textContent = '已完成 (' + category + ')';
+  document.getElementById('pipeline-status-text').className = 'text-sm text-emerald-400';
+}
+
+async function stopPipeline() {
+  pipelineRunning = false;
+  document.getElementById('pipeline-status-indicator').className = 'w-3 h-3 rounded-full bg-dark-500';
+  document.getElementById('pipeline-status-text').textContent = '引擎已停止';
+  document.getElementById('pipeline-status-text').className = 'text-sm text-dark-400';
+  showToast('流水线已停止', 'info');
+}
+
+async function refreshCandidates() {
+  try {
+    const res = await fetch('/api/pipeline/candidates');
+    const data = await res.json();
+    renderCandidates(data.candidates || []);
+  } catch(e) { console.error(e); }
+}
+
+function renderCandidates(candidates) {
+  const tbody = document.getElementById('candidates-body');
+  if (!candidates || !candidates.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-12 text-center text-dark-500 text-sm"><i class="fas fa-wand-magic-sparkles text-2xl mb-3 text-dark-600"></i><div>暂无候选商品</div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = candidates.map((c, idx) => {
+    const score = c.blue_score || 0;
+    const margin = c.margin_pct || c.margin_rate || 0;
+    const scoreColor = score >= 60 ? 'bg-emerald-500/15 text-emerald-400' : score >= 40 ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400';
+    const marginColor = margin >= 30 ? 'text-emerald-400' : margin >= 20 ? 'text-amber-400' : 'text-red-400';
+    const name = c.name_ru || c.name || c.category_cn || '未知商品';
+    const price = c.purchase_price_cny || 0;
+    const sellPrice = c.suggested_price_rub || (price * 5 * 12.5);
+    return '<tr class="table-row">' +
+      '<td class="px-5 py-3"><div class="text-sm text-white truncate max-w-[200px]">' + name + '</div><div class="text-xs text-dark-500">' + (c.category || 'default') + '</div></td>' +
+      '<td class="px-3 py-3 text-center"><span class="inline-flex w-8 h-8 rounded-lg items-center justify-center ' + scoreColor + ' text-xs font-bold">' + score + '</span></td>' +
+      '<td class="px-3 py-3 text-right text-sm text-dark-300">' + price.toFixed(2) + ' ¥</td>' +
+      '<td class="px-3 py-3 text-right text-sm text-white">' + Math.round(sellPrice) + ' ₽</td>' +
+      '<td class="px-3 py-3 text-center"><span class="' + marginColor + ' text-sm font-semibold">' + margin + '%</span></td>' +
+      '<td class="px-3 py-3 text-center"><button onclick="validateCandidate(\'' + encodeURIComponent(name) + '\',' + price + ',' + (c.weight_g || 100) + ',' + sellPrice + ')" class="text-xs px-2 py-1 rounded-lg bg-accent/10 text-accent hover:bg-accent/20">验证</button></td>' +
+      '<td class="px-3 py-3 text-center"><button onclick="submitProduct(' + idx + ')" class="text-xs px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20">上架</button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+async function submitProduct(idx) {
+  showToast('上架功能开发中，将跳转至上架页面', 'info');
+}
+
+function loadCandidates() {
+  refreshCandidates();
+}
+
+function validateCandidate(name, purchase, weight, price) {
+  name = decodeURIComponent(name);
+  window.location.href = '/products/create?name=' + encodeURIComponent(name) + '&price=' + purchase + '&weight=' + weight + '&sell=' + Math.round(price);
+}
+
+loadCandidates();
+</script>
+{% endblock %}

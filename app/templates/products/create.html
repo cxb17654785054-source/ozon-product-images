@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}上架新品 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">上架新品</h1>
+  <p class="text-dark-400 text-sm">上架前亏损防控验证，确保利润率 ≥ 20%</p>
+</div>
+
+<!-- 亏损防控验证器 -->
+<div class="glass-card rounded-2xl p-6 mb-6 border border-accent/30">
+  <div class="flex items-center gap-2 mb-4">
+    <i class="fas fa-shield-halved text-accent"></i>
+    <span class="text-lg font-semibold text-white">上架前亏损防控验证</span>
+    <span class="badge bg-emerald-500/20 text-emerald-400">强制验证</span>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <!-- 左侧：输入 -->
+    <div class="space-y-4">
+      <div>
+        <label class="text-sm text-dark-400 mb-1 block">商品名称</label>
+        <input type="text" id="product-name" placeholder="输入商品名称" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-2.5 text-white placeholder-dark-500 focus:border-accent/50">
+      </div>
+      <div>
+        <label class="text-sm text-dark-400 mb-1 block">1688采购价 (¥)</label>
+        <input type="number" id="purchase-price" placeholder="0.00" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-2.5 text-white placeholder-dark-500 focus:border-accent/50" oninput="calculateCost()">
+      </div>
+      <div>
+        <label class="text-sm text-dark-400 mb-1 block">商品重量 (g)</label>
+        <input type="number" id="weight" value="100" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-2.5 text-white focus:border-accent/50" oninput="calculateCost()">
+      </div>
+      <div>
+        <label class="text-sm text-dark-400 mb-1 block">建议售价 (₽)</label>
+        <input type="number" id="selling-price" placeholder="0" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-2.5 text-white placeholder-dark-500 focus:border-accent/50" oninput="calculateCost()">
+      </div>
+      <div>
+        <label class="text-sm text-dark-400 mb-1 block">类目</label>
+        <select id="category" class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-2.5 text-white" onchange="calculateCost()">
+          <option value="default">默认 (12%佣金)</option>
+          <option value="phone_case">手机配件 (10%)</option>
+          <option value="electronics">电子产品 (10%)</option>
+          <option value="clothing">服装 (15%)</option>
+          <option value="home_goods">家居用品 (12%)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 右侧：结果 -->
+    <div class="bg-dark-800/50 rounded-xl p-4">
+      <div class="text-sm font-semibold text-white mb-3">成本分解</div>
+      <div class="space-y-2 text-xs">
+        <div class="flex justify-between"><span class="text-dark-500">采购成本</span><span id="cost-purchase" class="text-dark-300">— ¥</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">国内运费</span><span id="cost-domestic" class="text-dark-300">— ¥</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">CEL物流</span><span id="cost-logistics" class="text-dark-300">— ¥</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">包装成本</span><span id="cost-packaging" class="text-dark-300">— ¥</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">退货损耗</span><span id="cost-return" class="text-dark-300">— ¥</span></div>
+        <div class="flex justify-between border-t border-dark-700 pt-2 mt-2"><span class="text-dark-400 font-medium">总成本</span><span id="cost-total" class="text-white font-bold">— ¥</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">总成本 (RUB)</span><span id="cost-total-rub" class="text-white">— ₽</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">佣金</span><span id="cost-commission" class="text-dark-300">— ₽</span></div>
+        <div class="flex justify-between"><span class="text-dark-500">汇率损耗</span><span id="cost-exchange" class="text-dark-300">— ₽</span></div>
+        <div class="flex justify-between border-t border-dark-700 pt-2 mt-2"><span class="text-dark-400 font-medium">完全成本</span><span id="cost-allin" class="text-red-400 font-bold">— ₽</span></div>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-dark-700">
+        <div class="text-sm font-semibold text-white mb-3">利润分析</div>
+        <div class="space-y-2 text-xs">
+          <div class="flex justify-between"><span class="text-dark-500">最低盈利售价</span><span id="min-price" class="text-amber-400">— ₽</span></div>
+          <div class="flex justify-between"><span class="text-dark-500">预计利润</span><span id="profit-amount" class="text-dark-300">— ₽</span></div>
+          <div class="flex justify-between"><span class="text-dark-400 font-medium">利润率</span><span id="profit-rate" class="font-bold text-lg">—</span></div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-dark-700">
+        <div id="verdict-box" class="text-center py-3 rounded-xl bg-dark-700">
+          <span id="verdict-text" class="text-sm text-dark-400">请输入商品信息</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-6 flex gap-4">
+    <button onclick="runValidation()" class="flex-1 py-3 rounded-xl bg-accent text-white font-semibold hover:bg-accent/90">
+      <i class="fas fa-shield-halved mr-2"></i>执行亏损防控验证
+    </button>
+    <button id="submit-btn" disabled class="flex-1 py-3 rounded-xl bg-dark-700 text-dark-400 font-semibold cursor-not-allowed">
+      <i class="fas fa-upload mr-2"></i>提交上架
+    </button>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+async function calculateCost() {
+  const purchase = parseFloat(document.getElementById('purchase-price').value) || 0;
+  const weight = parseFloat(document.getElementById('weight').value) || 100;
+  const price = parseFloat(document.getElementById('selling-price').value) || 0;
+  const category = document.getElementById('category').value;
+
+  if (!purchase || !price) return;
+
+  try {
+    const res = await fetch('/api/loss-prevention/cost-calculate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({purchase_price_cny: purchase, weight_g: weight, proposed_price_rub: price, category: category})
+    });
+    const data = await res.json();
+    const cb = data.cost_breakdown;
+
+    document.getElementById('cost-purchase').textContent = cb.purchase_cny + ' ¥';
+    document.getElementById('cost-domestic').textContent = cb.domestic_shipping_cny + ' ¥';
+    document.getElementById('cost-logistics').textContent = cb.logistics_cny + ' ¥';
+    document.getElementById('cost-packaging').textContent = cb.packaging_cny + ' ¥';
+    document.getElementById('cost-return').textContent = cb.return_cost_cny.toFixed(2) + ' ¥';
+    document.getElementById('cost-total').textContent = cb.total_cost_cny + ' ¥';
+    document.getElementById('cost-total-rub').textContent = cb.total_cost_rub + ' ₽';
+    document.getElementById('cost-commission').textContent = cb.commission_rub + ' ₽';
+    document.getElementById('cost-exchange').textContent = cb.exchange_loss_rub + ' ₽';
+    document.getElementById('cost-allin').textContent = cb.all_in_cost_rub + ' ₽';
+    document.getElementById('min-price').textContent = data.profit_analysis.min_profitable_price_rub + ' ₽';
+    document.getElementById('profit-amount').textContent = data.profit_analysis.profit_rub + ' ₽';
+    document.getElementById('profit-rate').textContent = data.profit_analysis.margin_rate_pct;
+
+    const margin = data.profit_analysis.margin_rate;
+    const rateEl = document.getElementById('profit-rate');
+    if (margin >= 0.30) rateEl.className = 'font-bold text-lg text-emerald-400';
+    else if (margin >= 0.20) rateEl.className = 'font-bold text-lg text-amber-400';
+    else rateEl.className = 'font-bold text-lg text-red-400';
+
+    const verdict = data.profit_analysis.verdict;
+    const verdictBox = document.getElementById('verdict-box');
+    const verdictText = document.getElementById('verdict-text');
+    if (verdict === 'approved') {
+      verdictBox.className = 'text-center py-3 rounded-xl bg-emerald-500/20 border border-emerald-500/30';
+      verdictText.textContent = '✓ 验证通过，可上架';
+      verdictText.className = 'text-sm text-emerald-400 font-semibold';
+    } else if (verdict === 'warning') {
+      verdictBox.className = 'text-center py-3 rounded-xl bg-amber-500/20 border border-amber-500/30';
+      verdictText.textContent = '⚠ 利润率偏低，建议优化';
+      verdictText.className = 'text-sm text-amber-400 font-semibold';
+    } else {
+      verdictBox.className = 'text-center py-3 rounded-xl bg-red-500/20 border border-red-500/30';
+      verdictText.textContent = '✗ 亏损风险，拒绝上架';
+      verdictText.className = 'text-sm text-red-400 font-semibold';
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function runValidation() {
+  const name = document.getElementById('product-name').value;
+  const purchase = parseFloat(document.getElementById('purchase-price').value) || 0;
+  const weight = parseFloat(document.getElementById('weight').value) || 100;
+  const price = parseFloat(document.getElementById('selling-price').value) || 0;
+
+  if (!name || !purchase || !price) {
+    showToast('请填写完整商品信息', 'warning');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/loss-prevention/validate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        product_name: name,
+        purchase_price_cny: purchase,
+        weight_g: weight,
+        proposed_price_rub: price
+      })
+    });
+    const data = await res.json();
+
+    if (data.verdict === 'rejected') {
+      openModal(`<div class="text-center">
+        <div class="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4">
+          <i class="fas fa-times-circle text-2xl text-red-400"></i>
+        </div>
+        <h3 class="text-lg font-bold text-white mb-2">亏损风险 - 拒绝上架</h3>
+        <p class="text-dark-400 text-sm mb-4">实际利润率 ${data.actual_margin_rate}，低于20%最低要求</p>
+        <div class="bg-red-500/10 rounded-xl p-4 text-left space-y-2 mb-4 max-h-48 overflow-y-auto">
+          ${data.rejection_reasons.map(r => '<div class="text-xs text-red-300"><i class="fas fa-xmark mr-1"></i>' + r + '</div>').join('')}
+        </div>
+        <button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-dark-700 text-dark-300 text-sm hover:bg-dark-600">关闭</button>
+      </div>`);
+    } else if (data.verdict === 'warning') {
+      document.getElementById('submit-btn').disabled = false;
+      document.getElementById('submit-btn').className = 'flex-1 py-3 rounded-xl bg-amber-600 text-white font-semibold hover:bg-amber-500 cursor-pointer';
+      showToast('验证通过（警告），可上架但建议优化价格', 'warning');
+    } else {
+      document.getElementById('submit-btn').disabled = false;
+      document.getElementById('submit-btn').className = 'flex-1 py-3 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-500 cursor-pointer';
+      showToast('验证通过！利润率 ' + data.actual_margin_rate + '，可上架', 'success');
+    }
+  } catch(e) { showToast('验证失败：' + e.message, 'error'); }
+}
+</script>
+{% endblock %}

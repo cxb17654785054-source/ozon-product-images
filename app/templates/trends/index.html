@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}市场趋势 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">市场趋势</h1>
+  <p class="text-dark-400 text-sm">VK、Yandex、抖音爆款信号分析</p>
+</div>
+
+<!-- 数据源状态 -->
+<div class="grid grid-cols-4 gap-4 mb-6">
+  <div class="glass-card rounded-xl p-4 border border-emerald-500/20">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-circle-check text-emerald-400 text-xs"></i>
+      <span class="text-xs text-dark-400">Ozon API</span>
+    </div>
+    <div class="text-sm text-emerald-400">已连接</div>
+  </div>
+  <div class="glass-card rounded-xl p-4 border border-dark-700">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-circle text-dark-500 text-xs"></i>
+      <span class="text-xs text-dark-400">VK Trends</span>
+    </div>
+    <div class="text-sm text-dark-400">待配置</div>
+  </div>
+  <div class="glass-card rounded-xl p-4 border border-dark-700">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-circle text-dark-500 text-xs"></i>
+      <span class="text-xs text-dark-400">Yandex</span>
+    </div>
+    <div class="text-sm text-dark-400">待配置</div>
+  </div>
+  <div class="glass-card rounded-xl p-4 border border-dark-700">
+    <div class="flex items-center gap-2 mb-2">
+      <i class="fas fa-circle text-dark-500 text-xs"></i>
+      <span class="text-xs text-dark-400">抖音</span>
+    </div>
+    <div class="text-sm text-dark-400">待配置</div>
+  </div>
+</div>
+
+<!-- 蓝海评分 -->
+<div class="glass-card rounded-2xl p-6 mb-6">
+  <div class="text-sm font-semibold text-white mb-4">蓝海评分质量报告</div>
+  <div class="bg-dark-800/50 rounded-xl p-4">
+    <div class="flex items-center justify-between mb-4">
+      <span class="text-xs text-dark-400">整体评分</span>
+      <span class="text-lg font-bold text-emerald-400">88.3</span>
+    </div>
+    <div class="grid grid-cols-3 gap-4 text-xs">
+      <div class="text-center">
+        <div class="text-emerald-400 font-bold">2</div>
+        <div class="text-dark-500">通过</div>
+      </div>
+      <div class="text-center">
+        <div class="text-amber-400 font-bold">1</div>
+        <div class="text-dark-500">警告</div>
+      </div>
+      <div class="text-center">
+        <div class="text-red-400 font-bold">0</div>
+        <div class="text-dark-500">失败</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 热门类目 -->
+<div class="glass-card rounded-2xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-dark-700">
+    <div class="text-sm font-semibold text-white">���门类目趋势</div>
+  </div>
+  <div class="p-4">
+    <div class="space-y-3">
+      <div class="flex items-center gap-3 p-3 bg-dark-800/50 rounded-lg">
+        <div class="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
+          <i class="fas fa-mobile-screen text-accent"></i>
+        </div>
+        <div class="flex-1">
+          <div class="text-sm text-white">手机配件</div>
+          <div class="text-xs text-dark-500">蓝海评分 65</div>
+        </div>
+        <span class="text-xs text-emerald-400"><i class="fas fa-arrow-up mr-1"></i>+12%</span>
+      </div>
+      <div class="flex items-center gap-3 p-3 bg-dark-800/50 rounded-lg">
+        <div class="w-10 h-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
+          <i class="fas fa-house text-blue-400"></i>
+        </div>
+        <div class="flex-1">
+          <div class="text-sm text-white">家居用品</div>
+          <div class="text-xs text-dark-500">蓝海评分 58</div>
+        </div>
+        <span class="text-xs text-amber-400"><i class="fas fa-minus mr-1"></i>持平</span>
+      </div>
+      <div class="flex items-center gap-3 p-3 bg-dark-800/50 rounded-lg">
+        <div class="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
+          <i class="fas fa-shirt text-purple-400"></i>
+        </div>
+        <div class="flex-1">
+          <div class="text-sm text-white">服装</div>
+          <div class="text-xs text-dark-500">蓝海评分 42</div>
+        </div>
+        <span class="text-xs text-red-400"><i class="fas fa-arrow-down mr-1"></i>-8%</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

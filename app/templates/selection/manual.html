@@ -1,0 +1,687 @@
+{% extends "base.html" %}
+{% block title %}1688 采集商品工作台 - Ozon Platform{% endblock %}
+{% block page_title %}1688 采集商品工作台{% endblock %}
+
+{% block extra_head %}
+<style>
+  .listing-shell {
+    display: grid;
+    gap: 18px;
+  }
+
+  .listing-status {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.045);
+  }
+
+  .listing-status-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .listing-status-main strong {
+    display: block;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+
+  .listing-status-main span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  .listing-steps {
+    order: 2;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .listing-step {
+    min-height: 76px;
+    padding: 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.035);
+  }
+
+  .listing-step.active {
+    border-color: rgba(10,132,255,0.5);
+    background: rgba(10,132,255,0.08);
+  }
+
+  .listing-step.done {
+    border-color: rgba(48,209,88,0.45);
+    background: rgba(48,209,88,0.07);
+  }
+
+  .listing-step-num {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.1);
+  }
+
+  .listing-step-title {
+    font-size: 13px;
+    color: var(--text-primary);
+    font-weight: 650;
+  }
+
+  .listing-step-note {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .listing-workbench {
+    order: 3;
+    display: grid;
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .listing-panel {
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.045);
+    overflow: hidden;
+  }
+
+  .listing-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .listing-panel-title {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  .listing-search {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.18);
+    color: var(--text-primary);
+    outline: none;
+  }
+
+  .listing-list {
+    max-height: 650px;
+    overflow: auto;
+  }
+
+  .listing-item {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .listing-item:hover,
+  .listing-item.active {
+    background: rgba(10,132,255,0.08);
+  }
+
+  .listing-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    object-fit: cover;
+    background: rgba(255,255,255,0.08);
+  }
+
+  .listing-item-title {
+    font-size: 12px;
+    color: var(--text-primary);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .listing-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .listing-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.07);
+    color: var(--text-tertiary);
+    font-size: 11px;
+  }
+
+  .listing-chip.ok { color: var(--accent-success); background: rgba(48,209,88,0.09); }
+  .listing-chip.warn { color: var(--accent-warning); background: rgba(255,214,10,0.08); }
+  .listing-chip.fail { color: var(--accent-error); background: rgba(255,69,58,0.08); }
+
+  .listing-detail {
+    padding: 16px;
+  }
+
+  .listing-empty {
+    padding: 48px 18px;
+    text-align: center;
+    color: var(--text-tertiary);
+  }
+
+  .listing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .listing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .listing-metric {
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.14);
+  }
+
+  .listing-metric span {
+    display: block;
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .listing-metric strong {
+    display: block;
+    margin-top: 4px;
+    font-size: 18px;
+    color: var(--text-primary);
+  }
+
+  .listing-section {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .listing-section h3 {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    color: var(--text-primary);
+  }
+
+  .listing-check {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 46px;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 12px;
+  }
+
+  .listing-check:last-child {
+    border-bottom: 0;
+  }
+
+  .listing-check small {
+    color: var(--text-tertiary);
+  }
+
+  .listing-code {
+    max-height: 360px;
+    overflow: auto;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(0,0,0,0.26);
+    color: var(--text-secondary);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .image-evidence-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .image-evidence-limit {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.14);
+    color: var(--text-tertiary);
+    font-size: 12px;
+  }
+
+  .image-evidence-limit input {
+    width: 54px;
+    padding: 5px 6px;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    background: rgba(0,0,0,0.2);
+    color: var(--text-primary);
+  }
+
+  .image-evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .image-evidence-thumb {
+    min-width: 0;
+  }
+
+  .image-evidence-thumb img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.06);
+  }
+
+  .image-evidence-thumb small {
+    display: block;
+    margin-top: 5px;
+    color: var(--text-tertiary);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .image-evidence-alert {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255,214,10,0.18);
+    border-radius: 8px;
+    background: rgba(255,214,10,0.06);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .image-evidence-status {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .image-evidence-state {
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.14);
+  }
+
+  .image-evidence-state strong {
+    display: block;
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+
+  .image-evidence-state span {
+    display: block;
+    margin-top: 5px;
+    color: var(--text-tertiary);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .image-evidence-state.ok { border-color: rgba(48,209,88,0.24); background: rgba(48,209,88,0.06); }
+  .image-evidence-state.warn { border-color: rgba(255,214,10,0.24); background: rgba(255,214,10,0.06); }
+  .image-evidence-state.fail { border-color: rgba(255,69,58,0.24); background: rgba(255,69,58,0.06); }
+
+  .listing-textarea {
+    width: 100%;
+    min-height: 180px;
+    resize: vertical;
+    padding: 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.18);
+    color: var(--text-primary);
+    outline: none;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .candidate-queue-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px 16px 0;
+  }
+
+  .candidate-queue-body {
+    padding: 14px 16px 16px;
+  }
+
+  .candidate-queue-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .candidate-queue-group {
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.14);
+  }
+
+  .candidate-queue-group strong {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+
+  .candidate-queue-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .candidate-repair-list {
+    display: grid;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .candidate-repair-item {
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.14);
+  }
+
+  .candidate-repair-title {
+    display: grid;
+    gap: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+
+  .candidate-repair-title span {
+    color: var(--text-tertiary);
+  }
+
+  .candidate-repair-action {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .candidate-repair-action small {
+    color: var(--text-tertiary);
+    line-height: 1.5;
+  }
+
+  #candidate-queue-panel {
+    order: 4;
+  }
+
+  #public-review-evidence-panel {
+    order: 5;
+  }
+
+  .auxiliary-panel {
+    background: rgba(255,255,255,0.03);
+  }
+
+  .auxiliary-toggle {
+    min-width: 34px;
+  }
+
+  .auxiliary-toggle i {
+    transition: transform 160ms ease-out;
+  }
+
+  .auxiliary-toggle[aria-expanded="true"] i {
+    transform: rotate(180deg);
+  }
+
+  .auxiliary-panel-content[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 1100px) {
+    .listing-workbench,
+    .listing-steps,
+    .image-evidence-status {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="listing-shell">
+  <div class="listing-status">
+    <div class="listing-status-main">
+      <span class="status-dot" id="cdp-indicator"></span>
+      <div>
+        <strong>从采集到上架预检的一页工作台</strong>
+        <span id="cdp-status-text">正在检查浏览器连接</span>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-secondary btn-sm" onclick="startChromeCDP()" title="启动 Chrome CDP">
+        <i class="fab fa-chrome"></i>
+        Chrome
+      </button>
+      <button class="btn btn-ghost btn-icon-sm" onclick="checkCDPStatus()" title="刷新连接状态">
+        <i class="fas fa-rotate-right"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="listing-steps" id="listing-steps">
+    <div class="listing-step active" data-step="1">
+      <span class="listing-step-num">1</span>
+      <div class="listing-step-title">选择商品</div>
+      <div class="listing-step-note">来自 1688 采集池</div>
+    </div>
+    <div class="listing-step" data-step="2">
+      <span class="listing-step-num">2</span>
+      <div class="listing-step-title">分析推荐</div>
+      <div class="listing-step-note">市场、利润、供应链</div>
+    </div>
+    <div class="listing-step" data-step="3">
+      <span class="listing-step-num">3</span>
+      <div class="listing-step-title">上架预检</div>
+      <div class="listing-step-note">Ozon 字段与内容评级</div>
+    </div>
+    <div class="listing-step" data-step="4">
+      <span class="listing-step-num">4</span>
+      <div class="listing-step-title">人工确认</div>
+      <div class="listing-step-note">库存仍由你手动设置</div>
+    </div>
+    <div class="listing-step" data-step="5">
+      <span class="listing-step-num">5</span>
+      <div class="listing-step-title">Guarded dry-run</div>
+      <div class="listing-step-note">No Ozon write, no stock mutation</div>
+    </div>
+  </div>
+
+  <section class="listing-panel auxiliary-panel" id="candidate-queue-panel">
+    <div class="listing-panel-head">
+      <div>
+        <div class="listing-panel-title">候选队列运营入口</div>
+        <div class="listing-chip" id="candidate-queue-subtitle">读取 DB-only acceptance 最新队列</div>
+      </div>
+      <button class="btn btn-ghost btn-icon-sm auxiliary-toggle" onclick="toggleAuxiliaryPanel('candidate-queue-content', this)" aria-expanded="false" title="展开候选队列">
+        <i class="fas fa-chevron-down"></i>
+      </button>
+    </div>
+    <div id="candidate-queue-content" class="auxiliary-panel-content" hidden>
+    <div id="candidate-queue-body" class="candidate-queue-body">
+      <div class="listing-empty" style="padding:24px;">正在加载候选队列</div>
+    </div>
+    <div class="listing-section" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>批量修复计划</h3>
+      <div id="candidate-repair-plan-body">
+        <div class="listing-empty" style="padding:24px;">正在加载批量修复计划</div>
+      </div>
+    </div>
+    <div class="listing-section" id="low-review-replacement-plan" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>低评论护城河候选补采</h3>
+      <div id="low-review-replacement-plan-body">
+        <div class="listing-empty" style="padding:24px;">正在加载低评论护城河候选补采计划</div>
+      </div>
+    </div>
+    <div class="listing-section" id="low-review-refill-package" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>低评论护城河可执行补采包</h3>
+      <div id="low-review-refill-package-body">
+        <div class="listing-empty" style="padding:24px;">正在加载可执行补采包</div>
+      </div>
+    </div>
+    <div class="listing-section" id="low-review-collection-brief" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>人工补采清单</h3>
+      <div id="low-review-collection-brief-body">
+        <div class="listing-empty" style="padding:24px;">正在加载人工补采清单</div>
+      </div>
+    </div>
+    <div class="listing-section" id="category-family-operator-fill-brief" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>类目族映射人工填表</h3>
+      <div id="category-family-operator-fill-brief-body">
+        <div class="listing-empty" style="padding:24px;">正在加载类目族映射人工填表</div>
+      </div>
+    </div>
+    <div class="listing-section" id="category-family-approval-workbook-validation" style="margin:0 16px 16px;padding-top:14px;">
+      <h3>工作簿安全校验</h3>
+      <div id="category-family-approval-workbook-validation-body">
+        <div class="listing-empty" style="padding:24px;">正在加载工作簿安全校验</div>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <section class="listing-panel auxiliary-panel" id="public-review-evidence-panel">
+    <div class="listing-panel-head">
+      <div>
+        <div class="listing-panel-title">Public review 证据导入</div>
+        <div class="listing-chip">真实 Ozon 样本 JSON · 只补评价量/评分证据</div>
+      </div>
+      <button class="btn btn-ghost btn-icon-sm auxiliary-toggle" onclick="toggleAuxiliaryPanel('public-review-evidence-content', this)" aria-expanded="false" title="展开 public review 证据导入">
+        <i class="fas fa-chevron-down"></i>
+      </button>
+    </div>
+    <div id="public-review-evidence-content" class="auxiliary-panel-content" hidden>
+    <div class="listing-actions" style="margin:14px 16px 0;">
+      <button class="btn btn-secondary btn-sm" onclick="validatePublicReviewEvidence()">只读校验</button>
+      <button class="btn btn-primary btn-sm" onclick="importPublicReviewEvidence()">正式导入</button>
+      <button class="btn btn-ghost btn-sm" onclick="recheckPublicReviewEvidence()">DB-only 复验</button>
+    </div>
+    <div class="listing-detail">
+      <div class="listing-meta" style="margin-bottom:12px;">
+        <span class="listing-chip ok">不绕 WAF</span>
+        <span class="listing-chip ok">不伪造评价</span>
+        <span class="listing-chip ok">不发布/不改价/不写库存</span>
+      </div>
+      <div class="listing-grid" style="grid-template-columns:180px minmax(0,1fr);">
+        <div>
+          <input id="public-review-product-id" class="listing-search" placeholder="商品 ID">
+        </div>
+        <div>
+          <textarea id="public-review-json" class="listing-textarea" spellcheck="false" placeholder='{"scraped_at":"2026-06-01T08:00:00Z","samples":[{"url":"https://www.ozon.ru/product/...","rating":4.8,"review_count":1234}]}'></textarea>
+        </div>
+      </div>
+      <div id="public-review-evidence-result" class="listing-section">
+        <div class="listing-empty" style="padding:18px;">粘贴至少 3 个唯一 Ozon /product/ 样本后先做只读校验。</div>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <div class="listing-workbench">
+    <aside class="listing-panel">
+      <div class="listing-panel-head">
+        <div>
+          <div class="listing-panel-title">已采集商品</div>
+          <div class="listing-chip" id="product-count">0 件</div>
+        </div>
+        <button class="btn btn-ghost btn-icon-sm" onclick="refreshProducts()" title="刷新商品">
+          <i class="fas fa-rotate-right"></i>
+        </button>
+      </div>
+      <div style="padding: 12px 16px;">
+        <input id="product-search" class="listing-search" placeholder="搜索商品名、类目或关键词" oninput="renderProductList()">
+      </div>
+      <div id="product-list" class="listing-list">
+        <div class="listing-empty">正在加载商品</div>
+      </div>
+    </aside>
+
+    <section class="listing-panel">
+      <div class="listing-panel-head">
+        <div>
+          <div class="listing-panel-title" id="detail-title">选择一个商品开始</div>
+          <div class="listing-chip" id="detail-subtitle">先分析，再预检，最后 dry-run</div>
+        </div>
+      </div>
+      <div id="detail-body" class="listing-detail">
+        <div class="listing-empty">
+          左侧选择 1688 采集商品后，点击“分析商品”。系统只在预检通过后展示 dry-run 确认。
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/selection-manual.js?v=20260614-manual-image-selection-v1"></script>
+{% endblock %}

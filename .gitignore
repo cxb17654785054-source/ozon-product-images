@@ -1,0 +1,108 @@
+# Environment variables (contains secrets)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+.venv
+env/
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+
+# Database files and local runtime state
+*.db
+*.sqlite
+*.sqlite3
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+app/data/*.db
+app/data/*.sqlite
+app/data/*.sqlite3
+
+# Browser profiles and generated local collection state
+chrome_cdp_profile/
+**/chrome_cdp_profile/
+app/data/chrome_cdp_profile/
+app/data/chrome_tmp_ozon/
+data/chrome_collection_plugin_profile*/
+data/collection_chrome_profile/
+.tmp-chrome-*/
+
+# Generated workflow artifacts and local evidence captures
+data/collection_images/
+data/daily_ops/
+data/listing_preflight/
+data/listing_preflight_batch/
+data/operator_acceptance/
+data/collection_plugin_test/
+data/debug_product_38_images/
+data/research/
+data/temp_images/
+data/*.json
+data/*.md
+data/ozon_keywords/cache/
+data/ozon_metadata/
+debug_*.txt
+payload_analysis*.json
+ozon_product_details.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.tmp.*
+*.bak
+tmp/
+temp/
+.tmp/
+.pytest_tmp*/
+pytest-*/
+
+# Local agent state
+.claude/
+.codex/
+
+# Test cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Reports (generated)
+data/reports/*.json
+data/reports/*.md

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}财务报表 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">财务报表</h1>
+  <p class="text-dark-400 text-sm">全链路成本分析，利润精算报告</p>
+</div>
+
+<!-- KPI卡片 -->
+<div class="grid grid-cols-5 gap-4 mb-6">
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">总收入 (RUB)</div>
+    <div class="text-xl font-bold text-white">0 ₽</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">采购成本 (CNY)</div>
+    <div class="text-xl font-bold text-white">0 ¥</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">物流成本</div>
+    <div class="text-xl font-bold text-white">0 ¥</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">佣金支出</div>
+    <div class="text-xl font-bold text-white">0 ₽</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">净利润</div>
+    <div class="text-xl font-bold text-emerald-400">0 ₽</div>
+  </div>
+</div>
+
+<!-- 成本分解 -->
+<div class="glass-card rounded-2xl p-6 mb-6">
+  <div class="text-sm font-semibold text-white mb-4">成本结构分析</div>
+  <div class="grid grid-cols-2 gap-6">
+    <div class="bg-dark-800/50 rounded-xl p-4">
+      <div class="text-xs text-dark-400 mb-3">成本占比</div>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded bg-accent"></div>
+          <span class="text-xs text-dark-300">采购成本</span>
+          <span class="text-xs text-white ml-auto">—%</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded bg-blue-500"></div>
+          <span class="text-xs text-dark-300">物流成本</span>
+          <span class="text-xs text-white ml-auto">—%</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded bg-purple-500"></div>
+          <span class="text-xs text-dark-300">佣金</span>
+          <span class="text-xs text-white ml-auto">—%</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-3 h-3 rounded bg-amber-500"></div>
+          <span class="text-xs text-dark-300">其他</span>
+          <span class="text-xs text-white ml-auto">—%</span>
+        </div>
+      </div>
+    </div>
+    <div class="bg-dark-800/50 rounded-xl p-4">
+      <div class="text-xs text-dark-400 mb-3">利润率趋势</div>
+      <div class="h-32 flex items-center justify-center text-dark-500 text-xs">
+        <i class="fas fa-chart-pie text-2xl mb-2 text-dark-600"></i>
+        <div>数据加载中...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 财务明细表格 -->
+<div class="glass-card rounded-2xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-dark-700 flex items-center justify-between">
+    <div class="text-sm font-semibold text-white">财务明细</div>
+    <button class="px-3 py-1.5 bg-dark-700 text-dark-300 rounded-lg text-xs hover:bg-dark-600">
+      <i class="fas fa-file-export mr-1"></i>导出报表
+    </button>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full">
+      <thead class="bg-dark-800/50">
+        <tr class="text-xs text-dark-500 uppercase text-left">
+          <th class="px-5 py-3">日期</th>
+          <th class="px-3 py-3 text-right">收入</th>
+          <th class="px-3 py-3 text-right">采购</th>
+          <th class="px-3 py-3 text-right">物流</th>
+          <th class="px-3 py-3 text-right">佣金</th>
+          <th class="px-3 py-3 text-right">利润</th>
+          <th class="px-3 py-3 text-right">利润率</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-dark-800">
+        <tr>
+          <td colspan="7" class="px-5 py-12 text-center text-dark-500 text-sm">
+            <i class="fas fa-file-invoice-dollar text-2xl mb-3 text-dark-600"></i>
+            <div>暂无财务数据</div>
+            <div class="text-xs mt-1">订单同步后自动生成</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

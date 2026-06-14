@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选品大脑 - Ozon运营平台</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+/* ───选品大脑专用样式─── */
+.page { display:none; padding:24px 32px; }
+.page.active { display:block; }
+
+.section-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text1);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 评分维度条 */
+.score-bar-wrap { margin-bottom: 10px; }
+.score-bar-label {
+  display: flex; justify-content: space-between;
+  font-size: 12px; color: var(--text2); margin-bottom: 3px;
+}
+.score-bar {
+  height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden;
+}
+.score-bar-fill {
+  height: 100%; border-radius: 3px;
+  transition: width 0.6s ease;
+}
+
+/* 判定徽章 */
+.verdict-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 20px;
+  font-size: 12px; font-weight: 600;
+}
+.verdict-strong_blue { background:#1a3a2a; color:#4ade80; border:1px solid #4ade8044; }
+.verdict-blue       { background:#1a2a3a; color:#38bdf8; border:1px solid #38bdf844; }
+.verdict-ocean      { background:#2a2a1a; color:#facc15; border:1px solid #facc1544; }
+.verdict-red_ocean  { background:#3a1a1a; color:#f87171; border:1px solid #f8717144; }
+
+/* 窗口标签 */
+.window-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 6px;
+  font-size: 11px; font-weight: 600;
+}
+
+/* 表格 */
+.data-table { width:100%; border-collapse:collapse; font-size:13px; }
+.data-table th {
+  background: var(--bg3); color: var(--text2);
+  padding: 10px 12px; text-align:left;
+  font-weight:500; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0;
+}
+.data-table td {
+  padding: 10px 12px; border-bottom: 1px solid var(--border);
+  color: var(--text1);
+}
+.data-table tr:hover td { background: var(--bg3); }
+.data-table .num { color: var(--text2); font-size: 12px; text-align:center; }
+.data-table .score-big { font-size: 18px; font-weight: 700; }
+
+/* 雷达图容器 */
+.radar-container { text-align: center; }
+
+/* 快速评分表单 */
+.quick-form {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+}
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: var(--text2); }
+.form-group input, .form-group select {
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px;
+  color: var(--text1); font-size: 13px; outline: none;
+  transition: border-color 0.2s;
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+.form-group input[type="range"] { padding: 0; border: none; cursor: pointer; }
+.score-display {
+  text-align: center; padding: 12px; background: var(--bg3);
+  border-radius: 8px; border: 1px solid var(--border);
+}
+.score-display .big { font-size: 48px; font-weight: 800; }
+.score-display .sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+/* 时间窗口说明 */
+.window-cards { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+.window-card {
+  background: var(--bg3); border-radius: 8px;
+  padding: 14px; border-left: 3px solid;
+}
+.window-card .w-name { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.window-card .w-weeks { font-size: 11px; color: var(--text2); margin-bottom: 6px; }
+.window-card .w-desc { font-size: 11px; color: var(--text2); line-height: 1.5; }
+
+/* 报告状态 */
+.report-meta {
+  display: flex; gap: 16px; font-size: 13px; color: var(--text2);
+  margin-bottom: 16px;
+}
+.report-meta span { display: flex; align-items: center; gap: 6px; }
+
+/* 雷达图canvas */
+canvas#radarChart { margin: 0 auto; display: block; }
+
+/* 行详情展开 */
+.expand-btn {
+  background: none; border: none; color: var(--accent);
+  cursor: pointer; font-size: 13px; padding: 0;
+}
+.row-detail { display: none; padding: 12px; background: var(--bg3); border-radius: 8px; margin-top: 8px; }
+.row-detail.open { display: block; }
+.dimensions-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+.dim-card {
+  background: var(--bg2); border-radius: 6px; padding: 10px;
+  border: 1px solid var(--border);
+}
+.dim-card .dim-name { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+.dim-card .dim-val { font-size: 16px; font-weight: 700; }
+.dim-card .dim-max { font-size: 10px; color: var(--text2); }
+
+/* 通知提示 */
+.toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px 18px;
+  font-size: 13px; z-index: 999;
+  opacity: 0; transform: translateY(10px);
+  transition: all 0.3s ease;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { border-color: #4ade80; color: #4ade80; }
+.toast.error { border-color: #f87171; color: #f87171; }
+
+/* 必填标记 */
+.required-mark { color: var(--red); margin-left: 2px; }
+input:invalid:not(:placeholder-shown) { border-color: var(--red) !important; }
+
+/* 表格数字列右对齐 */
+.data-table td.num, .data-table td.score-big { text-align: center; }
+.data-table td.num { font-size: 12px; color: var(--text2); }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">OZON<span>.ai</span></div>
+  <nav class="sidebar-nav">
+    <a class="nav-item" data-page="dashboard">
+      <span class="nav-icon">📊</span><span>仪表盘</span>
+    </a>
+    <a class="nav-item" data-page="profit">
+      <span class="nav-icon">💰</span><span>利润核算</span>
+    </a>
+    <a class="nav-item" data-page="products">
+      <span class="nav-icon">📦</span><span>产品管理</span>
+    </a>
+    <a class="nav-item" data-page="pricing">
+      <span class="nav-icon">📈</span><span>定价规则</span>
+    </a>
+    <a class="nav-item active" data-page="selection">
+      <span class="nav-icon">🧠</span><span>选品大脑</span>
+    </a>
+    <a class="nav-item" data-page="logistics">
+      <span class="nav-icon">🚚</span><span>物流追踪</span>
+    </a>
+  </nav>
+  <div style="font-size:10px;color:var(--text3);text-align:center;padding:12px;">v0.1.0</div>
+</aside>
+
+<!-- Main Content -->
+<main class="main">
+
+<!-- 选品大脑页面 -->
+<section class="page active" id="page-selection">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+    <div>
+      <h1 class="page-title">🧠 选品大脑</h1>
+      <p class="page-subtitle">10信号源 × 7维评分 × 3层时间窗口</p>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-primary" onclick="refreshReport()">🔄 刷新日报</button>
+      <button class="btn btn-secondary" onclick="showQuickScore()">⚡ 快速评分</button>
+    </div>
+  </div>
+
+  <!-- 报告元信息 -->
+  <div class="section-card">
+    <div class="report-meta">
+      <span>📅 <strong id="report-date">--</strong></span>
+      <span>📦 候选品类 <strong id="report-total">--</strong>个</span>
+      <span>🔥 强蓝海 <strong id="report-blue" style="color:#4ade80">--</strong>个</span>
+      <span>⏰ 更新时间 <strong id="report-updated">--</strong></span>
+    </div>
+  </div>
+
+  <!-- 顶部统计 -->
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;">
+    <div class="stat-card">
+      <div class="stat-value" style="color:#4ade80" id="stat-strong-blue">--</div>
+      <div class="stat-label">🔥 强蓝海</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" style="color:#38bdf8" id="stat-potential">--</div>
+      <div class="stat-label">⚡ 潜力品</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" style="color:#facc15" id="stat-normal">--</div>
+      <div class="stat-label">🌊 普通</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" style="color:#f87171" id="stat-red">--</div>
+      <div class="stat-label">⚠️ 红海</div>
+    </div>
+  </div>
+
+  <!-- 快速评分器 -->
+  <div class="section-card" id="quick-score-panel" style="display:none;">
+    <div class="section-title">⚡ 品类快速评分器</div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:20px;">
+      <div class="quick-form" id="quick-form-fields">
+        <div class="form-group">
+          <label>俄语品类关键词 <span class="required-mark">*</span></label>
+          <input type="text" id="qs_category_ru" placeholder="例如: когтеточка для кошек" required>
+        </div>
+        <div class="form-group">
+          <label>中文品类名 <span class="required-mark">*</span></label>
+          <input type="text" id="qs_category_cn" placeholder="例如: 猫抓板" required>
+        </div>
+        <div class="form-group">
+          <label>Ozon在售SKU数量 (越少越好)</label>
+          <input type="number" id="qs_sku_count" value="50" min="1" max="2000">
+        </div>
+        <div class="form-group">
+          <label>Ozon平均售价 (₽)</label>
+          <input type="number" id="qs_avg_price" value="700" min="50">
+        </div>
+        <div class="form-group">
+          <label>1688采购价 (¥)</label>
+          <input type="number" id="qs_purchase_price" value="20" min="1" step="0.5">
+        </div>
+        <div class="form-group">
+          <label>商品重量 (克)</label>
+          <input type="number" id="qs_weight" value="500" min="1">
+        </div>
+        <div class="form-group">
+          <label>VK社媒热度 0-100</label>
+          <input type="range" id="qs_vk" min="0" max="100" value="50"
+            oninput="document.getElementById('qs_vk_val').textContent=this.value+'分'">
+          <span style="font-size:11px;color:var(--text2)" id="qs_vk_val">50分</span>
+        </div>
+        <div class="form-group">
+          <label>Yandex搜索趋势 0-100</label>
+          <input type="range" id="qs_yandex" min="0" max="100" value="50"
+            oninput="document.getElementById('qs_yandex_val').textContent=this.value+'分'">
+          <span style="font-size:11px;color:var(--text2)" id="qs_yandex_val">50分</span>
+        </div>
+        <div class="form-group">
+          <label>国内抖音趋势 0-100</label>
+          <input type="range" id="qs_cn" min="0" max="100" value="50"
+            oninput="document.getElementById('qs_cn_val').textContent=this.value+'分'">
+          <span style="font-size:11px;color:var(--text2)" id="qs_cn_val">50分</span>
+        </div>
+        <div class="form-group">
+          <label>Ozon佣金率</label>
+          <select id="qs_commission">
+            <option value="0.06">6% (电子类)</option>
+            <option value="0.09">9% (服装)</option>
+            <option value="0.12" selected>12% (宠物/家居)</option>
+            <option value="0.15">15% (美妆)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <div class="score-display" id="quick-score-result">
+          <div class="big" style="color:var(--text2)" id="qs-score-big">--</div>
+          <div class="sub" id="qs-score-label">点击「开始评分」获取结果</div>
+          <div style="margin-top:12px" id="qs-result-detail"></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="runQuickScore()">
+          开始评分 🚀
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 时间窗口说明 -->
+  <div class="section-card">
+    <div class="section-title">⏱️ 入场时间窗口</div>
+    <div class="window-cards" id="window-cards">
+      <div class="window-card" style="border-color:#ff5c2a">
+        <div class="w-name" style="color:#ff5c2a">🔥 长线布局</div>
+        <div class="w-weeks">提前 8-16 周</div>
+        <div class="w-desc">基于季节模型+全球趋势，准确率低但利润最高</div>
+      </div>
+      <div class="window-card" style="border-color:#2af4ff">
+        <div class="w-name" style="color:#2af4ff">⚡ 黄金入场</div>
+        <div class="w-weeks">提前 3-8 周</div>
+        <div class="w-desc">VK热度+Yandex上涨+Ozon供给少，最佳时机</div>
+      </div>
+      <div class="window-card" style="border-color:#ffc84a">
+        <div class="w-name" style="color:#ffc84a">📅 快速跟进</div>
+        <div class="w-weeks">提前 1-3 周</div>
+        <div class="w-desc">Ozon搜索爆发，竞争开始但还不激烈</div>
+      </div>
+      <div class="window-card" style="border-color:#50507a">
+        <div class="w-name" style="color:#888">⏸️ 已错过</div>
+        <div class="w-weeks">需求已爆发</div>
+        <div class="w-desc">建议评估差异化空间，等待下一波周期</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top30 选品表格 -->
+  <div class="section-card">
+    <div class="section-title">🏆 Top30 蓝海选品</div>
+    <div style="overflow-x:auto;">
+      <table class="data-table" id="top30-table">
+        <thead>
+          <tr>
+            <th style="width:40px">#</th>
+            <th>品类</th>
+            <th style="width:80px;text-align:center">评分</th>
+            <th style="width:100px">判定</th>
+            <th style="width:100px">窗口</th>
+            <th style="width:70px;text-align:right">预估利润</th>
+            <th style="width:90px;text-align:right">建议售价</th>
+            <th>行动建议</th>
+            <th style="width:60px">详情</th>
+          </tr>
+        </thead>
+        <tbody id="top30-body">
+          <tr><td colspan="9" style="text-align:center;color:var(--text2);padding:40px;">
+            加载中...
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 评分维度说明 -->
+  <div class="section-card">
+    <div class="section-title">📐 7维评分体系</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
+      <div class="dim-card">
+        <div class="dim-name">📡 信号强度 25%</div>
+        <div class="dim-val">25分</div>
+        <div class="dim-max">VK+Yandex+抖音趋势综合</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">📦 供给稀缺 22%</div>
+        <div class="dim-val">22分</div>
+        <div class="dim-max">Ozon在售SKU数+卖家集中度</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">💰 利润空间 20%</div>
+        <div class="dim-val">20分</div>
+        <div class="dim-max">1688成本/Ozon均价比</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">⏱️ 时机窗口 15%</div>
+        <div class="dim-val">15分</div>
+        <div class="dim-max">趋势曲线斜率+距爆发天数</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">♻️ 可持续性 10%</div>
+        <div class="dim-val">10分</div>
+        <div class="dim-max">品类生命周期+复购率</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">🚚 物流便利 5%</div>
+        <div class="dim-val">5分</div>
+        <div class="dim-max">体积重/禁运/清关</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">⚠️ 风险扣分 -3%</div>
+        <div class="dim-val">-3分</div>
+        <div class="dim-max">侵权/假冒/政策风险</div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 其他页面 placeholder -->
+<section class="page" id="page-dashboard">
+  <h1 class="page-title">📊 仪表盘</h1>
+  <p class="page-subtitle">Ozon店铺运营概览</p>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;">
+    <div class="stat-card"><div class="stat-value">--</div><div class="stat-label">产品总数</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--green)">--</div><div class="stat-label">已上架</div></div>
+    <div class="stat-card"><div class="stat-value" style="color:var(--orange)" id="dash-exchange">--</div><div class="stat-label">CNY→RUB 汇率</div></div>
+    <div class="stat-card"><div class="stat-value">--</div><div class="stat-label">本周订单</div></div>
+  </div>
+  <div class="section-card" style="margin-top:20px;">
+    <div class="section-title">📈 汇率趋势</div>
+    <p style="color:var(--text2);font-size:13px;">暂无数据 - 请先配置API凭据</p>
+  </div>
+</section>
+
+<section class="page" id="page-profit">
+  <h1 class="page-title">💰 利润核算</h1>
+  <p class="page-subtitle">全链路利润计算 · 1688→Ozon</p>
+  <div class="section-card">
+    <div class="section-title">利润计算器</div>
+    <p style="color:var(--text2);font-size:13px;">请访问利润核算页面</p>
+  </div>
+</section>
+
+<section class="page" id="page-products">
+  <h1 class="page-title">📦 产品管理</h1>
+  <p class="page-subtitle">商品列表 · 上架 · 库存</p>
+  <div class="section-card">
+    <p style="color:var(--text2);font-size:13px;">请访问产品管理页面</p>
+  </div>
+</section>
+
+<section class="page" id="page-pricing">
+  <h1 class="page-title">📈 定价规则</h1>
+  <p class="page-subtitle">竞品监控 · 动态调价</p>
+  <div class="section-card">
+    <p style="color:var(--text2);font-size:13px;">请访问定价规则页面</p>
+  </div>
+</section>
+
+<section class="page" id="page-logistics">
+  <h1 class="page-title">🚚 物流追踪</h1>
+  <p class="page-subtitle">CEL物流轨迹 · 异常告警</p>
+  <div class="section-card">
+    <p style="color:var(--text2);font-size:13px;">请配置17track API Key以启用物流追踪</p>
+  </div>
+</section>
+
+</main>
+
+<!-- 通知提示 -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── 页面导航 ───
+document.querySelectorAll('.nav-item').forEach(link => {
+  link.addEventListener('click', () => {
+    const page = link.dataset.page;
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + page).classList.add('active');
+    link.classList.add('active');
+    if (page === 'selection') loadReport();
+  });
+});
+
+// ─── 通知 ───
+function toast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ─── 加载日报 ───
+async function loadReport() {
+  try {
+    const res = await fetch('/api/selection/report/today');
+    const json = await res.json();
+    if (!json.success) { toast('日报加载失败', 'error'); return; }
+    const d = json.data;
+    renderReport(d);
+  } catch(e) {
+    toast('网络错误: ' + e.message, 'error');
+  }
+}
+
+// ─── 刷新日报 ───
+async function refreshReport() {
+  toast('正在刷新日报...', 'success');
+  try {
+    const res = await fetch('/api/selection/report/refresh', { method: 'POST' });
+    const json = await res.json();
+    if (json.success) {
+      renderReport(json.data);
+      toast('日报已刷新!', 'success');
+    } else {
+      toast('刷新失败: ' + json.detail, 'error');
+    }
+  } catch(e) {
+    toast('刷新失败: ' + e.message, 'error');
+  }
+}
+
+// ─── 渲染日报 ───
+function renderReport(d) {
+  document.getElementById('report-date').textContent = d.date;
+  document.getElementById('report-total').textContent = d.total_candidates;
+  document.getElementById('report-blue').textContent = d.strong_blue_count;
+  document.getElementById('report-updated').textContent = new Date().toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
+
+  // 统计
+  const verdicts = {strong_blue:0, blue:0, ocean:0, red_ocean:0};
+  d.top30.forEach(r => { if (verdicts[r.verdict] !== undefined) verdicts[r.verdict]++; });
+  document.getElementById('stat-strong-blue').textContent = verdicts.strong_blue || d.strong_blue_count;
+  document.getElementById('stat-potential').textContent = verdicts.blue || 0;
+  document.getElementById('stat-normal').textContent = verdicts.ocean || 0;
+  document.getElementById('stat-red').textContent = verdicts.red_ocean || 0;
+
+  // 表格
+  const tbody = document.getElementById('top30-body');
+  if (!d.top30.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text2);padding:40px;">暂无数据</td></tr>';
+    return;
+  }
+  tbody.innerHTML = d.top30.map((r, i) => {
+    const vclass = 'verdict-' + r.verdict;
+    const vlabel = r.verdict_label;
+    const wcolors = {golden:'#ff5c2a', fast:'#ffc84a', long:'#38bdf8', passed:'#666'};
+    const wlabels = {golden:'🔥黄金', fast:'⚡快跟', long:'📅长线', passed:'⏸️已过'};
+    const wbg = {golden:'#1a0a00', fast:'#1a1500', long:'#001a1a', passed:'#111'};
+    const wc = wcolors[r.entry_window] || '#888';
+    const wb = wbg[r.entry_window] || '#111';
+    const wl = wlabels[r.entry_window] || r.entry_window;
+    const scoreColor = r.total_score >= 80 ? '#4ade80' : r.total_score >= 60 ? '#38bdf8' : r.total_score >= 40 ? '#facc15' : '#f87171';
+    const rec = r.recommendation.length > 35 ? r.recommendation.slice(0,35) + '...' : r.recommendation;
+
+    return `<tr>
+      <td class="num">${i+1}</td>
+      <td>
+        <div style="font-weight:600">${r.category_cn}</div>
+        <div style="font-size:11px;color:var(--text2)">${r.category_ru.slice(0,30)}</div>
+      </td>
+      <td class="score-big" style="color:${scoreColor};text-align:center">${r.total_score.toFixed(1)}</td>
+      <td><span class="verdict-badge ${vclass}">${vlabel}</span></td>
+      <td><span class="window-tag" style="background:${wb};color:${wc};border:1px solid ${wc}44">${wl}</span></td>
+      <td style="text-align:right;color:${r.estimated_profit_rate>=20?'#4ade80':'#f87171'}">${r.estimated_profit_rate.toFixed(1)}%</td>
+      <td style="text-align:right">${Math.round(r.suggested_price_rub)}₽</td>
+      <td style="font-size:12px;color:var(--text2)">${rec}</td>
+      <td><button class="expand-btn" onclick="toggleDetail(this, ${i})">雷达</button></td>
+    </tr>
+    <tr style="display:none" id="detail-${i}">
+      <td colspan="9" style="padding:0;border:none">
+        <div class="row-detail" id="detail-content-${i}">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
+            <div>
+              <div style="font-size:12px;font-weight:600;margin-bottom:10px;">📊 7维评分详情</div>
+              ${renderDims(r)}
+            </div>
+            <div>
+              <div style="font-size:12px;font-weight:600;margin-bottom:10px;">📐 雷达图</div>
+              <canvas id="radar-${i}" width="220" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // 画雷达图
+  setTimeout(() => {
+    d.top30.forEach((r, i) => drawRadar(`radar-${i}`, r));
+  }, 50);
+}
+
+// ─── 渲染7维评分条 ───
+function renderDims(r) {
+  const dims = [
+    {name:'信号强度', key:'signal_score', max:25, color:'#38bdf8'},
+    {name:'供给稀缺', key:'supply_score', max:22, color:'#a78bfa'},
+    {name:'利润空间', key:'profit_score', max:20, color:'#4ade80'},
+    {name:'时机窗口', key:'timing_score', max:15, color:'#facc15'},
+    {name:'可持续性', key:'sustain_score', max:10, color:'#fb923c'},
+    {name:'物流便利', key:'logistics_score', max:5, color:'#f472b6'},
+    {name:'风险扣分', key:'risk_penalty', max:3, color:'#f87171', isneg:true},
+  ];
+  return dims.map(d => {
+    const raw = r[d.key];
+    const val = (raw === null || raw === undefined) ? 0 : Number(raw);
+    const maxVal = Math.abs(d.max);
+    const pct = Math.min(100, Math.abs(val / maxVal * 100));
+    const fill = d.isneg ? '#f87171' : d.color;
+    return `<div class="score-bar-wrap">
+      <div class="score-bar-label">
+        <span>${d.name} (${d.max}分)</span>
+        <span style="font-weight:700">${isNaN(val) ? '--' : val.toFixed(1)}</span>
+      </div>
+      <div class="score-bar"><div class="score-bar-fill" style="width:${pct}%;background:${fill}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+// ─── 雷达图画法 ───
+function drawRadar(canvasId, r) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const labels = ['信号','供给','利润','时机','持续','物流','风险'];
+  const rawScores = [
+    r.signal_score, r.supply_score, r.profit_score, r.timing_score,
+    r.sustain_score, r.logistics_score, r.risk_penalty
+  ];
+  const maxScores = [25, 22, 20, 15, 10, 5, 3];
+  const values = rawScores.map((v, i) => {
+    const val = (v === null || v === undefined || isNaN(v)) ? 0 : Number(v);
+    return Math.min(1, Math.max(0, Math.abs(val / maxScores[i])));
+  });
+  const n = labels.length;
+  const maxR = Math.min(cx, cy) - 30;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 背景网格
+  [1, 0.75, 0.5, 0.25].forEach(scale => {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(angle) * maxR * scale;
+      const y = cy + Math.sin(angle) * maxR * scale;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // 轴线
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 标签
+    const lx = cx + Math.cos(angle) * (maxR + 16);
+    const ly = cy + Math.sin(angle) * (maxR + 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labels[i], lx, ly);
+  }
+
+  // 数据区
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * maxR * Math.min(1, Math.max(0, values[i]));
+    const y = cy + Math.sin(angle) * maxR * Math.min(1, Math.max(0, values[i]));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(74,222,128,0.2)';
+  ctx.fill();
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 数据点
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * maxR * Math.min(1, Math.max(0, values[i]));
+    const y = cy + Math.sin(angle) * maxR * Math.min(1, Math.max(0, values[i]));
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+  }
+}
+
+// ─── 展开/收起详情 ───
+function toggleDetail(btn, idx) {
+  const row = document.getElementById('detail-' + idx);
+  if (!row) return;
+  if (row.style.display === 'none') {
+    row.style.display = '';
+    btn.textContent = '收起';
+  } else {
+    row.style.display = 'none';
+    btn.textContent = '雷达';
+  }
+}
+
+// ─── 快速评分 ───
+function showQuickScore() {
+  const panel = document.getElementById('quick-score-panel');
+  panel.style.display = panel.style.display === 'none' ? '' : 'none';
+}
+
+async function runQuickScore() {
+  const category_ru = document.getElementById('qs_category_ru').value.trim();
+  const category_cn = document.getElementById('qs_category_cn').value.trim();
+  if (!category_ru || !category_cn) {
+    toast('请填写品类名称', 'error'); return;
+  }
+
+  const body = {
+    category_ru,
+    category_cn,
+    ozon_sku_count: parseInt(document.getElementById('qs_sku_count').value) || 50,
+    avg_price_rub: parseFloat(document.getElementById('qs_avg_price').value) || 700,
+    purchase_price_cny: parseFloat(document.getElementById('qs_purchase_price').value) || 20,
+    weight_g: parseInt(document.getElementById('qs_weight').value) || 500,
+    vk_score: parseInt(document.getElementById('qs_vk').value) || 50,
+    yandex_score: parseInt(document.getElementById('qs_yandex').value) || 50,
+    cn_trend_score: parseInt(document.getElementById('qs_cn').value) || 50,
+    commission_rate: parseFloat(document.getElementById('qs_commission').value) || 0.12,
+  };
+
+  const res = await fetch('/api/selection/score', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  if (!json.success) { toast('评分失败: ' + json.detail, 'error'); return; }
+
+  const d = json.data;
+  const scoreEl = document.getElementById('qs-score-big');
+  const labelEl = document.getElementById('qs-score-label');
+  const detailEl = document.getElementById('qs-result-detail');
+
+  const color = d.total_score >= 80 ? '#4ade80' : d.total_score >= 60 ? '#38bdf8' : d.total_score >= 40 ? '#facc15' : '#f87171';
+  scoreEl.textContent = d.total_score.toFixed(1);
+  scoreEl.style.color = color;
+  labelEl.innerHTML = `<span class="verdict-badge verdict-${d.verdict}">${d.verdict_label}</span>
+    <span class="window-tag" style="background:#001a1a;color:#2af4ff;border:1px solid #2af4ff44">⚡${d.entry_window}</span>`;
+
+  detailEl.innerHTML = `
+    <div style="margin-top:8px;font-size:12px;text-align:left;color:var(--text2);line-height:1.8">
+      <div>预估利润 <strong style="color:#4ade80">${d.estimated_profit_rate.toFixed(1)}%</strong></div>
+      <div>建议售价 <strong>${Math.round(d.suggested_price_rub)}₽</strong></div>
+      <div style="margin-top:4px;color:var(--text2)">${d.recommendation.slice(0,60)}</div>
+    </div>`;
+  toast('评分完成!', 'success');
+}
+
+// ─── 启动 ───
+loadReport();
+</script>
+</body>
+</html>

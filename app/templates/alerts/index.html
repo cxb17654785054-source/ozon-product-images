@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}告警中心 - Ozon 全自动运营平台{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white mb-2">告警中心</h1>
+  <p class="text-dark-400 text-sm">汇率波动、库存告警、广告异常监控</p>
+</div>
+
+<!-- 告警统计 -->
+<div class="grid grid-cols-4 gap-4 mb-6">
+  <div class="stat-card rounded-xl p-4 border border-red-500/20">
+    <div class="text-dark-400 text-xs mb-1">紧急告警</div>
+    <div class="text-xl font-bold text-red-400">0</div>
+  </div>
+  <div class="stat-card rounded-xl p-4 border border-amber-500/20">
+    <div class="text-dark-400 text-xs mb-1">警告</div>
+    <div class="text-xl font-bold text-amber-400">0</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">信息通知</div>
+    <div class="text-xl font-bold text-blue-400">0</div>
+  </div>
+  <div class="stat-card rounded-xl p-4">
+    <div class="text-dark-400 text-xs mb-1">已处理</div>
+    <div class="text-xl font-bold text-emerald-400">0</div>
+  </div>
+</div>
+
+<!-- 告警规则 -->
+<div class="glass-card rounded-2xl p-6 mb-6">
+  <div class="text-sm font-semibold text-white mb-4">告警规则</div>
+  <div class="space-y-3">
+    <div class="flex items-center justify-between p-3 bg-dark-800/50 rounded-lg">
+      <div class="flex items-center gap-3">
+        <i class="fas fa-coins text-accent"></i>
+        <div>
+          <div class="text-sm text-white">汇率保护</div>
+          <div class="text-xs text-dark-500">汇率波动超过3%时自动调价</div>
+        </div>
+      </div>
+      <span class="badge bg-emerald-500/20 text-emerald-400">已启用</span>
+    </div>
+    <div class="flex items-center justify-between p-3 bg-dark-800/50 rounded-lg">
+      <div class="flex items-center gap-3">
+        <i class="fas fa-warehouse text-blue-400"></i>
+        <div>
+          <div class="text-sm text-white">低库存告警</div>
+          <div class="text-xs text-dark-500">库存天数低于14天时预警</div>
+        </div>
+      </div>
+      <span class="badge bg-emerald-500/20 text-emerald-400">已启用</span>
+    </div>
+    <div class="flex items-center justify-between p-3 bg-dark-800/50 rounded-lg">
+      <div class="flex items-center gap-3">
+        <i class="fas fa-ad text-purple-400"></i>
+        <div>
+          <div class="text-sm text-white">广告ACOS告警</div>
+          <div class="text-xs text-dark-500">ACOS超过30%时暂停广告</div>
+        </div>
+      </div>
+      <span class="badge bg-emerald-500/20 text-emerald-400">已启用</span>
+    </div>
+  </div>
+</div>
+
+<!-- 告警历史 -->
+<div class="glass-card rounded-2xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-dark-700">
+    <div class="text-sm font-semibold text-white">告警历史</div>
+  </div>
+  <div class="p-4">
+    <div class="text-center py-8 text-dark-500 text-sm">
+      <i class="fas fa-bell-slash text-2xl mb-3 text-dark-600"></i>
+      <div>暂无告警记录</div>
+      <div class="text-xs mt-1">系统运行正常</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

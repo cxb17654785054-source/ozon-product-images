@@ -1,0 +1,1012 @@
+# -*- coding: utf-8 -*-
+"""Local Ozon listing preflight.
+
+This module is intentionally write-safe: it builds and audits a local dry-run
+payload only. It never mutates Ozon price, stock, inventory, or published goods.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from app.models.collected_product import CollectedProduct
+from app.services.ozon_category_metadata import validate_category_type_pair
+from app.services.pre_listing_optimization import (
+    PreListingOptimizationError,
+    assert_pre_listing_ready,
+    build_pre_listing_optimization_package,
+)
+from app.services.pipeline_validator import _load_valid_vision_report
+
+
+SCORE_VERSION = "2.5.0"
+TARGET_SCORE = 90
+NO_BRAND_VALUE_RU = "Нет бренда"
+OZON_BRAND_ATTRIBUTE_ID = 85
+COLLECTION_IMAGES_ROOT = Path(__file__).resolve().parents[2] / "data" / "collection_images"
+
+
+CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+CJK_RE = re.compile(r"[\u3400-\u9FFF]")
+CONTACT_RE = re.compile(r"(@|微信|威信|手机|电话|телефон|whatsapp|telegram|e-mail|email|почта)", re.IGNORECASE)
+PRICE_PROMO_RE = re.compile(r"(скидк|цена|руб|₽|%|sale|discount|акци[яи]|распродаж)", re.IGNORECASE)
+OVERSELL_RE = re.compile(r"(лучший|топ|№\s*1|хит|самый|гарантирован)", re.IGNORECASE)
+
+
+def _load_json(value: str | None, default: Any) -> Any:
+    if not value:
+        return default
+    try:
+        return json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return default
+
+
+def _as_list(value: Any) -> list:
+    if isinstance(value, list):
+        return value
+    if value in (None, ""):
+        return []
+    return [value]
+
+
+def _positive(value: Any) -> bool:
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _listing_price(product: CollectedProduct, pipeline_result: dict | None = None) -> str:
+    if _positive(product.sell_price_rub):
+        return str(int(round(product.sell_price_rub)))
+
+    result = pipeline_result if isinstance(pipeline_result, dict) else _extract_pipeline_result(product)
+    for step in result.get("steps", []):
+        if not isinstance(step, dict) or step.get("pass") is not True:
+            continue
+        data = step.get("data") or {}
+        if not isinstance(data, dict):
+            continue
+        sell_price = data.get("sell_price") or data.get("sell_price_rub")
+        if _positive(sell_price):
+            return str(int(round(float(sell_price))))
+    return ""
+
+
+def _has_cyrillic(value: str) -> bool:
+    return bool(value and CYRILLIC_RE.search(value))
+
+
+def _has_cjk(value: str) -> bool:
+    return bool(value and CJK_RE.search(value))
+
+
+def _extract_pipeline_result(product: CollectedProduct) -> dict:
+    result = _load_json(product.pipeline_result, {})
+    return result if isinstance(result, dict) else {}
+
+
+def _extract_content(product: CollectedProduct, pipeline_result: dict) -> dict:
+    content = {}
+    for step in pipeline_result.get("steps", []):
+        data = step.get("data") or {}
+        if isinstance(data, dict) and data.get("content"):
+            content = data["content"]
+            break
+    if not content:
+        content = pipeline_result.get("content") or {}
+    recommendation = pipeline_result.get("recommendation") or {}
+
+    # Try existing fields first
+    title = (
+        product.title_ru_seo
+        or content.get("title_ru_seo")
+        or recommendation.get("俄文标题")
+        or product.keyword_ru
+    )
+
+    description = (
+        product.rich_description
+        or content.get("rich_description")
+        or content.get("description_ru")
+        or recommendation.get("description")
+        or ""
+    )
+
+    # If no title or description, generate from verified content
+    if not title or not description:
+        from app.services.verified_content_generator import generate_verified_content
+
+        optimization_package = build_pre_listing_optimization_package(product)
+        generated, gen_report = generate_verified_content(
+            product,
+            keyword_plan=optimization_package.get("keyword_plan") or {},
+        )
+        if not title and generated.get("title"):
+            title = generated["title"]
+        if not description and generated.get("description"):
+            description = generated["description"]
+
+    return {
+        "title": title or "",
+        "description": description,
+        "tags": _as_list(_load_json(product.topic_tags, [])) or _as_list(content.get("theme_tags")),
+    }
+
+
+def _extract_attributes(product: CollectedProduct) -> tuple[dict, list[int], int | None]:
+    raw = _load_json(product.ozon_attributes, {})
+    if not isinstance(raw, dict):
+        return {}, [], None
+
+    attrs = dict(raw)
+    required = attrs.pop("_required_attribute_ids", attrs.pop("required_attribute_ids", []))
+    type_id = attrs.pop("_type_id", attrs.pop("type_id", None))
+    try:
+        type_id = int(type_id) if type_id not in (None, "") else None
+    except (TypeError, ValueError):
+        type_id = None
+
+    parsed_required = []
+    for item in _as_list(required):
+        try:
+            parsed_required.append(int(item))
+        except (TypeError, ValueError):
+            continue
+    return attrs, parsed_required, type_id
+
+
+def _resolve_listing_category_type(product: CollectedProduct, type_id: int | None) -> tuple[int | None, int | None]:
+    category_id = product.ozon_category_id
+    if not category_id or not type_id:
+        return category_id, type_id
+
+    validation = validate_category_type_pair(category_id, type_id)
+    if validation.get("valid") and validation.get("verified"):
+        return category_id, type_id
+    if validation.get("error_code") != "category_type_pair_rejected_by_ozon_import":
+        return category_id, type_id
+
+    from app.services.ozon_category_matcher import OzonCategoryMatcher
+
+    matcher = OzonCategoryMatcher()
+    candidates = matcher.match_by_keywords(
+        name_cn=product.name or "",
+        name_ru=product.title_ru_seo or product.keyword_ru or "",
+        description=" ".join(
+            item
+            for item in [
+                product.rich_description or "",
+                product.description or "",
+                product.category or "",
+            ]
+            if item
+        ),
+    )
+    candidates = matcher.check_confusable(candidates, f"{product.name or ''} {product.category or ''}", product.keyword_ru or "")
+    candidates = matcher.filter_invalid_category_type_pairs(candidates)
+    if candidates:
+        best = candidates[0]
+        return best.category_id, best.type_id
+    return category_id, type_id
+
+
+def _build_attribute_items(attributes: dict) -> list[dict]:
+    items = []
+    for attr_id, value in attributes.items():
+        if value in (None, "", [], {}):
+            continue
+        try:
+            numeric_id = int(attr_id)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(value, dict) and "dictionary_value_id" in value:
+            values = [{"dictionary_value_id": int(value["dictionary_value_id"])}]
+        elif isinstance(value, list):
+            values = []
+            for item in value:
+                if isinstance(item, dict) and "dictionary_value_id" in item:
+                    values.append({"dictionary_value_id": int(item["dictionary_value_id"])})
+                elif str(item).strip():
+                    values.append({"value": str(item).strip()})
+        else:
+            values = [{"value": str(value).strip()}]
+        if values:
+            if numeric_id == OZON_BRAND_ATTRIBUTE_ID:
+                values = [{"value": NO_BRAND_VALUE_RU}]
+            items.append({"id": numeric_id, "values": values})
+    return items
+
+
+def _normalize_no_brand_attribute(attribute_items: list[dict]) -> list[dict]:
+    normalized = []
+    has_brand = False
+    for item in attribute_items:
+        if item.get("id") == OZON_BRAND_ATTRIBUTE_ID:
+            if not has_brand:
+                normalized.append({
+                    "id": OZON_BRAND_ATTRIBUTE_ID,
+                    "values": [{"value": NO_BRAND_VALUE_RU}],
+                })
+                has_brand = True
+            continue
+        normalized.append(item)
+    if not has_brand:
+        normalized.append({
+            "id": OZON_BRAND_ATTRIBUTE_ID,
+            "values": [{"value": NO_BRAND_VALUE_RU}],
+        })
+    return normalized
+
+
+def _build_rich_content_json(product: CollectedProduct, description: str) -> dict | None:
+    """Build Rich-content JSON for Ozon content rating.
+
+    Rich-content (id=11254) is a structured JSON that enhances product display.
+    It includes image galleries, text blocks, and key features.
+    """
+    images = _as_list(_load_json(product.images, []))
+    if product.main_image and product.main_image not in images:
+        images.insert(0, product.main_image)
+
+    # Extract product facts for key features
+    weight = product.weight_g
+    dimensions = []
+    if product.length_cm:
+        dimensions.append(f"{product.length_cm:.0f}")
+    if product.width_cm:
+        dimensions.append(f"{product.width_cm:.0f}")
+    if product.height_cm:
+        dimensions.append(f"{product.height_cm:.0f}")
+
+    features = []
+    if weight:
+        features.append({"title": "Вес", "text": f"{int(weight)} г"})
+    if len(dimensions) == 3:
+        features.append({"title": "Размеры", "text": " × ".join(dimensions) + " см"})
+    # Material from ozon_attributes if available
+    material = None
+    attrs_raw = _load_json(getattr(product, "ozon_attributes", None) or "{}", {})
+    if isinstance(attrs_raw, dict):
+        # Try to find material attribute
+        for key, val in attrs_raw.items():
+            if str(key).startswith("_"):
+                continue
+            if isinstance(val, str) and val and "материал" in val.lower():
+                material = val
+                break
+    if material:
+        features.append({"title": "Материал", "text": material})
+
+    # Build rich content structure
+    content = []
+
+    # 1. Image gallery (if we have images)
+    if images:
+        img_items = [{"url": img} for img in images[:8]]  # Max 8 images in gallery
+        content.append({
+            "widget": "imageGallery",
+            "images": img_items
+        })
+
+    # 2. Description text block
+    if description and len(description) >= 100:
+        # Truncate if too long (Ozon has limits)
+        text = description[:5000] if len(description) > 5000 else description
+        content.append({
+            "widget": "textBlock",
+            "text": text
+        })
+
+    # 3. Key features (if we have them)
+    if features:
+        content.append({
+            "widget": "keyFeatures",
+            "features": features
+        })
+
+    if not content:
+        return None
+
+    return {"content": content}
+
+
+def _payload_texts(payload: dict) -> list[str]:
+    values = [payload.get("name", "")]
+    for item in payload.get("attributes", []):
+        for value in item.get("values", []):
+            values.extend(str(v) for v in value.values())
+    return values
+
+
+def _vision_evidence_for_preflight(product_id: int) -> dict:
+    vision_evidence = _load_valid_vision_report(product_id)
+    return {
+        "vision_evidence_recognized": bool(vision_evidence),
+        "vision_evidence": vision_evidence,
+    }
+
+
+def _manual_image_selection_for_preflight(product_id: int) -> tuple[dict, dict]:
+    selection_path = COLLECTION_IMAGES_ROOT / str(product_id) / "manual_selection.json"
+    summary = {
+        "recognized": False,
+        "selected_count": 0,
+        "updated_at": None,
+        "path": str(selection_path),
+    }
+    try:
+        selection = json.loads(selection_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        selection = {}
+
+    if isinstance(selection, dict):
+        selected_urls = selection.get("selected_urls")
+        if isinstance(selected_urls, list):
+            summary["selected_count"] = len([url for url in selected_urls if str(url).strip()])
+        updated_at = selection.get("updated_at")
+        if isinstance(updated_at, str) and updated_at.strip():
+            summary["updated_at"] = updated_at
+        summary["recognized"] = summary["selected_count"] > 0
+
+    report_fields = {
+        "manual_image_selection_recognized": summary["recognized"],
+        "manual_image_selection_selected_count": summary["selected_count"],
+        "manual_image_selection_updated_at": summary["updated_at"],
+        "manual_image_selection_path": summary["path"],
+    }
+    return report_fields, summary
+
+
+@dataclass(frozen=True)
+class ListingPreflightResult:
+    run_id: str
+    package_dir: Path
+    payload: dict
+    report: dict
+
+    def to_response(self) -> dict:
+        return {
+            "success": True,
+            "run_id": self.run_id,
+            "package_dir": str(self.package_dir),
+            "payload": self.payload,
+            "report": self.report,
+        }
+
+
+async def build_listing_payload_async(
+    product: CollectedProduct,
+    metadata: dict | None = None,
+    *,
+    use_ai_enrichment: bool = False,
+) -> dict:
+    """
+    Build listing payload with AI content enrichment.
+
+    This is the enhanced version that:
+    1. Generates professional Russian content via AI
+    2. Fills ALL available attributes (not just required)
+    3. Creates SEO-optimized titles and descriptions
+
+    If metadata is None and cannot be loaded, falls back to sync version.
+    """
+    pipeline_result = _extract_pipeline_result(product)
+
+    # Step 1: Get metadata if not provided
+    if metadata is None:
+        from app.services.ozon_category_metadata import get_cached_metadata
+        _, _, type_id = _extract_attributes(product)
+        category_id, type_id = _resolve_listing_category_type(product, type_id)
+        # Only try to load metadata if we have both category_id and type_id
+        if category_id and type_id:
+            metadata = get_cached_metadata(category_id, type_id)
+    else:
+        category_id = metadata.get("description_category_id") or product.ozon_category_id
+
+    # If metadata is still None, fall back to sync version
+    if metadata is None:
+        return _build_listing_payload_sync(product)
+
+    # Step 2: Enrich content with AI
+    from app.services.content_enrichment import enrich_product_content
+    enriched_attrs, enrichment_report = await enrich_product_content(
+        product, metadata, use_ai=use_ai_enrichment
+    )
+
+    # Step 3: Build payload with enriched content
+    images = _as_list(_load_json(product.images, []))
+    if product.main_image and product.main_image not in images:
+        images.insert(0, product.main_image)
+
+    # Use enriched title and description
+    title = product.title_ru_seo or product.keyword_ru or product.name or ""
+    description = product.rich_description or product.description or ""
+
+    # Build final attributes list
+    from app.services.content_enrichment import build_final_attributes
+    attributes = _normalize_no_brand_attribute(build_final_attributes(enriched_attrs, metadata))
+
+    # Add Аннотация (id=4191) for content rating - Ozon uses this for description scoring
+    if description and len(description) >= 100:
+        has_annotation = any(item.get("id") == 4191 for item in attributes)
+        if not has_annotation:
+            attributes.append({
+                "id": 4191,
+                "values": [{"value": description}]
+            })
+
+    # NOTE: Rich-content (id=11254) is NOT added.
+    # Ozon rejects custom JSON format - requires their sandbox at https://rich-content.ozon.ru/sandbox
+
+    type_id = enriched_attrs.pop("_type_id", None) or metadata.get("type_id")
+    category_id = metadata.get("description_category_id") or category_id
+
+    payload = {
+        "offer_id": f"PLATFORM-{product.id}",
+        "name": title[:200],
+        "description_category_id": category_id,
+        "type_id": type_id,
+        "price": _listing_price(product, pipeline_result),
+        "currency_code": "CNY",
+        "vat": "0",
+        "depth": int(round(product.length_cm)) if _positive(product.length_cm) else 0,
+        "width": int(round(product.width_cm)) if _positive(product.width_cm) else 0,
+        "height": int(round(product.height_cm)) if _positive(product.height_cm) else 0,
+        "dimension_unit": "cm",
+        "weight": int(round(product.weight_g)) if _positive(product.weight_g) else 0,
+        "weight_unit": "g",
+        "images": images[:15],
+        "primary_image": product.main_image or (images[0] if images else ""),
+        "attributes": attributes,
+        "description": description,
+        "source": {
+            "collected_product_id": product.id,
+            "url_1688": product.url_1688,
+            "pipeline_status": product.pipeline_status,
+            "selection_verdict": product.verdict,
+            "enrichment": {
+                "title_enriched": enrichment_report.title_enriched,
+                "description_enriched": enrichment_report.description_enriched,
+                "selling_points_added": enrichment_report.selling_points_added,
+                "attributes_filled": enrichment_report.total_attributes_filled,
+            },
+        },
+    }
+    return payload
+
+
+def build_listing_payload(product: CollectedProduct, *, use_ai_enrichment: bool = False) -> dict:
+    """Synchronous wrapper for backward compatibility."""
+    import asyncio
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop and loop.is_running():
+        # We're in an async context, use sync version
+        return _build_listing_payload_sync(product)
+    else:
+        # We can run async
+        return asyncio.run(
+            build_listing_payload_async(product, use_ai_enrichment=use_ai_enrichment)
+        )
+
+
+def _build_listing_payload_sync(product: CollectedProduct) -> dict:
+    """Synchronous payload building with attribute autofill."""
+    pipeline_result = _extract_pipeline_result(product)
+    content = _extract_content(product, pipeline_result)
+
+    # Try to get metadata for attribute autofill
+    from app.services.ozon_category_metadata import get_cached_metadata
+    _, _, type_id_from_attrs = _extract_attributes(product)
+    category_id, type_id = _resolve_listing_category_type(product, type_id_from_attrs)
+    metadata = None
+
+    if category_id and type_id:
+        metadata = get_cached_metadata(category_id, type_id)
+
+    # Build attributes list
+    if metadata:
+        # Use autofill to populate attributes
+        from app.services.ozon_attribute_autofill import autofill_ozon_attributes
+        autofill_result, autofill_report = autofill_ozon_attributes(product, metadata)
+        base_attribute_items = _build_attribute_items(autofill_result)
+        type_id = autofill_result.get("_type_id") or type_id
+        category_id = metadata.get("description_category_id") or category_id
+    else:
+        # Fallback: use existing attributes only
+        attributes, _, type_id_fallback = _extract_attributes(product)
+        base_attribute_items = _build_attribute_items(attributes)
+        type_id = type_id_fallback
+
+    images = _as_list(_load_json(product.images, []))
+    if product.main_image and product.main_image not in images:
+        images.insert(0, product.main_image)
+
+    # Add Аннотация (id=4191) for content rating - Ozon uses this for description scoring
+    description = content["description"]
+    if description and len(description) >= 100:
+        # Check if Аннотация already exists in attributes
+        has_annotation = any(item.get("id") == 4191 for item in base_attribute_items)
+        if not has_annotation:
+            base_attribute_items.append({
+                "id": 4191,
+                "values": [{"value": description}]
+            })
+
+    # NOTE: Rich-content (id=11254) is intentionally NOT added here.
+    # Ozon rejects custom JSON format - requires using their sandbox at:
+    # https://rich-content.ozon.ru/sandbox
+    # Attempting to submit custom JSON results in "erased_attribute_value" error.
+
+    payload = {
+        "offer_id": f"PLATFORM-{product.id}",
+        "name": content["title"][:200] if content["title"] else "",
+        "description_category_id": category_id,
+        "type_id": type_id,
+        "price": _listing_price(product, pipeline_result),
+        "currency_code": "CNY",  # Use CNY for Chinese sellers (contract currency)
+        "vat": "0",
+        "depth": int(round(product.length_cm)) if _positive(product.length_cm) else 0,
+        "width": int(round(product.width_cm)) if _positive(product.width_cm) else 0,
+        "height": int(round(product.height_cm)) if _positive(product.height_cm) else 0,
+        "dimension_unit": "cm",
+        "weight": int(round(product.weight_g)) if _positive(product.weight_g) else 0,
+        "weight_unit": "g",
+        "images": images[:15],
+        "primary_image": product.main_image or (images[0] if images else ""),
+        "attributes": _normalize_no_brand_attribute(base_attribute_items),
+        "description": content["description"],
+        "source": {
+            "collected_product_id": product.id,
+            "url_1688": product.url_1688,
+            "pipeline_status": product.pipeline_status,
+            "selection_verdict": product.verdict,
+        },
+    }
+    return payload
+
+
+def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
+    """Audit a listing payload for quality and compliance.
+
+    Returns a report with:
+        - score: 0-100 quality score
+        - quality_level: HIGH/MEDIUM/LOW
+        - ready_for_high_quality_submit: True if score >= 90 and no blockers
+        - blockers: List of blocking issues
+        - warnings: List of warning issues
+        - checks: List of individual check results
+        - official_basis: List of Ozon policy references
+        - score_breakdown: Dict of dimension -> {earned, max, status, detail}
+        - recommendations: List of actionable remediation strings
+        - gate_summary: Dict of gate_name -> bool (all must be True for readiness)
+        - target_score: 90
+        - score_version: Current scoring version string
+    """
+    from app.services.ozon_image_compliance import build_image_prompt_plan
+
+    # 从 payload 提取属性，而不是从 product 提取
+    # payload 中的 attributes 是经过 autofill 处理后的完整属性列表
+    payload_attrs = {}
+    for attr in payload.get("attributes", []):
+        attr_id = attr.get("id")
+        if attr_id:
+            values = attr.get("values", [])
+            if values:
+                # 提取第一个值
+                val = values[0]
+                if "dictionary_value_id" in val:
+                    payload_attrs[str(attr_id)] = val["dictionary_value_id"]
+                elif "value" in val:
+                    payload_attrs[str(attr_id)] = val["value"]
+
+    # 从 product 提取元数据用于审计
+    _, required_attr_ids_from_product, type_id_from_product = _extract_attributes(product)
+
+    # 使用 payload 中的 type_id，而不是从 product 提取
+    type_id = payload.get("type_id") or type_id_from_product
+
+    # 尝试从缓存获取必填属性列表
+    required_attr_ids = required_attr_ids_from_product
+    description_category_id = payload.get("description_category_id") or product.ozon_category_id
+    if not required_attr_ids and description_category_id and type_id:
+        from app.services.ozon_category_metadata import get_cached_metadata
+        metadata = get_cached_metadata(description_category_id, type_id)
+        if metadata:
+            required_attr_ids = metadata.get("required_attribute_ids", [])
+
+    images = payload.get("images") or []
+    description = payload.get("description") or ""
+    title = payload.get("name") or ""
+    all_text = "\n".join(_payload_texts(payload) + [description])
+
+    checks: list[dict] = []
+    blockers: list[str] = []
+    warnings: list[str] = []
+    score_breakdown: dict[str, dict] = {}
+    recommendations: list[str] = []
+
+    def add(code: str, label: str, status: str, detail: str, points: int, max_points: int) -> int:
+        checks.append({"code": code, "label": label, "status": status, "detail": detail, "points": points})
+        score_breakdown[code] = {
+            "earned": points,
+            "max": max_points,
+            "status": status,
+            "detail": detail,
+        }
+        if status == "FAIL":
+            blockers.append(detail)
+            recommendations.append(f"[{label}] {detail} - 需要修复后重新检查")
+        elif status == "WARN":
+            warnings.append(detail)
+            recommendations.append(f"[{label}] {detail} - 建议优化以提高质量评分")
+        return points
+
+    score = 0
+    # Category/Type check (max 15) - must be verified against Ozon description-category tree.
+    category_type_validation = {
+        "valid": False,
+        "verified": False,
+        "error_code": "category_type_pair_missing",
+    }
+    if description_category_id and type_id:
+        category_type_validation = validate_category_type_pair(description_category_id, type_id)
+    category_ok = bool(category_type_validation.get("valid") and category_type_validation.get("verified"))
+    category_detail = (
+        "description_category_id/type_id 已通过 Ozon 官方类目树校验"
+        if category_ok
+        else (
+            "description_category_id/type_id 未通过 Ozon 官方类目树校验: "
+            f"description_category_id={description_category_id}, type_id={type_id}, "
+            f"error_code={category_type_validation.get('error_code')}"
+        )
+    )
+    score += add(
+        "category_type",
+        "类目与商品类型",
+        "PASS" if category_ok else "FAIL",
+        category_detail,
+        15 if category_ok else 0,
+        15,
+    )
+
+    # Required attributes check (max 20) - 检查 payload 中的属性
+    required_filled = [
+        attr_id for attr_id in required_attr_ids
+        if str(attr_id) in payload_attrs and payload_attrs.get(str(attr_id)) not in (None, "", [], {})
+    ]
+    if required_attr_ids:
+        attr_status = "PASS" if len(required_filled) == len(required_attr_ids) else "FAIL"
+        attr_detail = f"必填属性 {len(required_filled)}/{len(required_attr_ids)}"
+        attr_points = 20 if attr_status == "PASS" else max(0, int(20 * len(required_filled) / len(required_attr_ids)))
+    elif category_ok and type_id:
+        # Has category and type_id but no required attributes list
+        # This means metadata hasn't been loaded or this category truly has no required attributes
+        attr_status = "WARN"
+        attr_detail = "缺少必填属性清单，请先调用元数据缓存接口或属性自动填充"
+        attr_points = 10  # Partial points - allow progress but flag for improvement
+    else:
+        attr_status = "FAIL"
+        attr_detail = "没有可解释的必填属性清单，无法保证任意类目高质量上架"
+        attr_points = 0
+    score += add("required_attrs", "必填属性", attr_status, attr_detail, attr_points, 20)
+
+    # Optional attributes check (max 15) - 使用 payload_attrs
+    optional_count = max(0, len([v for v in payload_attrs.values() if v not in (None, "", [], {})]) - len(required_filled))
+    if optional_count >= 10:
+        optional_status, optional_points = "PASS", 15
+    elif optional_count >= 5:
+        optional_status, optional_points = "WARN", 8
+    else:
+        optional_status, optional_points = "WARN", max(0, optional_count)
+    score += add("optional_attrs", "可选属性精细度", optional_status, f"可选属性 {optional_count} 项", optional_points, 15)
+
+    # Russian title check (max 12)
+    title_ok = 20 <= len(title) <= 200 and _has_cyrillic(title) and not _has_cjk(title)
+    score += add(
+        "title_ru",
+        "俄文标题",
+        "PASS" if title_ok else "FAIL",
+        "俄文标题长度与语言合格" if title_ok else "标题必须是俄文、20-200 字符且无中文",
+        12 if title_ok else 0,
+        12,
+    )
+
+    # Russian description check (max 12)
+    desc_ok = len(description) >= 500 and _has_cyrillic(description) and not _has_cjk(description)
+    score += add(
+        "description_ru",
+        "俄文描述/Rich 内容",
+        "PASS" if desc_ok else "WARN",
+        "俄文描述达到 500 字符以上" if desc_ok else "俄文描述不足 500 字符或质量不足，会拉低内容评级",
+        12 if desc_ok else 4,
+        12,
+    )
+
+    # Image count check (max 16) - integrate with image compliance guard
+    has_primary = payload.get("primary_image")
+    if len(images) >= 5 and has_primary:
+        image_status = "PASS"
+    elif len(images) >= 3:
+        image_status = "WARN"
+    else:
+        image_status = "FAIL"
+    image_points = 16 if image_status == "PASS" else (9 if image_status == "WARN" else 0)
+    primary_str = "有" if has_primary else "无"
+    score += add("images", "图片数量与主图", image_status, f"图片 {len(images)} 张，主图 {primary_str}", image_points, 16)
+
+    # Image compliance guard integration
+    img_plan, img_report = build_image_prompt_plan(product)
+    if img_report.get("blockers"):
+        img_compliance_status = "FAIL"
+        img_compliance_detail = f"图片合规检查失败: {'; '.join(img_report['blockers'][:2])}"
+        img_compliance_points = 0
+        for b in img_report["blockers"]:
+            if b not in blockers:
+                blockers.append(b)
+                recommendations.append(f"[图片合规] {b} - 需要提供有效的主图或修复图片问题")
+    else:
+        img_compliance_status = "PASS"
+        img_compliance_detail = f"图片合规检查通过，共 {img_report.get('image_count', 0)} 张图片"
+        img_compliance_points = 0  # No additional points, just a gate
+    img_check = {
+        "code": "image_compliance",
+        "label": "图片合规",
+        "status": img_compliance_status,
+        "detail": img_compliance_detail,
+        "points": img_compliance_points,
+    }
+    checks.append(img_check)
+    score_breakdown["image_compliance"] = {
+        "earned": img_compliance_points,
+        "max": 0,
+        "status": img_compliance_status,
+        "detail": img_compliance_detail,
+    }
+
+    # Logistics check (max 10)
+    dims_ok = all(_positive(payload.get(k)) for k in ("depth", "width", "height", "weight"))
+    score += add(
+        "logistics",
+        "价格/物流/重量尺寸",
+        "PASS" if dims_ok and payload.get("price") else "FAIL",
+        "价格、重量、尺寸完整" if dims_ok and payload.get("price") else "缺少价格、重量或尺寸",
+        10 if dims_ok and payload.get("price") else 0,
+        10,
+    )
+
+    # SKU check (max 5)
+    sku_options = _load_json(product.sku_options, [])
+    sku_ok = not sku_options or len(sku_options) == 1 or product.sku_selected_index is not None
+    if sku_ok:
+        sku_detail = "SKU 已唯一或已选择"
+    else:
+        sku_detail = "多 SKU 商品必须先选择要上架的 SKU"
+    score += add("sku", "SKU 选择", "PASS" if sku_ok else "FAIL", sku_detail, 5 if sku_ok else 0, 5)
+
+    # Forbidden text check (max 10)
+    forbidden_hits = []
+    if _has_cjk(all_text):
+        forbidden_hits.append("中文残留")
+    if CONTACT_RE.search(all_text):
+        forbidden_hits.append("联系方式")
+    if PRICE_PROMO_RE.search(all_text):
+        forbidden_hits.append("价格/折扣词")
+    if OVERSELL_RE.search(all_text):
+        forbidden_hits.append("夸张营销词")
+    forbidden_status = "FAIL" if forbidden_hits else "PASS"
+    score += add(
+        "forbidden_text",
+        "禁词与平台规则",
+        forbidden_status,
+        "、".join(forbidden_hits) if forbidden_hits else "未发现中文、价格、折扣、联系方式或夸张词",
+        10 if not forbidden_hits else 0,
+        10,
+    )
+
+    # Stock safety check (max 5)
+    stock_keys = {"stock", "stocks", "warehouse_id", "warehouse"}
+    has_stock = any(key in payload for key in stock_keys)
+    if has_stock:
+        stock_detail = "payload 含库存或仓库字段"
+    else:
+        stock_detail = "payload 不包含库存/仓库字段"
+    stock_status = "FAIL" if has_stock else "PASS"
+    stock_pts = 5 if not has_stock else 0
+    score += add("no_stock_mutation", "库存安全", stock_status, stock_detail, stock_pts, 5)
+
+    # Cap score at 100
+    score = max(0, min(100, score))
+
+    # Gate summary: all gates must pass for ready_for_high_quality_submit
+    gate_summary = {
+        "category_type": category_ok,
+        "required_attrs": attr_status == "PASS",
+        "russian_content": title_ok,
+        "images": image_status != "FAIL" and img_compliance_status == "PASS",
+        "logistics": dims_ok and bool(payload.get("price")),
+        "forbidden_text": len(forbidden_hits) == 0,
+        "no_stock_mutation": not has_stock,
+    }
+
+    # Quality level determination
+    # Forbidden text/CJK/promo/contact blocks readiness even if score is high
+    all_gates_passed = all(gate_summary.values())
+    quality_level = "HIGH" if score >= TARGET_SCORE and all_gates_passed else ("MEDIUM" if score >= 70 else "LOW")
+    ready = quality_level == "HIGH"
+
+    return {
+        "score": score,
+        "quality_level": quality_level,
+        "ready_for_dry_run": not blockers,
+        "ready_for_high_quality_submit": ready,
+        "blockers": blockers,
+        "warnings": warnings,
+        "checks": checks,
+        "official_basis": [
+            "Ozon import payload must be built from category/type attributes, not guessed generic fields.",
+            "Content rating is driven by searchable characteristics, rich content, multimedia, and attributes.",
+            "description_category_id/type_id must exist as a pair in Ozon description-category tree.",
+        ],
+        "category_type_validation": category_type_validation,
+        "score_breakdown": score_breakdown,
+        "recommendations": recommendations,
+        "gate_summary": gate_summary,
+        "target_score": TARGET_SCORE,
+        "score_version": SCORE_VERSION,
+    }
+
+
+def build_preflight_package(product: CollectedProduct, base_dir: Path) -> ListingPreflightResult:
+    operational_package = assert_pre_listing_ready(product)
+    now = datetime.now(UTC)
+    run_id = f"LP-{product.id}-{now.strftime('%Y%m%d%H%M%S')}"
+    package_dir = base_dir / run_id
+    package_dir.mkdir(parents=True, exist_ok=True)
+
+    payload = build_listing_payload(product, use_ai_enrichment=False)
+    report = audit_listing_payload(product, payload)
+    report["run_id"] = run_id
+    report["product_id"] = product.id
+    report["generated_at"] = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+    report["payload_generated"] = True
+    report["ozon_write_performed"] = False
+    report["price_write_performed"] = False
+    report["stock_write_performed"] = False
+    report["warehouse_write_performed"] = False
+    vision_evidence = _vision_evidence_for_preflight(product.id)
+    manual_selection_report, manual_selection_summary = _manual_image_selection_for_preflight(product.id)
+    report.update(vision_evidence)
+    report.update(manual_selection_report)
+    operational_package.update(vision_evidence)
+    operational_package["manual_image_selection"] = manual_selection_summary
+    report["operational_optimization"] = {
+        "ready_for_preflight": operational_package["ready_for_preflight"],
+        "diff_classification": operational_package["diff_classification"],
+        "gates": operational_package["gates"],
+        "blockers": operational_package["blockers"],
+        "package_version": operational_package["package_version"],
+        "attribute_package": operational_package["attribute_package"],
+        "listing_fact_package": operational_package["listing_fact_package"],
+        "keyword_plan": operational_package["keyword_plan"],
+        "title_quality": operational_package["title_quality"],
+        "image_plan": operational_package["image_plan"],
+        "content_keyword_alignment": operational_package["content_keyword_alignment"],
+        "recommendation_evidence": operational_package["recommendation_evidence"],
+        "manual_image_selection": operational_package["manual_image_selection"],
+    }
+
+    (package_dir / "payload.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (package_dir / "preflight_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (package_dir / "operational_package.json").write_text(
+        json.dumps(operational_package, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return ListingPreflightResult(run_id=run_id, package_dir=package_dir, payload=payload, report=report)
+
+
+def _operational_report_subset(operational_package: dict) -> dict:
+    return {
+        "ready_for_preflight": operational_package.get("ready_for_preflight", False),
+        "diff_classification": operational_package.get("diff_classification"),
+        "gates": operational_package.get("gates", {}),
+        "blockers": operational_package.get("blockers", []),
+        "package_version": operational_package.get("package_version"),
+        "attribute_package": operational_package.get("attribute_package", {}),
+        "listing_fact_package": operational_package.get("listing_fact_package", {}),
+        "keyword_plan": operational_package.get("keyword_plan", {}),
+        "title_quality": operational_package.get("title_quality", {}),
+        "image_plan": operational_package.get("image_plan", {}),
+        "content_keyword_alignment": operational_package.get("content_keyword_alignment", {}),
+        "recommendation_evidence": operational_package.get("recommendation_evidence", {}),
+        "manual_image_selection": operational_package.get("manual_image_selection", {}),
+    }
+
+
+def build_preflight_attempt_package(product: CollectedProduct, base_dir: Path) -> ListingPreflightResult:
+    """Write a local preflight attempt for ready and blocked collected products."""
+    try:
+        return build_preflight_package(product, base_dir)
+    except PreListingOptimizationError:
+        operational_package = build_pre_listing_optimization_package(product)
+
+    now = datetime.now(UTC)
+    run_id = f"LP-{product.id}-{now.strftime('%Y%m%d%H%M%S')}"
+    package_dir = base_dir / run_id
+    package_dir.mkdir(parents=True, exist_ok=True)
+
+    vision_evidence = _vision_evidence_for_preflight(product.id)
+    manual_selection_report, manual_selection_summary = _manual_image_selection_for_preflight(product.id)
+    operational_package.update(vision_evidence)
+    operational_package["manual_image_selection"] = manual_selection_summary
+    blockers = list(operational_package.get("blockers") or [])
+    report = {
+        "run_id": run_id,
+        "product_id": product.id,
+        "generated_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "score": 0,
+        "quality_level": "BLOCKED",
+        "ready_for_dry_run": False,
+        "ready_for_high_quality_submit": False,
+        "payload_generated": False,
+        "blockers": blockers,
+        "warnings": list(operational_package.get("warnings") or []),
+        "checks": {},
+        "recommendations": [
+            {
+                "severity": "BLOCK",
+                "code": "operational_package_not_ready",
+                "message": "先修复运营包阻断项，再生成 Ozon payload。",
+                "blockers": blockers,
+            }
+        ],
+        "gate_summary": {
+            "operational_package": False,
+            "no_stock_mutation": True,
+        },
+        "target_score": TARGET_SCORE,
+        "score_version": SCORE_VERSION,
+        "ozon_write_performed": False,
+        "price_write_performed": False,
+        "stock_write_performed": False,
+        "warehouse_write_performed": False,
+        **vision_evidence,
+        **manual_selection_report,
+        "operational_optimization": _operational_report_subset(operational_package),
+    }
+
+    (package_dir / "preflight_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (package_dir / "operational_package.json").write_text(
+        json.dumps(operational_package, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (package_dir / "payload_skipped.json").write_text(
+        json.dumps(
+            {
+                "payload_generated": False,
+                "reason": "operational_package_not_ready",
+                "blockers": blockers,
+                "ozon_write_performed": False,
+                "price_write_performed": False,
+                "stock_write_performed": False,
+                "warehouse_write_performed": False,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return ListingPreflightResult(run_id=run_id, package_dir=package_dir, payload={}, report=report)

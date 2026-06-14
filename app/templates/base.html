@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Ozon 运营平台{% endblock %}</title>
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Liquid Glass Design System -->
+  <link rel="stylesheet" href="/static/style.css">
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <!-- Gradient Orbs Background -->
+  <div class="orbs-container">
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+    <div class="gradient-orb orb-3"></div>
+  </div>
+
+  <!-- App Container -->
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <!-- Logo -->
+      <div class="sidebar-logo">
+        <div class="logo-icon">
+          <i class="fas fa-bolt"></i>
+        </div>
+        <div>
+          <div class="logo-text">Ozon Platform</div>
+          <div class="logo-version">全自动运营 v2.0</div>
+        </div>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="sidebar-nav">
+        <!-- 数据中心 -->
+        <div class="nav-section">
+          <div class="nav-section-title">数据中心</div>
+          <a href="/dashboard" class="nav-item {% if request.path == '/dashboard' %}active{% endif %}">
+            <i class="fas fa-chart-line"></i>
+            <span>仪表盘</span>
+          </a>
+          <a href="/pipeline" class="nav-item {% if request.path == '/pipeline' %}active{% endif %}">
+            <i class="fas fa-wand-magic-sparkles"></i>
+            <span>选品流水线</span>
+          </a>
+          <a href="/selection/manual" class="nav-item {% if request.path == '/selection/manual' %}active{% endif %}">
+            <i class="fas fa-hand-pointer"></i>
+            <span>半自动选品</span>
+          </a>
+        </div>
+
+        <!-- 商品管理 -->
+        <div class="nav-section">
+          <div class="nav-section-title">商品管理</div>
+          <a href="/products" class="nav-item {% if request.path == '/products' %}active{% endif %}">
+            <i class="fas fa-boxes-stacked"></i>
+            <span>商品列表</span>
+            <span class="nav-badge">SKU</span>
+          </a>
+          <a href="/products/create" class="nav-item {% if request.path == '/products/create' %}active{% endif %}">
+            <i class="fas fa-plus-circle"></i>
+            <span>上架新品</span>
+          </a>
+        </div>
+
+        <!-- 运营管理 -->
+        <div class="nav-section">
+          <div class="nav-section-title">运营管理</div>
+          <a href="/orders" class="nav-item {% if request.path == '/orders' %}active{% endif %}">
+            <i class="fas fa-receipt"></i>
+            <span>订单管理</span>
+            <span id="new-orders-badge" class="nav-badge hidden">0</span>
+          </a>
+          <a href="/inventory" class="nav-item {% if request.path == '/inventory' %}active{% endif %}">
+            <i class="fas fa-warehouse"></i>
+            <span>库存管理</span>
+          </a>
+          <a href="/logistics" class="nav-item {% if request.path == '/logistics' %}active{% endif %}">
+            <i class="fas fa-truck-fast"></i>
+            <span>物流追踪</span>
+          </a>
+          <a href="/ads" class="nav-item {% if request.path == '/ads' %}active{% endif %}">
+            <i class="fas fa-ad"></i>
+            <span>广告投放</span>
+          </a>
+        </div>
+
+        <!-- 数据分析 -->
+        <div class="nav-section">
+          <div class="nav-section-title">数据分析</div>
+          <a href="/reports" class="nav-item {% if request.path == '/reports' %}active{% endif %}">
+            <i class="fas fa-chart-bar"></i>
+            <span>销售报表</span>
+          </a>
+          <a href="/reports/financial" class="nav-item {% if request.path == '/reports/financial' %}active{% endif %}">
+            <i class="fas fa-file-invoice-dollar"></i>
+            <span>财务报表</span>
+          </a>
+          <a href="/trends" class="nav-item {% if request.path == '/trends' %}active{% endif %}">
+            <i class="fas fa-arrow-trend-up"></i>
+            <span>市场趋势</span>
+          </a>
+        </div>
+
+        <!-- 系统 -->
+        <div class="nav-section">
+          <div class="nav-section-title">系统</div>
+          <a href="/settings" class="nav-item {% if request.path == '/settings' %}active{% endif %}">
+            <i class="fas fa-gear"></i>
+            <span>系统设置</span>
+          </a>
+          <a href="/alerts" class="nav-item {% if request.path == '/alerts' %}active{% endif %}">
+            <i class="fas fa-bell"></i>
+            <span>告警中心</span>
+            <span id="alert-badge" class="badge badge-error hidden">0</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <div class="status-item">
+          <span class="status-dot online"></span>
+          <span>Ozon API</span>
+          <span class="ml-auto">已连接</span>
+        </div>
+        <div class="status-item">
+          <span class="status-dot online"></span>
+          <span>MiniMax AI</span>
+          <span class="ml-auto" style="color: var(--accent-success)">正常</span>
+        </div>
+        <div class="status-item">
+          <i class="fas fa-clock" style="width: 16px; text-align: center;"></i>
+          <span id="current-time">{{ now }}</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Header -->
+      <header class="header">
+        <div class="header-left">
+          {% block header_left %}
+          <h1 class="header-title">{% block page_title %}{% endblock %}</h1>
+          {% endblock %}
+        </div>
+
+        <div class="header-right">
+          <!-- Exchange Rate -->
+          <div class="glass-card" style="padding: 8px 16px; border-radius: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+              <i class="fas fa-coins" style="color: var(--text-muted)"></i>
+              <span style="color: var(--text-secondary)">CNY/RUB</span>
+              <span id="exchange-rate" style="color: var(--accent-primary); font-weight: 600">{{ exchange_rate }}</span>
+            </div>
+          </div>
+
+          <!-- Notifications -->
+          <button class="btn btn-glass btn-icon" style="position: relative;">
+            <i class="fas fa-bell"></i>
+            <span id="notif-count" style="position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; background: var(--accent-error); border-radius: 50%; font-size: 9px; display: flex; align-items: center; justify-content: center; font-weight: 600;">0</span>
+          </button>
+
+          <!-- Engine Toggle -->
+          <button id="engine-toggle" onclick="toggleEngine()" class="btn {% if engine_status == 'running' %}btn-success{% else %}btn-secondary{% endif %} btn-sm">
+            <i id="engine-icon" class="fas {% if engine_status == 'running' %}fa-stop-circle{% else %}fa-play{% endif %}"></i>
+            <span id="engine-label">{% if engine_status == 'running' %}停止引擎{% else %}启动引擎{% endif %}</span>
+          </button>
+
+          <!-- User Avatar -->
+          <div style="width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: var(--glow-blue);">
+            CZ
+          </div>
+        </div>
+      </header>
+
+      <!-- Page Content -->
+      <main class="page-content page-enter">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Modal -->
+  <div id="modal-overlay" class="modal-overlay">
+    <div id="modal" class="modal"></div>
+  </div>
+
+  <!-- JavaScript -->
+  <script src="/static/js/utils.js"></script>
+  <script src="/static/js/app.js"></script>
+
+  <!-- Engine Toggle -->
+  <script>
+    async function toggleEngine() {
+      const btn = document.getElementById('engine-toggle');
+      const icon = document.getElementById('engine-icon');
+      const label = document.getElementById('engine-label');
+
+      try {
+        const res = await fetch('/api/automation/engine/toggle', { method: 'POST' });
+        const data = await res.json();
+
+        if (data.status === 'running') {
+          btn.className = 'btn btn-success btn-sm';
+          icon.className = 'fas fa-stop-circle';
+          label.textContent = '停止引擎';
+        } else {
+          btn.className = 'btn btn-secondary btn-sm';
+          icon.className = 'fas fa-play';
+          label.textContent = '启动引擎';
+        }
+
+        Toast.success(data.message);
+      } catch (e) {
+        Toast.error('引擎切换失败');
+      }
+    }
+  </script>
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
