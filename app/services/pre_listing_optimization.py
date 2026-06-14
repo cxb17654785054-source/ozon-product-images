@@ -116,7 +116,21 @@ def _has_cyrillic(value: str) -> bool:
 
 
 def _has_cjk(value: str) -> bool:
+    """Check if string contains CJK characters."""
     return bool(value and CJK_RE.search(value))
+
+
+def _remove_cjk(value: str) -> str:
+    """Remove CJK characters from text for Ozon-facing output.
+
+    Preserves DB original fields - only sanitizes output-facing content.
+    Returns empty string if only CJK/symbols remain after cleaning.
+    """
+    if not value:
+        return ""
+    cleaned = CJK_RE.sub("", value)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.;:-–—·•")
+    return cleaned
 
 
 def _clean_term(value: Any) -> str:
@@ -665,6 +679,8 @@ def _build_selling_points(product: CollectedProduct, attrs_package: dict) -> lis
 
     def add(text: str, source_fields: list[str]) -> None:
         clean = _clean_term(text)
+        # CJK cleanup: prevent CJK from entering Ozon-facing selling points
+        clean = _remove_cjk(clean)
         if not clean or any(item["text"].lower() == clean.lower() for item in points):
             return
         points.append({"text": clean[:160], "source_fields": source_fields})
@@ -1007,10 +1023,13 @@ def _content_difficulty_evidence(content_plan: dict, content_keyword_alignment: 
 def _build_image_plan(product: CollectedProduct, keyword_plan: dict, selling_points: list[dict]) -> tuple[dict, list[str]]:
     base_plan, image_report = build_image_prompt_plan(product)
     blockers = list(image_report.get("blockers") or [])
-    keyword = keyword_plan.get("primary_keyword") or "product"
+    # Defensive CJK cleanup for Ozon-facing image prompts; fallback to "product" if CJK-only
+    keyword = _remove_cjk(keyword_plan.get("primary_keyword")) or "product"
     safe_points = [
         item["text"] for item in selling_points[:3] if not _audience_conflicts_with_primary(item.get("text"), keyword)
     ]
+    # Additional defensive cleanup: ensure no CJK leaks into feature_text
+    safe_points = [_remove_cjk(p) for p in safe_points if _remove_cjk(p)]
     feature_text = ", ".join(safe_points) if safe_points else "factual product features"
     overlay_terms = list(keyword_plan.get("listing_asset_usage", {}).get("image_text") or [])
     if keyword and keyword not in overlay_terms:
