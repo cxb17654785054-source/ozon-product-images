@@ -51,6 +51,64 @@ function proxyImage(url) {
     : url;
 }
 
+function isMarketplaceRemoteImage(url) {
+  return typeof url === 'string' && (url.includes('alicdn.com') || url.includes('1688.com'));
+}
+
+function isProduct38(productOrId) {
+  const id = typeof productOrId === 'object' ? productOrId?.id : productOrId;
+  return Number(id) === 38;
+}
+
+function imageAssetUrlFromLocalPath(localPath) {
+  if (!localPath || typeof localPath !== 'string') return '';
+  const normalized = localPath.replaceAll('\\', '/');
+  const marker = 'data/collection_images/';
+  const index = normalized.indexOf(marker);
+  if (index === -1) return '';
+  return `/image-assets/${normalized.slice(index + marker.length)}`;
+}
+
+function localImageUrl(item) {
+  if (!item || typeof item === 'string') return '';
+  if (item.local_url && item.local_url.startsWith('/image-assets/')) return item.local_url;
+  return imageAssetUrlFromLocalPath(item.local_path);
+}
+
+function imageDisplayUrl(item) {
+  const localUrl = localImageUrl(item);
+  if (localUrl) return localUrl;
+  const remoteUrl = typeof item === 'string' ? item : (item?.url || item?.source_url || '');
+  return proxyImage(remoteUrl);
+}
+
+function product38LocalEvidenceImage() {
+  if (!isProduct38(selectedProduct)) return '';
+  const images = imageEvidenceResult?.selected_ai_images || [];
+  for (const item of images) {
+    const localUrl = localImageUrl(item);
+    if (localUrl) return localUrl;
+  }
+  return '';
+}
+
+function safeProductListImage(product) {
+  if (isProduct38(product)) {
+    return product38LocalEvidenceImage();
+  }
+  if (isMarketplaceRemoteImage(product?.main_image)) return '';
+  return proxyImage(product?.main_image);
+}
+
+function safeProductMainImage(product, fallbackUrl = '') {
+  if (isProduct38(product)) {
+    return product38LocalEvidenceImage();
+  }
+  const image = product?.main_image || fallbackUrl;
+  if (isMarketplaceRemoteImage(image)) return '';
+  return proxyImage(image);
+}
+
 function getImageEvidenceMax() {
   const input = document.getElementById('image-evidence-max');
   const value = Number(input?.value || 8);
@@ -758,7 +816,8 @@ async function refreshProducts() {
     document.getElementById('product-count').textContent = `${products.length} 件`;
     renderProductList();
     if (!selectedProduct && products.length) {
-      await selectProduct(products[0].id);
+      const product38 = products.find((product) => isProduct38(product));
+      await selectProduct((product38 || products[0]).id);
     }
   } catch (error) {
     list.innerHTML = `<div class="listing-empty">加载失败：${escapeHtml(error.message)}</div>`;
@@ -780,7 +839,7 @@ function renderProductList() {
 
   list.innerHTML = filtered.map((product) => {
     const statusClass = product.pipeline_status === 'completed' ? 'ok' : (product.pipeline_status === 'failed' ? 'fail' : 'warn');
-    const image = proxyImage(product.main_image);
+    const image = safeProductListImage(product);
     return `
       <button class="listing-item ${selectedProduct?.id === product.id ? 'active' : ''}" onclick="selectProduct(${product.id})">
         ${image ? `<img class="listing-thumb" src="${escapeHtml(image)}" alt="">` : '<div class="listing-thumb"></div>'}
@@ -825,7 +884,7 @@ function renderProductDetail() {
   const result = pipelineResult || {};
   const finalRec = result.final_recommendation || result.recommendation || null;
   const recommended = Boolean(result.passed || finalRec);
-  const mainImage = proxyImage(selectedProduct.main_image || images[0]);
+  const mainImage = safeProductMainImage(selectedProduct, images[0]);
   const detailCount = Number(imageEvidenceResult?.counts?.detail || 0);
   const selectedAiCount = (imageEvidenceResult?.selected_ai_images || []).length;
 
@@ -1059,12 +1118,13 @@ function renderSelectedImageThumbs(images) {
       ${counter}
       <div class="image-evidence-grid">
         ${images.map((item, index) => {
-          const url = typeof item === 'string' ? item : (item.url || '');
+          const url = typeof item === 'string' ? item : (item.url || item.source_url || '');
+          const displayUrl = imageDisplayUrl(item);
           const role = typeof item === 'string' ? 'detail' : (item.role || 'detail');
           const isSelected = manualImageSelection.has(url);
           return `
             <div class="image-evidence-thumb ${isSelected ? 'selected' : ''}" data-url="${escapeHtml(url)}" onclick="toggleManualImageSelection(this.dataset.url)" style="cursor:pointer;border:${isSelected ? '2px solid #0a84ff' : '1px solid rgba(255,255,255,0.08)'};">
-              <img src="${escapeHtml(proxyImage(url))}" alt="详情图 ${index + 1}" loading="lazy">
+              <img src="${escapeHtml(displayUrl)}" alt="详情图 ${index + 1}" loading="lazy">
               <small>${index + 1}. ${escapeHtml(role)}${isSelected ? ' ✓' : ''}</small>
             </div>
           `;
