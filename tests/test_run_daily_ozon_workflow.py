@@ -147,6 +147,8 @@ def test_daily_workflow_reads_product_preflight_manual_image_selection(tmp_path)
         {
             "run_id": "LP-38-20260614132612",
             "product_id": 38,
+            "quality_level": "PASS",
+            "ready_for_dry_run": True,
             "manual_image_selection_recognized": True,
             "manual_image_selection_selected_count": 2,
             "manual_image_selection_updated_at": "2026-06-14T12:50:56.715431Z",
@@ -182,17 +184,93 @@ def test_daily_workflow_reads_product_preflight_manual_image_selection(tmp_path)
 
     assert report["product_id"] == 38
     assert saved_report["preflight_run_id"] == "LP-38-20260614132612"
+    assert saved_report["status"] == "ready_for_human_review"
+    assert saved_report["dry_run_ready"] is True
+    assert saved_report["listing_continue_ready"] is True
     assert saved_report["manual_image_selection"]["recognized"] is True
     assert saved_report["manual_image_selection"]["selected_count"] == 2
     assert candidate_queue["candidate_queue"][0]["manual_image_selection"]["recognized"] is True
+    assert candidate_queue["candidate_queue"][0]["listing_continue_ready"] is True
     assert all(value is False for value in saved_report["safety_flags"].values())
     assert "- product_id: `38`" in markdown_report
     assert "- preflight_run_id: `LP-38-20260614132612`" in markdown_report
+    assert "- dry_run_ready: `True`" in markdown_report
+    assert "- listing_continue_ready: `True`" in markdown_report
     assert "- recognized: `True`" in markdown_report
     assert "- selected_count: `2`" in markdown_report
     assert "- all_false: `True`" in markdown_report
     assert "- no Ozon write operations were triggered" in markdown_report
     assert "## Next Manual Actions" in markdown_report
+
+
+def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path):
+    output_dir = tmp_path / "data" / "daily_ops" / "PRODUCT-38"
+    preflight_dir = tmp_path / "data" / "listing_preflight" / "LP-38-20260614161816"
+    _write_json(
+        preflight_dir / "preflight_report.json",
+        {
+            "run_id": "LP-38-20260614161816",
+            "product_id": 38,
+            "quality_level": "BLOCKED",
+            "ready_for_dry_run": False,
+            "blockers": [
+                "Ozon market evidence is incomplete.",
+                "Ozon attributes are incomplete.",
+            ],
+            "manual_image_selection_recognized": True,
+            "manual_image_selection_selected_count": 2,
+            "manual_image_selection_updated_at": "2026-06-14T16:18:10.123659Z",
+            "manual_image_selection_path": "data/collection_images/38/manual_selection.json",
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+        },
+    )
+    _write_json(
+        preflight_dir / "operational_package.json",
+        {
+            "manual_image_selection": {
+                "recognized": True,
+                "selected_count": 2,
+                "updated_at": "2026-06-14T16:18:10.123659Z",
+                "path": "data/collection_images/38/manual_selection.json",
+            }
+        },
+    )
+
+    report = build_daily_workflow(
+        project_root=tmp_path,
+        output_dir=output_dir,
+        product_id=38,
+        mode="dry-run",
+    )
+
+    saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    candidate_queue = json.loads((output_dir / "candidate_queue.json").read_text(encoding="utf-8"))
+    blocked = json.loads((output_dir / "blocked_reasons.json").read_text(encoding="utf-8"))
+    markdown_report = (output_dir / "daily_ops_report.md").read_text(encoding="utf-8")
+    candidate = candidate_queue["candidate_queue"][0]
+
+    assert report["status"] == "blocked"
+    assert saved_report["status"] == "blocked"
+    assert saved_report["preflight_quality_level"] == "BLOCKED"
+    assert saved_report["ready_for_dry_run"] is False
+    assert saved_report["human_review_ready"] is True
+    assert saved_report["dry_run_ready"] is False
+    assert saved_report["listing_continue_ready"] is False
+    assert saved_report["blockers"] == [
+        "Ozon market evidence is incomplete.",
+        "Ozon attributes are incomplete.",
+    ]
+    assert blocked["blocked"] is True
+    assert blocked["blockers"] == saved_report["blockers"]
+    assert candidate["blockers"] == saved_report["blockers"]
+    assert candidate["dry_run_ready"] is False
+    assert candidate["listing_continue_ready"] is False
+    assert all(value is False for value in saved_report["safety_flags"].values())
+    assert "- can_continue: `False`" in markdown_report
+    assert "- no Ozon write operations were triggered" in markdown_report
 
 
 def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):

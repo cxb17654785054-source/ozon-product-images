@@ -79,6 +79,15 @@ def _find_latest_product_preflight(preflight_dir: Path, product_id: int) -> dict
     }
 
 
+def _collect_product_preflight_blockers(report: dict[str, Any]) -> list[str]:
+    blockers: list[str] = []
+    for key in ("blockers", "blocked_reasons"):
+        values = report.get(key)
+        if isinstance(values, list):
+            blockers.extend(str(item) for item in values)
+    return _unique(blockers)
+
+
 def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mode: str) -> dict[str, Any]:
     preflight = _find_latest_product_preflight(root / "data" / "listing_preflight", product_id)
     report_data = preflight.get("preflight_report") if isinstance(preflight.get("preflight_report"), dict) else {}
@@ -94,7 +103,18 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "path": report_data.get("manual_image_selection_path"),
         }
 
-    blockers = [] if preflight else [f"no_preflight_report_found_for_product_{product_id}"]
+    preflight_quality_level = report_data.get("quality_level")
+    ready_for_dry_run = bool(report_data.get("ready_for_dry_run")) if preflight else False
+    blockers = _collect_product_preflight_blockers(report_data)
+    if not preflight:
+        blockers = [f"no_preflight_report_found_for_product_{product_id}"]
+    elif preflight_quality_level == "BLOCKED" and not blockers:
+        blockers = ["preflight_quality_level_blocked"]
+    elif not ready_for_dry_run and not blockers:
+        blockers = ["preflight_not_ready_for_dry_run"]
+    human_review_ready = bool(preflight)
+    dry_run_ready = bool(preflight and ready_for_dry_run and not blockers)
+    listing_continue_ready = dry_run_ready
     candidate_queue = {
         "generated_at": _utc_now(),
         "read_only": True,
@@ -104,6 +124,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
                 "preflight_run_id": preflight.get("run_id"),
                 "preflight_report_path": preflight.get("preflight_report_path"),
                 "manual_image_selection": manual_selection,
+                "preflight_quality_level": preflight_quality_level,
+                "ready_for_dry_run": ready_for_dry_run,
+                "human_review_ready": human_review_ready,
+                "dry_run_ready": dry_run_ready,
+                "listing_continue_ready": listing_continue_ready,
                 "blockers": blockers,
             }
         ],
@@ -137,6 +162,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "run_id": f"PRODUCT-{product_id}",
         "product_id": product_id,
         "preflight_run_id": preflight.get("run_id"),
+        "preflight_quality_level": preflight_quality_level,
+        "ready_for_dry_run": ready_for_dry_run,
+        "human_review_ready": human_review_ready,
+        "dry_run_ready": dry_run_ready,
+        "listing_continue_ready": listing_continue_ready,
         "output_dir": str(out_dir),
         "summary": {
             "product_id": product_id,
@@ -260,7 +290,12 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
                 "## Product Status",
                 f"- product_id: `{report['product_id']}`",
                 f"- preflight_run_id: `{report.get('preflight_run_id')}`",
-                f"- can_continue: `{not blockers and safety_all_false}`",
+                f"- preflight_quality_level: `{report.get('preflight_quality_level')}`",
+                f"- ready_for_dry_run: `{report.get('ready_for_dry_run')}`",
+                f"- human_review_ready: `{report.get('human_review_ready')}`",
+                f"- dry_run_ready: `{report.get('dry_run_ready')}`",
+                f"- listing_continue_ready: `{report.get('listing_continue_ready')}`",
+                f"- can_continue: `{bool(report.get('listing_continue_ready')) and safety_all_false}`",
                 "",
                 "## Manual Image Selection",
                 f"- recognized: `{bool(manual_selection.get('recognized'))}`",
