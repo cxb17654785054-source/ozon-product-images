@@ -143,6 +143,20 @@ def _build_product_readiness_overview(
 
     missing_market = list(market.get("core_missing_fields") or market.get("missing_fields") or [])
     missing_pricing = list(pricing.get("pricing_input_missing") or [])
+    blocker_text = "\n".join(blockers).lower()
+    if (
+        "weight_g" in logistics.get("missing_fields", [])
+        or _positive_number(logistics.get("weight_g")) <= 0
+        or "missing_logistics_facts" in blocker_text
+    ):
+        missing_pricing.append("weight_g")
+    if (
+        "market_avg_price" in missing_market
+        or _positive_number(market.get("market_avg_price")) <= 0
+        or "market average price is missing" in blocker_text
+    ):
+        missing_pricing.append("market_avg_price")
+    missing_pricing = _unique(missing_pricing)
     safety_flags = dict(SAFETY_FLAGS)
     safety_all_false = all(value is False for value in safety_flags.values())
     selected_count = int(_positive_number(manual_selection.get("selected_count")))

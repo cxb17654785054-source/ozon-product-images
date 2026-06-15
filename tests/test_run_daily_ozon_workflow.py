@@ -271,7 +271,7 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
             },
             "pricing_readiness_evidence": {
                 "pricing_ready": False,
-                "pricing_input_missing": ["weight_g", "market_avg_price"],
+                "pricing_input_missing": [],
                 "suggested_price_rub": None,
                 "existing_sell_price_rub": 0,
                 "reason": "missing weight_g blocks reliable pricing suggestion",
@@ -324,6 +324,7 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert overview["market_evidence_status"]["missing_market_avg_price"] is True
     assert overview["pricing_status"]["pricing_ready"] is False
     assert "weight_g" in overview["pricing_status"]["pricing_input_missing"]
+    assert "market_avg_price" in overview["pricing_status"]["pricing_input_missing"]
     assert overview["gate_status"]["dry_run_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["safety_status"]["safety_flags_all_false"] is True
