@@ -106,6 +106,74 @@ async def test_cli_offline_no_network_passes_flag_to_export(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_cli_offline_no_network_returns_success_after_writing_gaps(tmp_path, monkeypatch):
+    captured = {}
+    output = tmp_path / "offline-gaps.json"
+
+    def fake_load_acceptance_products(db_path, json_paths, limit, include_json_fallback=False, **kwargs):
+        return [make_product(38)]
+
+    async def fake_export_market_evidence(
+        products,
+        output_path,
+        cdp_url,
+        product_timeout_seconds,
+        offline_no_network=False,
+    ):
+        captured["product_ids"] = [product.id for product in products]
+        captured["output_path"] = output_path
+        captured["offline_no_network"] = offline_no_network
+        return {
+            "session": {
+                "has_page": False,
+                "is_logged_in": False,
+                "needs_login": False,
+                "message": (
+                    "offline_no_network mode; skipped Ozon Seller session checks "
+                    "and network evidence lookup."
+                ),
+            },
+            "products": {
+                "38": {
+                    "error_code": "offline_no_network",
+                    "market_evidence_gaps": [
+                        "search_count",
+                        "seller_count",
+                        "conversion_rate",
+                        "market_avg_price",
+                    ],
+                    "review_risk_evidence_gaps": [
+                        "avg_review_count",
+                        "avg_rating",
+                    ],
+                    "candidate_queries": [],
+                },
+            },
+            "failed_product_ids": [38],
+        }
+
+    monkeypatch.setattr(sys, "argv", [
+        "export_ozon_seller_market_evidence.py",
+        "--product-id",
+        "38",
+        "--output",
+        str(output),
+        "--offline-no-network",
+    ])
+    monkeypatch.setattr(exporter, "load_acceptance_products", fake_load_acceptance_products)
+    monkeypatch.setattr(exporter, "export_market_evidence", fake_export_market_evidence)
+
+    exit_code = await exporter.async_main()
+
+    assert exit_code == 0
+    assert captured == {
+        "product_ids": [38],
+        "output_path": output,
+        "offline_no_network": True,
+    }
+
+
+@pytest.mark.asyncio
 async def test_product_38_export_builds_offline_market_evidence_payload_shape(tmp_path, monkeypatch):
     product = make_product(38, name="product 38 mocked pet toy", keyword_ru="", title_ru_seo="")
     output = tmp_path / "product-38-market-evidence.json"

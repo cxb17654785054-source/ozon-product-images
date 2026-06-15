@@ -306,6 +306,8 @@ async def async_main() -> int:
         "product_id": args.product_id,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if args.offline_no_network:
+        return 0
     return 0 if result["session"]["has_page"] and result["session"]["is_logged_in"] else 2
 
 
