@@ -27,6 +27,7 @@ import logging
 import asyncio
 import httpx
 import websockets
+import re
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 
@@ -34,6 +35,41 @@ logger = logging.getLogger("ozon.session")
 
 CDP_URL = "http://localhost:9222"
 OZON_SELLER_URL = "https://seller.ozon.ru/app/analytics/what-to-sell/all-queries"
+
+# Login/auth page patterns to reject in fallback detection
+LOGIN_PAGE_PATTERNS = [
+    r"/login",
+    r"/signin",
+    r"/sign-in",
+    r"/auth",
+    r"/registration",
+    r"/register",
+    r"/account/login",
+    r"/account/signin",
+]
+
+
+def _is_login_page_url(url: str) -> bool:
+    """Check if URL looks like a login/auth page."""
+    url_lower = url.lower()
+    for pattern in LOGIN_PAGE_PATTERNS:
+        if re.search(pattern, url_lower):
+            return True
+    return False
+
+
+def _is_app_page_url(url: str) -> bool:
+    """Check if URL is under /app/ path (logged-in dashboard area)."""
+    return "/app/" in url.lower() and not _is_login_page_url(url)
+
+
+def _looks_like_empty_login_page(title: str) -> bool:
+    """Check if title looks like a login page (empty or login-related)."""
+    if not title:
+        return True
+    title_lower = title.lower()
+    login_keywords = ["login", "sign in", "sign-in", "auth", "authenticate", "register", "регистрация", "вход"]
+    return any(kw in title_lower for kw in login_keywords)
 
 
 class OzonSessionManager:
@@ -242,7 +278,8 @@ class OzonSessionManager:
                 "is_logged_in": bool,      # 是否已登录
                 "page_url": str,           # 页面 URL
                 "needs_login": bool,       # 是否需要重新登录
-                "message": str             # 状态说明
+                "message": str,            # 状态说明
+                "reason": str,             # 原因（可选）
             }
         """
         page = await self._find_ozon_page()
@@ -257,6 +294,7 @@ class OzonSessionManager:
             }
 
         page_url = page.get("url", "")
+        page_title = page.get("title", "")
 
         # 检查登录状态（传递完整页面对象）
         is_logged_in = await self._check_login_status(page)
@@ -270,16 +308,42 @@ class OzonSessionManager:
                 "is_logged_in": True,
                 "page_url": page_url,
                 "needs_login": False,
-                "message": "Ozon Seller 已登录，会话有效"
+                "message": "Ozon Seller 已登录，会话有效",
+                "reason": "localStorage_valid",
             }
-        else:
+
+        # Fallback detection: if localStorage check failed but page looks like logged-in app
+        # Only allow fallback for /app/ paths that are not login/auth pages
+        if _is_app_page_url(page_url) and not _looks_like_empty_login_page(page_title):
+            logger.info(f"Fallback detection: Ozon Seller app page detected - {page_url}")
+            return {
+                "has_page": True,
+                "is_logged_in": True,  # Treat as logged in for read-only queries
+                "page_url": page_url,
+                "needs_login": False,
+                "message": "Detected Ozon Seller app page via CDP fallback",
+                "reason": "seller_app_page_detected",
+            }
+
+        # Explicit login page detection - never treat as logged in
+        if _is_login_page_url(page_url):
             return {
                 "has_page": True,
                 "is_logged_in": False,
                 "page_url": page_url,
                 "needs_login": True,
-                "message": "Ozon Seller 未登录或会话已过期，请重新登录"
+                "message": "Ozon Seller login page detected, please log in",
+                "reason": "login_page_detected",
             }
+
+        return {
+            "has_page": True,
+            "is_logged_in": False,
+            "page_url": page_url,
+            "needs_login": True,
+            "message": "Ozon Seller 未登录或会话已过期，请重新登录",
+            "reason": "localStorage_empty",
+        }
 
     async def ensure_session(self, auto_refresh: bool = True) -> bool:
         """
