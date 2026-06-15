@@ -269,3 +269,59 @@ Hermes 每次运行固定做：
 
 - 新店铺或新用户只需配置环境、导入商品事实、补首批商品族映射，就能复用同一套 dry-run 到审批工作流
 - Codex 退出日常运营，只在升级系统能力时回来
+
+## 知识库使用证明
+
+1. 本次实际读取的 KnowledgeHub 文件：
+   - `D:\KnowledgeHub\llm-wiki-project\wiki\agent_context\ozon-current.md`：提供低消耗入口规则、当前运行形态、禁止全仓库扫描/禁止真实 Ozon 写入、当前活跃 blocker 列表，以及每次 Ozon 任务需要生成并读取 `TASK_BRIEF.md` 的规则。
+   - `D:\KnowledgeHub\llm-wiki-project\wiki\agent_context\ozon-hot.md`：提供任务路由规则、停止规则、Product 38 已关闭、LP-7 与 1688 image-assets 的最新状态，以及任务结束需要说明 KnowledgeHub 写回情况。
+   - `D:\KnowledgeHub\llm-wiki-project\wiki\agent_context\ozon-blocker-index.md`：提供 blocker 索引：LP-7 category/type、1688 image selector `Failed to fetch`、Product 38 stale validator、provider/auth failure 等问题的第一安全诊断页和 proof target。
+   - `D:\KnowledgeHub\llm-wiki-project\wiki\agent_context\session-capture.md`：提供 2026-06-14 各次低消耗任务的实际执行记录、验证命令、边界声明和已关闭/未关闭结论。
+   - `D:\KnowledgeHub\llm-wiki-project\wiki\projects\ozon\overall-landing-execution-plan.md`：提供该总控文档的 KnowledgeHub 镜像摘要，并指向本地源文档 `D:/ozon/ozon-platform/docs/OVERALL_LANDING_EXECUTION_PLAN.md`。
+   - `D:\ozon\ozon-platform\docs\runbooks\codex-low-usage.md`：提供低消耗 runbook、禁止路径清单、KnowledgeHub 入口顺序、`TASK_BRIEF.md` 强制入口规则和宽搜索超时后必须收窄的规则。
+
+2. 本次实际读取的 AGENTS / TASK_BRIEF 文件：
+   - `D:\ozon\AGENTS.md`：确认 Ozon 默认低消耗模式、禁止路径、入口文件、修改前列文件、结束统计和真实 Ozon 写操作默认禁止。
+   - `D:\ozon\ozon-platform\AGENTS.md`：确认本仓库局部规则：每次 Ozon 任务必须生成/读取 `TASK_BRIEF.md`，不得默认全仓库扫描，结束要写回或说明写回。
+   - `D:\ozon\ozon-platform\TASK_BRIEF.md`：第一次读取到旧任务 brief，显示 `requires_refresh=true`；随后按当前任务重新生成并读取。新 brief 结论是当前任务为 `unmatched Ozon task`、低置信度、要求只按精确关键词搜索 KnowledgeHub Ozon 区域，未命中时不要扩大扫描。
+
+3. 来自 `ozon-current.md` 的结论：
+   - 本次必须从短入口开始，而不是直接读大计划或全仓库扫描。
+   - 当前 canonical flow 是 `1688 collection -> local fact repair -> local listing preflight -> operator acceptance -> guarded dry-run -> fresh human confirmation`。
+   - 真实 Ozon API 写入、改价、库存、仓库、账号、cookie/token 等操作默认禁止。
+   - 当前活跃 blocker 包括 LP-7 category/type、1688 image selector `Failed to fetch`、provider/API auth failures；Product 38 vision artifact preflight/batch 已关闭，不应继续当作活跃 blocker。
+
+4. 来自 `ozon-hot.md` 的结论：
+   - 对 blocker 类任务只能选一个路由页后停止扩展阅读。
+   - Product 38 DB-backed preflight/batch 已产出 `vision_evidence_recognized=true`，不应重复当成 unresolved blocker。
+   - LP-7 的 `17028968/95238` 保持 rejected/review-only；`17028968/97667` 只是 review-only 候选，不是正式 mapping。
+   - 1688 image selector `Failed to fetch` 的最近结论是缺少 `/image-assets` static mount，后续已经修复并通过 200 `application/json` 验证。
+
+5. 来自 `session-capture.md` 的结论：
+   - Product 38 validator/preflight 已通过正式 batch/preflight 输出证明 `vision_evidence_recognized=true`。
+   - LP-7 probe 工具、live-read-only metadata fill、semantic ranking、conflict status 都已有记录，且 `17028968/95238` 仍不得升级为 formal mapping。
+   - 1688 image-assets static file service 已修复，`/image-assets/38/manifest.json` 曾验证返回 200。
+   - 多次任务都明确未读取 `.env`、日志、cookie/browser profile、未触发真实 Ozon 写入；其中部分历史任务曾在授权范围内使用过 `data/` 下的特定 evidence artifact，但本次没有读取这些运行态文件内容。
+
+6. 来自 error-book / blocker-index 的结论：
+   - 本次直接读取的是 `D:\KnowledgeHub\llm-wiki-project\wiki\agent_context\ozon-blocker-index.md`，没有继续打开具体 error-book 正文，因为当前任务是文档补证，不是修复某个 blocker。
+   - blocker-index 给出的结论是：LP-7 先读 `lp7-category-type-blocker`，1688 image selector 先读 `1688-image-selection-failed-fetch`，Product 38 stale validator 先读 `product38-vision-findings-validator-stale`，provider/auth 先读 `ai-provider-auth-failure`。
+   - blocker-index 的安全规则是避免重复失败路径：不重试 retired pair，不在 image selector 问题上先跑 OCR/AI，不在 provider/auth 问题上写入密钥。
+
+7. 是否使用 GBrain / LLM Wiki 检索：
+   - 没有调用 GBrain 或 LLM Wiki MCP/检索服务。
+   - 原因：当前任务要求补充“本次实际读取证明”，低消耗 brief 又要求精确文件/关键词搜索；直接读取本地 `D:\KnowledgeHub\llm-wiki-project\wiki` 中的已编译 Markdown 足够完成，不需要启动额外检索服务。
+   - 但本次确实使用了本地 LLM Wiki/KnowledgeHub 文件系统内容，路径见第 1 条。
+
+8. 是否发生全仓库扫描：
+   - 没有完成全仓库扫描。
+   - 发生过一次不够收窄的 `rg` 精确标题搜索，把 `D:\ozon` 作为搜索根之一，命中 `pytest-*` 目录时被拒绝访问并超时；未读取这些目录内容。随后已收窄到 `D:\KnowledgeHub\llm-wiki-project\wiki` 和授权文件。
+
+9. 是否读取禁止内容：
+   - 本次没有读取 `.env`、`data/` 全量、`logs/`、DB/SQLite、`collection_images` 全量、cookie、browser profile、图片二进制或真实账号状态。
+   - 如第 8 条所述，曾有一次搜索命令触碰到 `pytest-*` 路径并被拒绝访问；这不是内容读取，但属于本次需要披露的范围控制瑕疵。
+
+10. 本次简报里仍不确定的信息：
+   - “《Ozon 项目总控交接简报》”没有在 KnowledgeHub 中以精确中文标题命中；本次根据 KnowledgeHub 镜像 `overall-landing-execution-plan.md` 的 source artifact，将目标判定为 `D:\ozon\ozon-platform\docs\OVERALL_LANDING_EXECUTION_PLAN.md`。
+   - 本地源文档正文存在明显编码乱码，追加的新节为正常 UTF-8 中文；旧正文语义主要通过 KnowledgeHub 镜像和已读上下文确认。
+   - 本节只证明本次会话实际读取过的文件与结论来源，不代表重新验证了所有历史 artifact、API、DB-backed preflight 或运行态数据。
