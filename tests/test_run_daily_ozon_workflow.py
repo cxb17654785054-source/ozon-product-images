@@ -235,6 +235,46 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
                 "selected_count": 2,
                 "updated_at": "2026-06-14T16:18:10.123659Z",
                 "path": "data/collection_images/38/manual_selection.json",
+                "manifest_path": "data/collection_images/38/manifest.json",
+            },
+            "supply_evidence": {
+                "url_1688": "https://detail.1688.com/offer/38.html",
+                "purchase_price_cny": 35,
+            },
+            "logistics_evidence": {
+                "weight_g": 0,
+                "dimensions_cm": {"length": 24, "width": 20, "height": 15},
+                "missing_fields": ["weight_g"],
+            },
+            "image_plan": {
+                "manifest_exists": True,
+                "detail_images": ["1.jpg", "2.jpg"],
+            },
+            "attribute_package": {
+                "description_category_id": None,
+                "type_id": None,
+            },
+            "listing_fact_package": {
+                "missing_groups": ["season"],
+                "untrusted_groups": [],
+            },
+            "keyword_plan": {
+                "primary_keyword": "интерактивная кормушка для кошек и собак",
+                "primary_keyword_source": "collected_product",
+                "search_volume_backed": False,
+            },
+            "market_evidence": {
+                "search_count": 0,
+                "seller_count": 0,
+                "market_avg_price": 0,
+                "core_missing_fields": ["search_count", "seller_count", "market_avg_price"],
+            },
+            "pricing_readiness_evidence": {
+                "pricing_ready": False,
+                "pricing_input_missing": ["weight_g", "market_avg_price"],
+                "suggested_price_rub": None,
+                "existing_sell_price_rub": 0,
+                "reason": "missing weight_g blocks reliable pricing suggestion",
             }
         },
     )
@@ -268,8 +308,30 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert candidate["blockers"] == saved_report["blockers"]
     assert candidate["dry_run_ready"] is False
     assert candidate["listing_continue_ready"] is False
+    overview = saved_report["readiness_overview"]
+    assert overview["collection_status"]["product_id"] == 38
+    assert overview["collection_status"]["source_1688_exists"] is True
+    assert overview["collection_status"]["price_cny_exists"] is True
+    assert overview["collection_status"]["dimensions_cm_exists"] is True
+    assert overview["collection_status"]["weight_g_reliable"] is False
+    assert overview["image_status"]["manifest_exists"] is True
+    assert overview["image_status"]["selected_count"] == 2
+    assert overview["attribute_status"]["season_confirmed"] is False
+    assert overview["attribute_status"]["ozon_category_id_exists"] is False
+    assert overview["attribute_status"]["type_id_exists"] is False
+    assert overview["keyword_status"]["search_volume_backed"] is False
+    assert overview["keyword_status"]["needs_search_volume_evidence"] is True
+    assert overview["market_evidence_status"]["missing_market_avg_price"] is True
+    assert overview["pricing_status"]["pricing_ready"] is False
+    assert "weight_g" in overview["pricing_status"]["pricing_input_missing"]
+    assert overview["gate_status"]["dry_run_ready"] is False
+    assert overview["gate_status"]["can_continue"] is False
+    assert overview["safety_status"]["safety_flags_all_false"] is True
+    assert candidate["readiness_overview"]["image_status"]["selected_count"] == 2
     assert all(value is False for value in saved_report["safety_flags"].values())
     assert "- can_continue: `False`" in markdown_report
+    assert "## Readiness Overview" in markdown_report
+    assert "- missing_market_avg_price: `True`" in markdown_report
     assert "- no Ozon write operations were triggered" in markdown_report
 
 

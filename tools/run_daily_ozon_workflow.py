@@ -88,6 +88,149 @@ def _collect_product_preflight_blockers(report: dict[str, Any]) -> list[str]:
     return _unique(blockers)
 
 
+def _positive_number(value: Any) -> float:
+    try:
+        number = float(value or 0)
+    except (TypeError, ValueError):
+        return 0
+    return number if number > 0 else 0
+
+
+def _build_product_readiness_overview(
+    product_id: int,
+    report_data: dict[str, Any],
+    operational_package: dict[str, Any],
+    manual_selection: dict[str, Any],
+    blockers: list[str],
+    human_review_ready: bool,
+    dry_run_ready: bool,
+    listing_continue_ready: bool,
+) -> dict[str, Any]:
+    supply = operational_package.get("supply_evidence") if isinstance(operational_package.get("supply_evidence"), dict) else {}
+    logistics = (
+        operational_package.get("logistics_evidence")
+        if isinstance(operational_package.get("logistics_evidence"), dict)
+        else {}
+    )
+    dimensions = logistics.get("dimensions_cm") if isinstance(logistics.get("dimensions_cm"), dict) else {}
+    image_plan = operational_package.get("image_plan") if isinstance(operational_package.get("image_plan"), dict) else {}
+    attribute_package = (
+        operational_package.get("attribute_package")
+        if isinstance(operational_package.get("attribute_package"), dict)
+        else {}
+    )
+    listing_facts = (
+        operational_package.get("listing_fact_package")
+        if isinstance(operational_package.get("listing_fact_package"), dict)
+        else {}
+    )
+    keyword_plan = operational_package.get("keyword_plan") if isinstance(operational_package.get("keyword_plan"), dict) else {}
+    market = (
+        operational_package.get("market_evidence") if isinstance(operational_package.get("market_evidence"), dict) else {}
+    )
+    pricing = (
+        operational_package.get("pricing_readiness_evidence")
+        if isinstance(operational_package.get("pricing_readiness_evidence"), dict)
+        else {}
+    )
+    pipeline_result = (
+        operational_package.get("pipeline_result") if isinstance(operational_package.get("pipeline_result"), dict) else {}
+    )
+    pipeline_steps = pipeline_result.get("steps") if isinstance(pipeline_result.get("steps"), dict) else {}
+    manual_competitors = operational_package.get("manual_competitors")
+    if not isinstance(manual_competitors, list):
+        manual_competitors = []
+
+    missing_market = list(market.get("core_missing_fields") or market.get("missing_fields") or [])
+    missing_pricing = list(pricing.get("pricing_input_missing") or [])
+    safety_flags = dict(SAFETY_FLAGS)
+    safety_all_false = all(value is False for value in safety_flags.values())
+    selected_count = int(_positive_number(manual_selection.get("selected_count")))
+    detail_images = image_plan.get("detail_images") if isinstance(image_plan.get("detail_images"), list) else []
+    main_images = image_plan.get("main_images") if isinstance(image_plan.get("main_images"), list) else []
+
+    next_actions: list[str] = []
+    if "weight_g" in missing_pricing or "weight_g" in logistics.get("missing_fields", []):
+        next_actions.append("补可靠 weight_g（重量）")
+    if "market_avg_price" in missing_market:
+        next_actions.append("导入或持久化 Product 38 market evidence（市场证据）")
+    if not keyword_plan.get("search_volume_backed"):
+        next_actions.append("给 keyword_ru 增加 search_volume_backed（搜索量支撑）")
+    if not attribute_package.get("description_category_id") or not attribute_package.get("type_id"):
+        next_actions.append("确认 ozon_category_id / type_id（类目/类型）")
+    if blockers:
+        next_actions.append("按 blockers（阻断问题）逐条人工复核")
+
+    return {
+        "collection_status": {
+            "product_id": product_id,
+            "source_1688_exists": bool(supply.get("url_1688")),
+            "price_cny_exists": _positive_number(supply.get("purchase_price_cny")) > 0,
+            "dimensions_cm_exists": all(_positive_number(dimensions.get(key)) > 0 for key in ("length", "width", "height")),
+            "weight_g_reliable": _positive_number(logistics.get("weight_g")) > 0
+            and "weight_g" not in logistics.get("missing_fields", []),
+        },
+        "image_status": {
+            "manifest_exists": bool(image_plan.get("manifest_exists") or manual_selection.get("manifest_path")),
+            "local_image_count": len(detail_images) + len(main_images),
+            "manual_image_selection_recognized": bool(manual_selection.get("recognized")),
+            "selected_count": selected_count,
+        },
+        "attribute_status": {
+            "season_confirmed": "season" not in list(listing_facts.get("missing_groups") or [])
+            and "season" not in list(listing_facts.get("untrusted_groups") or []),
+            "ozon_category_id_exists": bool(attribute_package.get("description_category_id")),
+            "type_id_exists": bool(attribute_package.get("type_id")),
+            "missing_groups": list(listing_facts.get("missing_groups") or []),
+        },
+        "keyword_status": {
+            "keyword_ru_exists": bool(keyword_plan.get("primary_keyword")),
+            "primary_keyword_source": keyword_plan.get("primary_keyword_source"),
+            "search_volume_backed": bool(keyword_plan.get("search_volume_backed")),
+            "needs_search_volume_evidence": not bool(keyword_plan.get("search_volume_backed")),
+        },
+        "market_evidence_status": {
+            "pipeline_result_step3_exists": "3" in pipeline_steps or 3 in pipeline_steps,
+            "manual_competitors_exists": bool(manual_competitors),
+            "search_count_exists": _positive_number(market.get("search_count")) > 0,
+            "seller_count_exists": _positive_number(market.get("seller_count")) > 0,
+            "market_avg_price_exists": _positive_number(market.get("market_avg_price")) > 0,
+            "missing_market_avg_price": "market_avg_price" in missing_market
+            or _positive_number(market.get("market_avg_price")) <= 0,
+        },
+        "pricing_status": {
+            "pricing_ready": bool(pricing.get("pricing_ready")),
+            "pricing_input_missing": missing_pricing,
+            "suggested_price_rub": pricing.get("suggested_price_rub"),
+            "existing_sell_price_rub": pricing.get("existing_sell_price_rub"),
+            "reason": pricing.get("reason"),
+        },
+        "gate_status": {
+            "human_review_ready": human_review_ready,
+            "dry_run_ready": dry_run_ready,
+            "listing_continue_ready": listing_continue_ready,
+            "can_continue": bool(listing_continue_ready and safety_all_false),
+            "blockers_count": len(blockers),
+            "blockers_top_list": blockers[:5],
+        },
+        "safety_status": {
+            "no_ozon_write_operations": not any(
+                bool(report_data.get(key))
+                for key in (
+                    "ozon_write_performed",
+                    "price_write_performed",
+                    "stock_write_performed",
+                    "warehouse_write_performed",
+                )
+            ),
+            "no_external_api_calls": True,
+            "no_db_write": True,
+            "safety_flags_all_false": safety_all_false,
+        },
+        "next_manual_actions": next_actions[:5],
+    }
+
+
 def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mode: str) -> dict[str, Any]:
     preflight = _find_latest_product_preflight(root / "data" / "listing_preflight", product_id)
     report_data = preflight.get("preflight_report") if isinstance(preflight.get("preflight_report"), dict) else {}
@@ -115,6 +258,16 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     human_review_ready = bool(preflight)
     dry_run_ready = bool(preflight and ready_for_dry_run and not blockers)
     listing_continue_ready = dry_run_ready
+    readiness_overview = _build_product_readiness_overview(
+        product_id,
+        report_data,
+        operational_package,
+        manual_selection,
+        blockers,
+        human_review_ready,
+        dry_run_ready,
+        listing_continue_ready,
+    )
     candidate_queue = {
         "generated_at": _utc_now(),
         "read_only": True,
@@ -129,6 +282,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
                 "human_review_ready": human_review_ready,
                 "dry_run_ready": dry_run_ready,
                 "listing_continue_ready": listing_continue_ready,
+                "readiness_overview": readiness_overview,
                 "blockers": blockers,
             }
         ],
@@ -173,8 +327,10 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "preflight_report_path": preflight.get("preflight_report_path"),
             "operational_package_path": preflight.get("operational_package_path"),
             "manual_image_selection": manual_selection,
+            "readiness_overview": readiness_overview,
         },
         "manual_image_selection": manual_selection,
+        "readiness_overview": readiness_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,
         "safety_flags": dict(SAFETY_FLAGS),
@@ -284,6 +440,16 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
         manual_selection = report.get("manual_image_selection")
         if not isinstance(manual_selection, dict):
             manual_selection = {}
+        overview = report.get("readiness_overview")
+        if not isinstance(overview, dict):
+            overview = {}
+        pricing_status = overview.get("pricing_status") if isinstance(overview.get("pricing_status"), dict) else {}
+        market_status = (
+            overview.get("market_evidence_status")
+            if isinstance(overview.get("market_evidence_status"), dict)
+            else {}
+        )
+        gate_status = overview.get("gate_status") if isinstance(overview.get("gate_status"), dict) else {}
         lines.extend(
             [
                 "",
@@ -300,6 +466,11 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
                 "## Manual Image Selection",
                 f"- recognized: `{bool(manual_selection.get('recognized'))}`",
                 f"- selected_count: `{int(manual_selection.get('selected_count') or 0)}`",
+                "",
+                "## Readiness Overview",
+                f"- pricing_input_missing: `{pricing_status.get('pricing_input_missing') or []}`",
+                f"- missing_market_avg_price: `{bool(market_status.get('missing_market_avg_price'))}`",
+                f"- blockers_count: `{int(gate_status.get('blockers_count') or 0)}`",
             ]
         )
     lines.extend(["", "## Blocked Reasons"])
