@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+"""Tests for Ozon Seller market-evidence export."""
+from __future__ import annotations
+
+import json
+import sys
+
+import pytest
+
+from app.services.product_search_keyword_planner import (
+    extract_core_keywords_cn,
+    plan_product_search_keywords,
+)
+from app.services.ozon_search_query import OzonSearchQueryClient
+from tests.test_operator_acceptance import make_product
+from tools import export_ozon_seller_market_evidence as exporter
+from tools.export_ozon_seller_market_evidence import export_market_evidence
+
+
+@pytest.mark.asyncio
+async def test_cli_product_id_exports_only_requested_product_not_default_limit(tmp_path, monkeypatch):
+    exported_product_ids = []
+    output = tmp_path / "evidence.json"
+
+    def fake_load_acceptance_products(db_path, json_paths, limit, include_json_fallback=False, **kwargs):
+        product_ids = kwargs.get("product_ids")
+        if product_ids == [38]:
+            return [make_product(38)]
+        return [make_product(product_id) for product_id in [3, 4, 5, 6, 63, 62, 61, 60, 59, 56, 55, 54]]
+
+    async def fake_export_market_evidence(products, output_path, cdp_url, product_timeout_seconds):
+        exported_product_ids.extend(product.id for product in products)
+        return {
+            "session": {"has_page": True, "is_logged_in": True},
+            "products": {str(product.id): {} for product in products},
+            "failed_product_ids": [],
+        }
+
+    monkeypatch.setattr(sys, "argv", [
+        "export_ozon_seller_market_evidence.py",
+        "--product-id",
+        "38",
+        "--output",
+        str(output),
+    ])
+    monkeypatch.setattr(exporter, "load_acceptance_products", fake_load_acceptance_products)
+    monkeypatch.setattr(exporter, "export_market_evidence", fake_export_market_evidence)
+
+    exit_code = await exporter.async_main()
+
+    assert exit_code == 0
+    assert exported_product_ids == [38]
+
+
+@pytest.mark.asyncio
+async def test_export_market_evidence_writes_login_blocker_without_session(tmp_path, monkeypatch):
+    async def fake_session():
+        return {
+            "has_page": False,
+            "is_logged_in": False,
+            "needs_login": True,
+            "message": "open seller page",
+        }
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return await fake_session()
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    output = tmp_path / "evidence.json"
+
+    result = await export_market_evidence([make_product(1)], output)
+
+    assert result["session"]["needs_login"] is True
+    assert result["failed_product_ids"] == [1]
+    data = json.loads(output.read_text(encoding="utf-8"))
+    assert data["products"]["1"]["market_evidence_gaps"] == [
+        "search_count",
+        "seller_count",
+        "conversion_rate",
+        "market_avg_price",
+    ]
+
+
+def test_extract_core_keywords_cn_strips_noisy_1688_title():
+    title = "跨境自动智能跑跑车猫玩具遥控自嗨解闷猫咪玩具逗猫棒猫宠物玩具"
+
+    keywords = extract_core_keywords_cn(title)
+
+    assert keywords[:2] == ["猫玩具", "逗猫玩具"]
+    assert title not in keywords
+
+
+def test_extract_core_keywords_cn_handles_generic_pet_toy_title():
+    title = "狗狗猫咪宠物玩具不倒翁扭扭玩具玩耍陪伴解闷逗狗耐抓耐咬旋转"
+
+    keywords = extract_core_keywords_cn(title)
+
+    assert keywords[0] == "宠物玩具"
+    assert title not in keywords
+
+
+@pytest.mark.asyncio
+async def test_keyword_planner_prioritizes_topvisor_positive_short_keyword():
+    product = make_product(
+        2,
+        name="宠物外出水杯狗水壶便携式户外饮水器跨境厂家批发",
+        keyword_ru="",
+        title_ru_seo="",
+    )
+
+    async def fake_topvisor(words):
+        return {word: 0 for word in words} | {"поилка для собак": 1200}
+
+    candidates = await plan_product_search_keywords(
+        product,
+        topvisor_volume_lookup=fake_topvisor,
+        ai_core_keyword_lookup=None,
+    )
+
+    assert candidates[0].core_keyword_cn == "狗水壶"
+    assert candidates[0].query_ru == "поилка для собак"
+    assert candidates[0].source == "topvisor_positive"
+    assert candidates[0].topvisor_search_volume == 1200
+
+
+@pytest.mark.asyncio
+async def test_export_uses_cleaned_keyword_not_full_product_title(tmp_path, monkeypatch):
+    product_title = "跨境自动智能跑跑车猫玩具遥控自嗨解闷猫咪玩具逗猫棒猫宠物玩具"
+    product = make_product(3, name=product_title, keyword_ru="", title_ru_seo="")
+    requested_keywords = []
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeRow:
+        query = "игрушка для кошек"
+        search_count = 2400
+        seller_count = 21
+        conversion_rate = 3.4
+        avg_price_rub = 890
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        requested_keywords.append(keyword)
+        return [FakeRow()]
+
+    async def fake_topvisor(words):
+        return {"игрушка для кошек": 500}
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fake_topvisor)
+
+    result = await export_market_evidence([product], tmp_path / "evidence.json")
+
+    assert requested_keywords == ["игрушка для кошек"]
+    assert product_title not in requested_keywords
+    evidence = result["products"]["3"]
+    assert evidence["requested_keyword"] == "игрушка для кошек"
+    assert evidence["core_keyword_cn"] == "猫玩具"
+    assert evidence["topvisor_search_volume"] == 500
+
+
+@pytest.mark.asyncio
+async def test_export_preserves_verified_review_risk_fields_when_seller_row_has_them(tmp_path, monkeypatch):
+    product = make_product(6, name="猫窝", keyword_ru="", title_ru_seo="")
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeRow:
+        query = "лежанка для кошек"
+        search_count = 3600
+        seller_count = 18
+        conversion_rate = 4.8
+        avg_price_rub = 1290
+        avg_review_count = 84
+        avg_rating = 4.3
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        return [FakeRow()]
+
+    async def fake_topvisor(words):
+        return {"лежанка для кошек": 900}
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fake_topvisor)
+
+    result = await export_market_evidence([product], tmp_path / "evidence.json")
+
+    market_evidence = result["products"]["6"]["market_evidence"]
+    assert market_evidence["avg_review_count"] == 84
+    assert market_evidence["avg_rating"] == 4.3
+    assert result["products"]["6"]["review_risk_evidence_gaps"] == []
+
+
+@pytest.mark.asyncio
+async def test_export_marks_review_risk_gaps_when_seller_row_lacks_review_fields(tmp_path, monkeypatch):
+    product = make_product(6, name="猫窝", keyword_ru="", title_ru_seo="")
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeRow:
+        query = "лежанка для кошек"
+        search_count = 3600
+        seller_count = 18
+        conversion_rate = 4.8
+        avg_price_rub = 1290
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        return [FakeRow()]
+
+    async def fake_topvisor(words):
+        return {"лежанка для кошек": 900}
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fake_topvisor)
+
+    result = await export_market_evidence([product], tmp_path / "evidence.json")
+
+    item = result["products"]["6"]
+    assert "avg_review_count" not in item["market_evidence"]
+    assert "avg_rating" not in item["market_evidence"]
+    assert item["review_risk_evidence_gaps"] == ["avg_review_count", "avg_rating"]
+
+
+@pytest.mark.asyncio
+async def test_export_writes_review_gap_when_seller_query_times_out(tmp_path, monkeypatch):
+    product = make_product(6, name="猫窝", keyword_ru="", title_ru_seo="")
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            await pytest.importorskip("asyncio").sleep(10)
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        await pytest.importorskip("asyncio").sleep(10)
+        return []
+
+    async def fake_topvisor(words):
+        return {"лежанка для кошек": 900}
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fake_topvisor)
+
+    output = tmp_path / "evidence.json"
+
+    result = await export_market_evidence([product], output, product_timeout_seconds=0.01)
+
+    item = result["products"]["6"]
+    assert result["failed_product_ids"] == [6]
+    assert item["review_risk_evidence_gaps"] == ["avg_review_count", "avg_rating"]
+    assert item["error_code"] == "seller_query_timeout"
+    assert json.loads(output.read_text(encoding="utf-8"))["products"]["6"]["error_code"] == "seller_query_timeout"
+
+
+def test_search_query_parser_preserves_review_risk_aliases_from_raw_seller_response():
+    client = OzonSearchQueryClient()
+
+    rows = client._parse_response(
+        {
+            "data": [
+                {
+                    "query": "лежанка для кошек",
+                    "count": 3600,
+                    "uniqQueriesWCa": 220,
+                    "ca": 6.1,
+                    "ord": 120,
+                    "searchUsersToOrdUsers": 4.8,
+                    "gmv": 154800,
+                    "avgCaRub": 1290,
+                    "itemsViews": 980,
+                    "uniqSellers": 18,
+                    "usersWithoutInterectionCount": 30,
+                    "usersWithoutInterectionShare": 0.8,
+                    "avgReviews": 84,
+                    "rating": 4.3,
+                }
+            ]
+        },
+        "days_7",
+    )
+
+    assert rows[0].avg_review_count == 84
+    assert rows[0].avg_rating == 4.3

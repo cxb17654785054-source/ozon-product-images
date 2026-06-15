@@ -240,6 +240,7 @@ async def async_main() -> int:
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / "data" / "operator_acceptance" / "ozon-seller-market-evidence.json")
     parser.add_argument("--cdp-url", default="http://localhost:9222")
     parser.add_argument("--limit", type=int, default=12)
+    parser.add_argument("--product-id", type=int, default=None)
     parser.add_argument("--product-timeout-seconds", type=float, default=DEFAULT_PRODUCT_TIMEOUT_SECONDS)
     parser.add_argument(
         "--include-json-fallback",
@@ -253,6 +254,7 @@ async def async_main() -> int:
         DEFAULT_JSON_INPUTS,
         args.limit,
         include_json_fallback=args.include_json_fallback,
+        product_ids=[args.product_id] if args.product_id is not None else None,
     )
     result = await export_market_evidence(
         products,
@@ -269,6 +271,7 @@ async def async_main() -> int:
         "failed_product_count": len(result["failed_product_ids"]),
         "include_json_fallback": args.include_json_fallback,
         "product_timeout_seconds": args.product_timeout_seconds,
+        "product_id": args.product_id,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if result["session"]["has_page"] and result["session"]["is_logged_in"] else 2

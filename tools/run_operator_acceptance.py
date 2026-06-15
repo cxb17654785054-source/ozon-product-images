@@ -139,12 +139,19 @@ def load_json_products(paths: list[Path], limit: int) -> list[CollectedProduct]:
     return products
 
 
-def load_db_products(db_path: Path, limit: int) -> list[CollectedProduct]:
+def load_db_products(db_path: Path, limit: int, product_ids: list[int] | None = None) -> list[CollectedProduct]:
     if not db_path.exists() or db_path.stat().st_size == 0:
         return []
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
-    rows = con.execute("select * from collected_products order by id limit ?", (limit,)).fetchall()
+    if product_ids:
+        placeholders = ",".join("?" for _ in product_ids)
+        rows = con.execute(
+            f"select * from collected_products where id in ({placeholders}) order by id",
+            tuple(product_ids),
+        ).fetchall()
+    else:
+        rows = con.execute("select * from collected_products order by id limit ?", (limit,)).fetchall()
     return [_product_from_mapping(dict(row), 200000 + idx) for idx, row in enumerate(rows)]
 
 
@@ -153,8 +160,11 @@ def load_acceptance_products(
     json_paths: list[Path],
     limit: int,
     include_json_fallback: bool = False,
+    product_ids: list[int] | None = None,
 ) -> list[CollectedProduct]:
     """Load DB-backed samples unless legacy JSON fallback is explicitly requested."""
+    if product_ids:
+        return load_db_products(db_path, len(product_ids), product_ids=product_ids)
     products = load_db_products(db_path, limit)
     if include_json_fallback and len(products) < limit:
         products.extend(load_json_products(json_paths, limit - len(products)))
