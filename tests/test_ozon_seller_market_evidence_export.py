@@ -11,6 +11,7 @@ from app.services.product_search_keyword_planner import (
     extract_core_keywords_cn,
     plan_product_search_keywords,
 )
+from app.services.market_evidence_persistence import normalize_ozon_market_evidence
 from app.services.ozon_search_query import OzonSearchQueryClient
 from tests.test_operator_acceptance import make_product
 from tools import export_ozon_seller_market_evidence as exporter
@@ -50,6 +51,85 @@ async def test_cli_product_id_exports_only_requested_product_not_default_limit(t
 
     assert exit_code == 0
     assert exported_product_ids == [38]
+
+
+@pytest.mark.asyncio
+async def test_product_38_export_builds_offline_market_evidence_payload_shape(tmp_path, monkeypatch):
+    product = make_product(38, name="product 38 mocked pet toy", keyword_ru="", title_ru_seo="")
+    output = tmp_path / "product-38-market-evidence.json"
+    fallback_api_calls = []
+
+    class FakeCandidate:
+        query_ru = "cat toy"
+        core_keyword_cn = "pet toy"
+        source = "test_fixture"
+        topvisor_search_volume = 500
+
+        def as_dict(self):
+            return {
+                "query_ru": self.query_ru,
+                "core_keyword_cn": self.core_keyword_cn,
+                "source": self.source,
+                "topvisor_search_volume": self.topvisor_search_volume,
+            }
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeRow:
+        query = "cat toy"
+        search_count = 2400
+        seller_count = 21
+        conversion_rate = 3.4
+        avg_price_rub = 890
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            fallback_api_calls.append((text, limit))
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        return [FakeRow()]
+
+    async def fake_topvisor(words):
+        return {"cat toy": 500}
+
+    async def fake_plan_product_search_keywords(product, topvisor_volume_lookup):
+        return [FakeCandidate()]
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fake_topvisor)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.plan_product_search_keywords", fake_plan_product_search_keywords)
+
+    result = await export_market_evidence([product], output)
+
+    assert result["failed_product_ids"] == []
+    assert set(result["products"]) == {"38"}
+    market_evidence = result["products"]["38"]["market_evidence"]
+    assert market_evidence["market_avg_price"] > 0
+    assert normalize_ozon_market_evidence(market_evidence)["market_avg_price"] == 890.0
+    assert json.loads(output.read_text(encoding="utf-8"))["products"]["38"]["market_evidence"] == market_evidence
+    assert output.parent == tmp_path
+    assert fallback_api_calls == []
 
 
 @pytest.mark.asyncio
