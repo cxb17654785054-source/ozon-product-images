@@ -272,6 +272,11 @@ async def async_main() -> int:
         action="store_true",
         help="Include legacy JSON samples when DB rows are insufficient. These samples cannot be persisted.",
     )
+    parser.add_argument(
+        "--offline-no-network",
+        action="store_true",
+        help="Emit offline evidence shape/gaps only, without Ozon Seller, CDP, Topvisor, or AI lookups.",
+    )
     args = parser.parse_args()
 
     products = load_acceptance_products(
@@ -286,6 +291,7 @@ async def async_main() -> int:
         args.output,
         cdp_url=args.cdp_url,
         product_timeout_seconds=args.product_timeout_seconds,
+        offline_no_network=args.offline_no_network,
     )
     summary = {
         "output": str(args.output),
@@ -295,6 +301,7 @@ async def async_main() -> int:
         "product_count": len(result["products"]),
         "failed_product_count": len(result["failed_product_ids"]),
         "include_json_fallback": args.include_json_fallback,
+        "offline_no_network": args.offline_no_network,
         "product_timeout_seconds": args.product_timeout_seconds,
         "product_id": args.product_id,
     }
