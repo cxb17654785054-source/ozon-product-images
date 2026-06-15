@@ -134,7 +134,32 @@ async def export_market_evidence(
     output_path: Path,
     cdp_url: str = "http://localhost:9222",
     product_timeout_seconds: float = DEFAULT_PRODUCT_TIMEOUT_SECONDS,
+    offline_no_network: bool = False,
 ) -> dict:
+    if offline_no_network:
+        result = {
+            "source": "ozon_seller_cdp_export",
+            "session": {
+                "has_page": False,
+                "is_logged_in": False,
+                "needs_login": False,
+                "message": "offline_no_network mode; skipped Ozon Seller session checks and network evidence lookup.",
+            },
+            "products": {},
+            "failed_product_ids": [],
+        }
+        for product in products:
+            _record_failed_product(
+                result,
+                product,
+                "offline_no_network mode only emits evidence shape and gaps; no Ozon Seller market evidence was queried.",
+                error_code="offline_no_network",
+                candidate_queries=[],
+            )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        return result
+
     session_manager = OzonSessionManager()
     session_manager.cdp_url = cdp_url.rstrip("/")
     session = await session_manager.check_session()

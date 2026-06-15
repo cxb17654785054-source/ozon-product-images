@@ -133,6 +133,62 @@ async def test_product_38_export_builds_offline_market_evidence_payload_shape(tm
 
 
 @pytest.mark.asyncio
+async def test_offline_no_network_mode_skips_cdp_seller_topvisor_and_ai_calls(tmp_path, monkeypatch):
+    product = make_product(38, name="product 38 offline boundary", keyword_ru="", title_ru_seo="")
+    output = tmp_path / "offline-market-evidence.json"
+
+    def fail_if_called(name):
+        pytest.fail(f"{name} must not be called in offline_no_network mode")
+
+    class FailSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            fail_if_called("OzonSessionManager.check_session")
+
+    class FailSellerInternalAPI:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            fail_if_called("OzonSellerInternalAPI.get_search_queries")
+
+        async def close(self):
+            return None
+
+    async def fail_seller_page_ws_url(cdp_url):
+        fail_if_called("_seller_page_ws_url")
+
+    async def fail_query_market_via_cookie_api(ws_url, keyword):
+        fail_if_called("_query_market_via_cookie_api")
+
+    async def fail_topvisor_volume_lookup(words):
+        fail_if_called("_topvisor_volume_lookup")
+
+    async def fake_plan_product_search_keywords(product, *, topvisor_volume_lookup=None, ai_core_keyword_lookup=None):
+        assert ai_core_keyword_lookup is None
+        return []
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FailSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FailSellerInternalAPI)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fail_seller_page_ws_url)
+    monkeypatch.setattr(
+        "tools.export_ozon_seller_market_evidence._query_market_via_cookie_api",
+        fail_query_market_via_cookie_api,
+    )
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fail_topvisor_volume_lookup)
+    monkeypatch.setattr(
+        "tools.export_ozon_seller_market_evidence.plan_product_search_keywords",
+        fake_plan_product_search_keywords,
+    )
+
+    result = await export_market_evidence([product], output, offline_no_network=True)
+
+    assert output.parent == tmp_path
+    assert output.exists()
+    assert set(result["products"]) == {"38"}
+
+
+@pytest.mark.asyncio
 async def test_export_market_evidence_writes_login_blocker_without_session(tmp_path, monkeypatch):
     async def fake_session():
         return {
