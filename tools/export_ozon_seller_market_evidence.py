@@ -19,7 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.services.ozon_api import OzonSellerInternalAPI  # noqa: E402
 from app.services.ozon_session_manager import OzonSessionManager  # noqa: E402
 from app.services.ozon_search_query import OzonSearchQueryClient, get_cookies_from_browser_cdp  # noqa: E402
-from app.services.product_search_keyword_planner import plan_product_search_keywords  # noqa: E402
+from app.services.product_search_keyword_planner import plan_product_search_keywords, russian_keyword_candidates_for_title  # noqa: E402
 from tools.run_operator_acceptance import DEFAULT_JSON_INPUTS, load_acceptance_products  # noqa: E402
 
 
@@ -149,12 +149,13 @@ async def export_market_evidence(
             "failed_product_ids": [],
         }
         for product in products:
+            local_candidates = russian_keyword_candidates_for_title(str(getattr(product, "name", "") or ""))
             _record_failed_product(
                 result,
                 product,
                 "offline_no_network mode only emits evidence shape and gaps; no Ozon Seller market evidence was queried.",
                 error_code="offline_no_network",
-                candidate_queries=[],
+                candidate_queries=local_candidates,
             )
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

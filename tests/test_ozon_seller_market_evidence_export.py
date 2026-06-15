@@ -632,3 +632,40 @@ def test_search_query_parser_preserves_review_risk_aliases_from_raw_seller_respo
 
     assert rows[0].avg_review_count == 84
     assert rows[0].avg_rating == 4.3
+
+
+@pytest.mark.asyncio
+async def test_offline_no_network_includes_local_candidate_queries(tmp_path):
+    """RED test: offline mode should emit local candidate_queries without network calls."""
+    from app.services.product_search_keyword_planner import russian_keyword_candidates_for_title
+
+    product = make_product(
+        38,
+        name="宠物360°旋转漏食盘 狗狗慢食碗 猫咪益智漏食玩具 宠物用品批发",
+        keyword_ru="",
+        title_ru_seo="",
+    )
+    output = tmp_path / "offline-with-candidates.json"
+
+    result = await export_market_evidence([product], output, offline_no_network=True)
+
+    assert result["session"]["has_page"] is False
+    assert result["session"]["is_logged_in"] is False
+    assert set(result["products"]) == {"38"}
+
+    product_result = result["products"]["38"]
+    assert product_result["error_code"] == "offline_no_network"
+    assert set(product_result["market_evidence_gaps"]) == {
+        "search_count",
+        "seller_count",
+        "conversion_rate",
+        "market_avg_price",
+    }
+    assert "market_evidence" not in product_result or product_result.get("market_evidence") is None
+
+    expected_candidates = russian_keyword_candidates_for_title(product.name)
+    assert product_result["candidate_queries"] == expected_candidates
+    assert expected_candidates == [
+        "игрушка кормушка для кошек",
+        "игрушка с кормом для кошек",
+    ]
