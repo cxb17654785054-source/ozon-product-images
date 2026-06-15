@@ -19,7 +19,11 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.services.ozon_api import OzonSellerInternalAPI  # noqa: E402
 from app.services.ozon_session_manager import OzonSessionManager  # noqa: E402
 from app.services.ozon_search_query import OzonSearchQueryClient, get_cookies_from_browser_cdp  # noqa: E402
-from app.services.product_search_keyword_planner import plan_product_search_keywords, russian_keyword_candidates_for_title  # noqa: E402
+from app.services.product_search_keyword_planner import (
+    ProductSearchKeyword,
+    plan_product_search_keywords,
+    russian_keyword_candidates_for_title,
+)  # noqa: E402
 from tools.run_operator_acceptance import DEFAULT_JSON_INPUTS, load_acceptance_products  # noqa: E402
 
 
@@ -135,6 +139,7 @@ async def export_market_evidence(
     cdp_url: str = "http://localhost:9222",
     product_timeout_seconds: float = DEFAULT_PRODUCT_TIMEOUT_SECONDS,
     offline_no_network: bool = False,
+    local_candidates_only: bool = False,
 ) -> dict:
     if offline_no_network:
         result = {
@@ -189,10 +194,20 @@ async def export_market_evidence(
         for product in products:
             try:
                 async with asyncio.timeout(product_timeout_seconds):
-                    candidates = await plan_product_search_keywords(
-                        product,
-                        topvisor_volume_lookup=_topvisor_volume_lookup,
-                    )
+                    if local_candidates_only:
+                        # Use pure local keyword candidates without Topvisor/AI calls
+                        local_queries = russian_keyword_candidates_for_title(
+                            str(getattr(product, "name", "") or "")
+                        )
+                        candidates = [
+                            ProductSearchKeyword("", q, "local_candidate")
+                            for q in local_queries
+                        ]
+                    else:
+                        candidates = await plan_product_search_keywords(
+                            product,
+                            topvisor_volume_lookup=_topvisor_volume_lookup,
+                        )
                     if not candidates:
                         _record_failed_product(
                             result,
@@ -278,6 +293,12 @@ async def async_main() -> int:
         action="store_true",
         help="Emit offline evidence shape/gaps only, without Ozon Seller, CDP, Topvisor, or AI lookups.",
     )
+    parser.add_argument(
+        "--local-candidates-only",
+        action="store_true",
+        help="Use local russian_keyword_candidates_for_title only, skip Topvisor and AI keyword planning. "
+        "Still requires CDP and Ozon Seller session for market evidence queries.",
+    )
     args = parser.parse_args()
 
     products = load_acceptance_products(
@@ -293,6 +314,7 @@ async def async_main() -> int:
         cdp_url=args.cdp_url,
         product_timeout_seconds=args.product_timeout_seconds,
         offline_no_network=args.offline_no_network,
+        local_candidates_only=args.local_candidates_only,
     )
     summary = {
         "output": str(args.output),
@@ -303,6 +325,7 @@ async def async_main() -> int:
         "failed_product_count": len(result["failed_product_ids"]),
         "include_json_fallback": args.include_json_fallback,
         "offline_no_network": args.offline_no_network,
+        "local_candidates_only": args.local_candidates_only,
         "product_timeout_seconds": args.product_timeout_seconds,
         "product_id": args.product_id,
     }

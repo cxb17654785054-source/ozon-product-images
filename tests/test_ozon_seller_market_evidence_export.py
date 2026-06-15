@@ -35,6 +35,7 @@ async def test_cli_product_id_exports_only_requested_product_not_default_limit(t
         cdp_url,
         product_timeout_seconds,
         offline_no_network=False,
+        local_candidates_only=False,
     ):
         assert offline_no_network is False
         exported_product_ids.extend(product.id for product in products)
@@ -74,10 +75,12 @@ async def test_cli_offline_no_network_passes_flag_to_export(tmp_path, monkeypatc
         cdp_url,
         product_timeout_seconds,
         offline_no_network=False,
+        local_candidates_only=False,
     ):
         captured["product_ids"] = [product.id for product in products]
         captured["output_path"] = output_path
         captured["offline_no_network"] = offline_no_network
+        captured["local_candidates_only"] = local_candidates_only
         return {
             "session": {"has_page": True, "is_logged_in": True},
             "products": {str(product.id): {} for product in products},
@@ -102,6 +105,7 @@ async def test_cli_offline_no_network_passes_flag_to_export(tmp_path, monkeypatc
         "product_ids": [38],
         "output_path": output,
         "offline_no_network": True,
+        "local_candidates_only": False,
     }
 
 
@@ -119,10 +123,12 @@ async def test_cli_offline_no_network_returns_success_after_writing_gaps(tmp_pat
         cdp_url,
         product_timeout_seconds,
         offline_no_network=False,
+        local_candidates_only=False,
     ):
         captured["product_ids"] = [product.id for product in products]
         captured["output_path"] = output_path
         captured["offline_no_network"] = offline_no_network
+        captured["local_candidates_only"] = local_candidates_only
         return {
             "session": {
                 "has_page": False,
@@ -170,6 +176,7 @@ async def test_cli_offline_no_network_returns_success_after_writing_gaps(tmp_pat
         "product_ids": [38],
         "output_path": output,
         "offline_no_network": True,
+        "local_candidates_only": False,
     }
 
 
@@ -668,4 +675,82 @@ async def test_offline_no_network_includes_local_candidate_queries(tmp_path):
     assert expected_candidates == [
         "игрушка кормушка для кошек",
         "игрушка с кормом для кошек",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_local_candidates_only_skips_plan_product_search_keywords(tmp_path, monkeypatch):
+    """RED test: --local-candidates-only should use russian_keyword_candidates_for_title
+    and NOT call plan_product_search_keywords (which may trigger Topvisor/AI)."""
+    from app.services.product_search_keyword_planner import russian_keyword_candidates_for_title
+
+    product = make_product(
+        38,
+        name="宠物360°旋转漏食盘 狗狗慢食碗 猫咪益智漏食玩具 宠物用品批发",
+        keyword_ru="",
+        title_ru_seo="",
+    )
+    output = tmp_path / "local-candidates-only.json"
+
+    # Mock session as logged in to avoid real CDP calls
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return ""
+
+    async def fake_query(ws_url, keyword):
+        # Return empty to trigger fallback API path which also returns empty
+        return []
+
+    def fail_if_plan_called(*args, **kwargs):
+        pytest.fail("plan_product_search_keywords must not be called in local_candidates_only mode")
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr(
+        "tools.export_ozon_seller_market_evidence.plan_product_search_keywords",
+        fail_if_plan_called,
+    )
+
+    # local_candidates_only=True should use local candidates without calling plan_product_search_keywords
+    result = await export_market_evidence(
+        [product],
+        output,
+        offline_no_network=False,
+        local_candidates_only=True,
+    )
+
+    # Verify local candidates are used
+    expected_candidates = russian_keyword_candidates_for_title(product.name)
+    assert expected_candidates == [
+        "игрушка кормушка для кошек",
+        "игрушка с кормом для кошек",
+    ]
+
+    # The test expects no search-query results (empty mock responses), so product should fail
+    # but candidate_queries should contain the local candidates
+    product_result = result["products"]["38"]
+    assert product_result["candidate_queries"] == [
+        {"query_ru": q, "core_keyword_cn": "", "source": "local_candidate", "topvisor_search_volume": 0}
+        for q in expected_candidates
     ]
