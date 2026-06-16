@@ -181,6 +181,55 @@ async def test_cli_offline_no_network_returns_success_after_writing_gaps(tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_cli_keywords_are_parsed_and_passed_to_export(tmp_path, monkeypatch):
+    captured = {}
+    output = tmp_path / "forced-keywords.json"
+
+    def fake_load_acceptance_products(db_path, json_paths, limit, include_json_fallback=False, **kwargs):
+        return [make_product(38)]
+
+    async def fake_export_market_evidence(
+        products,
+        output_path,
+        cdp_url,
+        product_timeout_seconds,
+        offline_no_network=False,
+        local_candidates_only=False,
+        forced_keywords=None,
+    ):
+        captured["forced_keywords"] = forced_keywords
+        return {
+            "session": {"has_page": True, "is_logged_in": True},
+            "products": {str(product.id): {} for product in products},
+            "failed_product_ids": [],
+        }
+
+    monkeypatch.setattr(sys, "argv", [
+        "export_ozon_seller_market_evidence.py",
+        "--product-id",
+        "38",
+        "--output",
+        str(output),
+        "--keywords",
+        "миска для медленного кормления",
+        "интерактивная кормушка для кошек и собак",
+        "--keywords",
+        "медленная кормушка для собак и кошек",
+    ])
+    monkeypatch.setattr(exporter, "load_acceptance_products", fake_load_acceptance_products)
+    monkeypatch.setattr(exporter, "export_market_evidence", fake_export_market_evidence)
+
+    exit_code = await exporter.async_main()
+
+    assert exit_code == 0
+    assert captured["forced_keywords"] == [
+        "миска для медленного кормления",
+        "интерактивная кормушка для кошек и собак",
+        "медленная кормушка для собак и кошек",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_product_38_export_builds_offline_market_evidence_payload_shape(tmp_path, monkeypatch):
     product = make_product(38, name="product 38 mocked pet toy", keyword_ru="", title_ru_seo="")
     output = tmp_path / "product-38-market-evidence.json"
@@ -257,6 +306,82 @@ async def test_product_38_export_builds_offline_market_evidence_payload_shape(tm
     assert json.loads(output.read_text(encoding="utf-8"))["products"]["38"]["market_evidence"] == market_evidence
     assert output.parent == tmp_path
     assert fallback_api_calls == []
+
+
+@pytest.mark.asyncio
+async def test_forced_keywords_prioritize_candidate_queries_over_default_planner(tmp_path, monkeypatch):
+    product = make_product(38, name="product 38 forced keyword test", keyword_ru="", title_ru_seo="")
+    output = tmp_path / "product-38-forced-keywords.json"
+    requested_keywords = []
+    forced_keywords = [
+        "миска для медленного кормления",
+        "интерактивная кормушка для кошек и собак",
+        "медленная кормушка для собак и кошек",
+    ]
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeRow:
+        query = "миска для медленного кормления"
+        search_count = 2400
+        seller_count = 21
+        conversion_rate = 3.4
+        avg_price_rub = 890
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            requested_keywords.append(text)
+            return [FakeRow()] if text == forced_keywords[0] else []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return ""
+
+    async def fail_query_market_via_cookie_api(ws_url, keyword):
+        pytest.fail("_query_market_via_cookie_api must not be called when ws_url is empty")
+
+    async def fail_plan_product_search_keywords(*args, **kwargs):
+        pytest.fail("plan_product_search_keywords must not be called when forced keywords are provided")
+
+    async def fail_topvisor(words):
+        pytest.fail("_topvisor_volume_lookup must not be called when forced keywords are provided")
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr(
+        "tools.export_ozon_seller_market_evidence._query_market_via_cookie_api",
+        fail_query_market_via_cookie_api,
+    )
+    monkeypatch.setattr(
+        "tools.export_ozon_seller_market_evidence.plan_product_search_keywords",
+        fail_plan_product_search_keywords,
+    )
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fail_topvisor)
+
+    result = await export_market_evidence([product], output, forced_keywords=forced_keywords)
+
+    assert requested_keywords == ["миска для медленного кормления"]
+    item = result["products"]["38"]
+    assert item["requested_keyword"] == "миска для медленного кормления"
+    assert item["keyword_source"] == "forced_cli_keyword"
+    assert item["candidate_queries"] == [
+        {"query_ru": keyword, "core_keyword_cn": "", "source": "forced_cli_keyword", "topvisor_search_volume": 0}
+        for keyword in forced_keywords
+    ]
 
 
 @pytest.mark.asyncio

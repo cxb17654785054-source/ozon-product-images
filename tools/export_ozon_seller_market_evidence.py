@@ -43,6 +43,27 @@ REQUIRED_REVIEW_RISK_FIELDS = ("avg_review_count", "avg_rating")
 DEFAULT_PRODUCT_TIMEOUT_SECONDS = 30.0
 
 
+def parse_forced_keywords(values: list[list[str]] | None) -> list[str]:
+    keywords: list[str] = []
+    seen: set[str] = set()
+    for group in values or []:
+        for raw in group:
+            for item in str(raw or "").replace("\n", ",").replace(";", ",").split(","):
+                keyword = item.strip()
+                key = keyword.lower()
+                if keyword and key not in seen:
+                    seen.add(key)
+                    keywords.append(keyword)
+    return keywords
+
+
+def _forced_keyword_candidates(keywords: list[str]) -> list[ProductSearchKeyword]:
+    return [
+        ProductSearchKeyword("", keyword, "forced_cli_keyword")
+        for keyword in keywords
+    ]
+
+
 def _row_value(row, key: str):
     if isinstance(row, dict):
         return row.get(key)
@@ -140,7 +161,9 @@ async def export_market_evidence(
     product_timeout_seconds: float = DEFAULT_PRODUCT_TIMEOUT_SECONDS,
     offline_no_network: bool = False,
     local_candidates_only: bool = False,
+    forced_keywords: list[str] | None = None,
 ) -> dict:
+    forced_candidates = _forced_keyword_candidates(forced_keywords or [])
     if offline_no_network:
         result = {
             "source": "ozon_seller_cdp_export",
@@ -154,13 +177,17 @@ async def export_market_evidence(
             "failed_product_ids": [],
         }
         for product in products:
-            local_candidates = russian_keyword_candidates_for_title(str(getattr(product, "name", "") or ""))
+            candidate_queries = (
+                [candidate.as_dict() for candidate in forced_candidates]
+                if forced_candidates
+                else russian_keyword_candidates_for_title(str(getattr(product, "name", "") or ""))
+            )
             _record_failed_product(
                 result,
                 product,
                 "offline_no_network mode only emits evidence shape and gaps; no Ozon Seller market evidence was queried.",
                 error_code="offline_no_network",
-                candidate_queries=local_candidates,
+                candidate_queries=candidate_queries,
             )
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -194,7 +221,9 @@ async def export_market_evidence(
         for product in products:
             try:
                 async with asyncio.timeout(product_timeout_seconds):
-                    if local_candidates_only:
+                    if forced_candidates:
+                        candidates = forced_candidates
+                    elif local_candidates_only:
                         # Use pure local keyword candidates without Topvisor/AI calls
                         local_queries = russian_keyword_candidates_for_title(
                             str(getattr(product, "name", "") or "")
@@ -284,6 +313,16 @@ async def async_main() -> int:
     parser.add_argument("--product-id", type=int, default=None)
     parser.add_argument("--product-timeout-seconds", type=float, default=DEFAULT_PRODUCT_TIMEOUT_SECONDS)
     parser.add_argument(
+        "--keywords",
+        nargs="+",
+        action="append",
+        default=[],
+        help=(
+            "Force one or more search keywords and skip the default keyword planner. "
+            "May be repeated; comma, semicolon, or newline separated values are also accepted."
+        ),
+    )
+    parser.add_argument(
         "--include-json-fallback",
         action="store_true",
         help="Include legacy JSON samples when DB rows are insufficient. These samples cannot be persisted.",
@@ -300,6 +339,7 @@ async def async_main() -> int:
         "Still requires CDP and Ozon Seller session for market evidence queries.",
     )
     args = parser.parse_args()
+    forced_keywords = parse_forced_keywords(args.keywords)
 
     products = load_acceptance_products(
         args.products_db,
@@ -315,6 +355,7 @@ async def async_main() -> int:
         product_timeout_seconds=args.product_timeout_seconds,
         offline_no_network=args.offline_no_network,
         local_candidates_only=args.local_candidates_only,
+        **({"forced_keywords": forced_keywords} if forced_keywords else {}),
     )
     summary = {
         "output": str(args.output),
@@ -326,6 +367,7 @@ async def async_main() -> int:
         "include_json_fallback": args.include_json_fallback,
         "offline_no_network": args.offline_no_network,
         "local_candidates_only": args.local_candidates_only,
+        "forced_keywords": forced_keywords,
         "product_timeout_seconds": args.product_timeout_seconds,
         "product_id": args.product_id,
     }
