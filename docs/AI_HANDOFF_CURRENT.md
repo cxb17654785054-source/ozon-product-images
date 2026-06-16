@@ -4,6 +4,10 @@ Last updated: 2026-06-14
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+Latest strategic roadmap: `docs/OZON_SEMI_AUTO_LISTING_AND_OPERATIONS_ROADMAP.md`. Phase 1 is semi-automatic safe listing, not proving in advance that a product will sell; market evidence is soft evidence by default.
+
+Product 38 is currently positioned as `high_risk_listing`（高风险测试上架）/链路跑通样品, not as a market-proven product. `market_avg_price` / `search_count` / `seller_count` / `conversion_rate` are soft evidence（软证据/风险提醒）and should not block dry-run（模拟运行）as hard blocker（硬阻断）by default.
+
 ---
 
 ## Closed State
