@@ -27,9 +27,23 @@ Product 38 latest commercial decision (2026-06-16): latest daily_ops is `data\da
   - roots 已包含：`[17028968, 17028673]`
   - rank 1：`17028673/95183 Автокормушка`
   - rank 8：`17028673/95189 Миска для животных`
-  - 仍保留安全标记：`import_safety_review_required`、`attribute_metadata_missing`
   - `17028968/95238` 仍在 `rejected_blacklist_hits`
   - 结论：类目候选结果只作为人工确认辅助，**不自动写入 DB**，最终上架类目由人工决策。
+- **Product 38 category/type 人工决策已完成**（2026-06-17）。
+  - **推荐 category/type**：`17028673/95189 Миска для животных`（宠物碗）
+  - **决策依据**：
+    - 商品名称「360°旋转漏食盘 狗狗慢食碗 猫咪益智漏食玩具」指向慢食碗/益智漏食盘
+    - 非电动、非定时自动喂食器，归类为「碗」更准确
+    - 归类为 `Автокормушка`（自动喂食器）可能触发买家投诉（无电动功能）
+  - **metadata 状态**：
+    - `data/ozon_metadata/category_17028673_type_95189.json` 已生成
+    - attributes 数量：35
+    - `required_attribute_ids`：`[8229, 85, 9048]`
+    - `attribute_metadata_missing` 已消除
+  - **剩余风险**：
+    - `import_safety_review_required` 仍保留
+    - 原因：`category_id_source: inherited_parent`（category ID 从父节点继承）
+  - **明确**：本结果只作为人工确认依据，**不自动写 DB**，**不自动上架**。
 
 ## Frozen / Do Not Advance Automatically
 
