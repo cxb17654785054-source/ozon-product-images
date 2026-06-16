@@ -183,7 +183,7 @@ def product_with_pipeline_updates(
     return product
 
 
-def test_legacy_approved_without_market_price_is_forced_to_recheck():
+def test_legacy_approved_without_market_price_keeps_market_risk_without_listing_blocker():
     product = make_product(
         verdict="approved",
         pipeline_result=json.dumps(
@@ -203,8 +203,8 @@ def test_legacy_approved_without_market_price_is_forced_to_recheck():
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["diff_classification"] == "false_positive_recheck"
+    assert package["ready_for_preflight"] is True
+    assert package["diff_classification"] == "needs_market_data"
     assert "market_avg_price" in package["market_evidence"]["missing_fields"]
     assert not any("Ozon market evidence" in blocker for blocker in package["blockers"])
     assert any("Ozon market evidence" in warning for warning in package["warnings"])
@@ -339,18 +339,48 @@ def test_ozon_review_risk_gate_warns_on_missing_local_rating_evidence():
     assert package["blockers"] == []
 
 
-def test_profit_model_gate_blocks_unprofitable_local_cost_stack():
+def test_profit_model_gate_records_unprofitable_local_cost_stack_as_ops_risk():
     package = build_pre_listing_optimization_package(
         product_with_pipeline_updates(profit_updates={"sell_price": 520})
     )
 
-    assert package["ready_for_preflight"] is False
+    assert package["ready_for_preflight"] is True
     assert package["gates"]["profit_model"] is False
     assert package["profit_model_evidence"]["blocker_codes"] == [
         "profit_model_profit_below_configured_minimum",
         "profit_model_margin_below_configured_minimum",
     ]
-    assert any("Profit model rejected" in blocker for blocker in package["blockers"])
+    assert not any("Profit model rejected" in blocker for blocker in package["blockers"])
+    assert any("Profit model rejected" in risk for risk in package["ignored_by_listing_gate"])
+
+
+def test_commercial_gate_failures_are_not_listing_hard_blockers():
+    package = build_pre_listing_optimization_package(
+        product_with_pipeline_updates(
+            product_updates={"sell_price_rub": 0},
+            profit_updates={"sell_price": 0, "profit_rub": 0, "margin_rate": 0},
+        )
+    )
+
+    assert package["ready_for_preflight"] is False
+    assert package["gates"]["profit"] is False
+    assert package["gates"]["profit_model"] is False
+    assert package["gates"]["blue_ocean"] is False
+    assert package["gates"]["risk_score"] is False
+
+    blocker_text = "\n".join(package["blockers"])
+    assert "Local sell price is missing from pricing evidence." in package["blockers"]
+    assert "Profit evidence is not strong enough" not in blocker_text
+    assert "Profit model rejected" not in blocker_text
+    assert "Blue ocean score rejected" not in blocker_text
+    assert "Risk score rejected" not in blocker_text
+
+    ignored_text = "\n".join(package["ignored_by_listing_gate"])
+    ops_risk_text = "\n".join(package["ops_risk"])
+    assert "Profit evidence is not strong enough" in ops_risk_text
+    assert "profit_model_sell_price_missing" in ignored_text
+    assert "Blue ocean score rejected" in ignored_text
+    assert "Risk score rejected" in ignored_text
 
 
 def test_pricing_readiness_blocks_suggestion_when_weight_missing_and_keeps_price_blocker():
@@ -1012,6 +1042,8 @@ def test_image_plan_uses_verified_keyword_closed_loop_for_click_and_conversion_a
 def test_preflight_package_requires_ready_operational_package(tmp_path):
     product = make_product(
         verdict="approved",
+        title_ru_seo="",
+        rich_description="",
         pipeline_result=json.dumps(
             {
                 "competitors": {
@@ -1030,7 +1062,7 @@ def test_preflight_package_requires_ready_operational_package(tmp_path):
         build_preflight_package(product, tmp_path)
 
     assert exc.value.code == "operational_package_not_ready"
-    assert "Profit evidence" in exc.value.message
+    assert "Russian title and description" in exc.value.message
 
 
 def test_preflight_package_persists_operational_package_for_ready_product(tmp_path):
@@ -1102,14 +1134,14 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
         (
             "low_profit_1",
             product_with_pipeline_updates(product_updates={"id": 201}, profit_updates={"profit_rub": 40, "margin_rate": 8}),
-            False,
-            "profit",
+            True,
+            "operator_accept",
         ),
         (
             "low_profit_2",
             product_with_pipeline_updates(product_updates={"id": 202}, profit_updates={"profit_rub": 0, "margin_rate": 0}),
-            False,
-            "profit",
+            True,
+            "operator_accept",
         ),
         (
             "no_market_1",
@@ -1187,4 +1219,4 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
             assert package["gates"][expected_gate] is False, name
 
     assert len(results) == 12
-    assert sum(1 for item in results if item["actual_ready"]) == 7
+    assert sum(1 for item in results if item["actual_ready"]) == 9

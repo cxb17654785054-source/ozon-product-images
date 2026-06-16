@@ -1233,6 +1233,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
     blockers: list[str] = []
     warnings: list[str] = []
     market_risk: list[str] = []
+    ops_risk: list[str] = []
+    ignored_by_listing_gate: list[str] = []
 
     def warn_market(message: str) -> None:
         market_risk.append(message)
@@ -1274,9 +1276,11 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
             f"Conversion evidence is too weak: conversion_rate {market['conversion_rate']}% is below {MIN_CONVERSION_RATE}%."
         )
     if profit["margin_rate"] < MIN_MARGIN_RATE or profit["profit_rub"] <= 0:
-        blockers.append("Profit evidence is not strong enough for listing: margin/profit is below operator threshold.")
+        ops_risk.append(
+            "Profit evidence is not strong enough for listing: margin/profit is below operator threshold."
+        )
     if not profit_model["passed"]:
-        blockers.append(
+        ignored_by_listing_gate.append(
             "Profit model rejected local cost stack: "
             + ", ".join(profit_model["blocker_codes"])
             + "."
@@ -1341,7 +1345,7 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
     blockers.extend(title_quality_hard_blockers)
     warnings.extend(title_quality_soft_warnings)
     if not blue_ocean["passed"]:
-        blockers.append(
+        ignored_by_listing_gate.append(
             "Blue ocean score rejected this candidate: "
             + ", ".join(blue_ocean["blocker_codes"])
             + "."
@@ -1353,7 +1357,7 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
         if code.startswith("blue_ocean_ozon_") or code == "blue_ocean_weighted_score_below_configured_minimum"
     )
     if not risk_score["passed"]:
-        blockers.append(
+        ignored_by_listing_gate.append(
             "Risk score rejected this candidate: "
             + ", ".join(risk_score["blocker_codes"])
             + "."
@@ -1375,6 +1379,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
     blockers = list(dict.fromkeys(blockers))
     warnings = list(dict.fromkeys(warnings))
     market_risk = list(dict.fromkeys(market_risk))
+    ops_risk = list(dict.fromkeys(ops_risk))
+    ignored_by_listing_gate = list(dict.fromkeys(ignored_by_listing_gate))
 
     gates = {
         "market_evidence": True,
@@ -1414,7 +1420,23 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
         "image_plan": len(image_plan["detail_images"]) >= 5 and not image_blockers,
         "compliance": not compliance["blockers"],
     }
-    ready = all(gates.values()) and not blockers
+    listing_gate_names = (
+        "ozon_price_band",
+        "supply",
+        "cost",
+        "sku_stability",
+        "supplier_stability",
+        "logistics",
+        "attributes",
+        "listing_facts",
+        "selling_points",
+        "keywords",
+        "title_quality",
+        "content",
+        "image_plan",
+        "compliance",
+    )
+    ready = all(gates[name] for name in listing_gate_names) and not blockers
 
     diff_classification = "ready_to_list" if ready else "needs_operator_fix"
     if not ready and (product.verdict or "").lower() in RECOMMEND_VERDICTS:
@@ -1461,6 +1483,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
         "operator_review": _operator_review(market, profit_model, supply, image_plan),
         "warnings": warnings,
         "market_risk": market_risk,
+        "ops_risk": ops_risk,
+        "ignored_by_listing_gate": ignored_by_listing_gate,
     }
     package["recommendation_evidence"] = build_recommendation_evidence(package)
     return package
