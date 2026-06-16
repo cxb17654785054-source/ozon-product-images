@@ -77,7 +77,7 @@ def test_review_evidence_gaps_warn_without_blocking_risk_score():
     assert "review_evidence_gap" in result["primary_risk_sources"]
 
 
-def test_known_review_moat_failure_still_blocks_risk_score():
+def test_known_review_moat_failure_warns_risk_score():
     result = score_risk_score(
         evidence(
             ozon_review_risk={
@@ -90,9 +90,10 @@ def test_known_review_moat_failure_still_blocks_risk_score():
         thresholds(),
     )
 
-    assert result["passed"] is False
-    assert result["risk_band"] == "blocked"
-    assert result["blocker_codes"] == ["risk_score_ozon_review_risk_failed"]
+    assert result["passed"] is True
+    assert result["risk_band"] == "medium"
+    assert result["blocker_codes"] == []
+    assert result["warning_codes"] == ["risk_score_ozon_review_risk_failed"]
     assert result["primary_risk_sources"] == ["ozon_review_risk"]
 
 

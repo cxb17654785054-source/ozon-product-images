@@ -72,6 +72,17 @@ GATED_COMPONENTS = (
     "supplier_stability",
 )
 
+SOFT_MARKET_COMPONENTS = {
+    "ozon_search_volume",
+    "ozon_competition",
+    "ozon_price_band",
+    "ozon_review_risk",
+}
+
+SOFT_BLUE_OCEAN_BLOCKER_PREFIXES = tuple(
+    f"blue_ocean_{name}_failed" for name in SOFT_MARKET_COMPONENTS
+) + ("blue_ocean_weighted_score_below_configured_minimum",)
+
 
 def _score(component: dict, default: int = 0) -> int:
     try:
@@ -88,6 +99,11 @@ def _codes(component: dict, key: str) -> list[str]:
 
 def _passed(component: dict) -> bool:
     return bool(component.get("passed"))
+
+
+def _blue_ocean_failure_is_market_only(component: dict) -> bool:
+    codes = _codes(component, "blocker_codes")
+    return bool(codes) and all(code.startswith(SOFT_BLUE_OCEAN_BLOCKER_PREFIXES) for code in codes)
 
 
 def score_risk_score(component_evidence: dict, thresholds: RiskScoreThresholds | None = None) -> dict:
@@ -129,20 +145,27 @@ def score_risk_score(component_evidence: dict, thresholds: RiskScoreThresholds |
             "review_evidence_gap",
         )
     if core_gaps:
-        block(
+        warn(
             "risk_score_core_market_evidence_gap",
-            "Core Ozon market evidence gap prevents reliable operational risk approval.",
+            "Core Ozon market evidence gap needs operator market review.",
             "market_evidence",
         )
 
     components = {name: component_evidence.get(name) or {} for name in GATED_COMPONENTS}
     for name, component in components.items():
         if not _passed(component):
-            block(
-                f"risk_score_{name}_failed",
-                f"Risk component {name} did not pass its local gate.",
-                name,
-            )
+            if name in SOFT_MARKET_COMPONENTS or (name == "blue_ocean" and _blue_ocean_failure_is_market_only(component)):
+                warn(
+                    f"risk_score_{name}_failed",
+                    f"Risk component {name} needs operator market review.",
+                    name,
+                )
+            else:
+                block(
+                    f"risk_score_{name}_failed",
+                    f"Risk component {name} did not pass its local gate.",
+                    name,
+                )
 
     logistics = component_evidence.get("logistics") or {}
     logistics_flags = list(logistics.get("risk_flags") or [])
@@ -213,16 +236,16 @@ def score_risk_score(component_evidence: dict, thresholds: RiskScoreThresholds |
         score = weighted_score
         warn("risk_score_high_overall_risk", "Overall risk score is high and needs operator review.", "overall")
     else:
-        band = "blocked"
+        band = "high"
         score = weighted_score
-        block(
+        warn(
             "risk_score_weighted_score_below_configured_minimum",
             f"Risk score {weighted_score} is below configured high-risk minimum {limits.high_risk_min_score}.",
             "overall",
         )
 
     return {
-        "passed": not blocker_codes and band in {"low", "medium"},
+        "passed": not blocker_codes,
         "score": score,
         "risk_band": band,
         "primary_risk_sources": primary_risk_sources,

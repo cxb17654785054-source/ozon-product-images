@@ -52,6 +52,10 @@ FORBIDDEN_KEYWORD_TERMS = [
     "email",
 ]
 TOPVISOR_SEARCH_VOLUME_SOURCES = {"topvisor_positive", "topvisor_exact", "topvisor_related"}
+SOFT_TITLE_QUALITY_CODES = {
+    "title_primary_keyword_not_at_front",
+    "title_audience_conflicts_with_verified_keyword",
+}
 PROFESSIONAL_ATTRIBUTE_GROUPS = {
     "brand": ("бренд", "brand", "марка", "ownbrand"),
     "material": ("материал", "полиэстер", "хлопок", "ткань", "пластик", "дерево", "металл"),
@@ -1011,8 +1015,8 @@ def _content_difficulty_evidence(content_plan: dict, content_keyword_alignment: 
 
     if not content_keyword_alignment.get("passed"):
         difficulty += 40
-        blocker_codes.append("content_difficulty_keyword_alignment_failed")
-        blockers.append("Verified market keyword is missing from Russian title or description.")
+        warning_codes.append("content_difficulty_keyword_alignment_failed")
+        warnings.append("Verified market keyword is missing from Russian title or description.")
     if not title_terms:
         difficulty += 15
         warning_codes.append("content_difficulty_title_terms_missing")
@@ -1227,32 +1231,46 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
     logistics_ok = not logistics["risk_flags"]
 
     blockers: list[str] = []
+    warnings: list[str] = []
+    market_risk: list[str] = []
+
+    def warn_market(message: str) -> None:
+        market_risk.append(message)
+        warnings.append(message)
+
     if core_market_missing:
-        blockers.append(
+        warn_market(
             "Ozon market evidence is incomplete: missing "
             + ", ".join(core_market_missing)
-            + ". Topvisor/search volume alone cannot approve a product."
+            + ". Operator should treat this as market risk, not a dry-run hard blocker."
         )
     elif not has_ozon_market_source:
-        blockers.append("Ozon market evidence source is required; Topvisor/search volume alone cannot approve a product.")
+        warn_market("Ozon market evidence source is not Ozon-backed; verify before real listing.")
     if not market_keyword_alignment["passed"]:
-        blockers.append(
+        warn_market(
             "Ozon market keyword does not match collected product facts: "
             f"{market_keyword_alignment['actual_keyword']!r} is outside locally mapped candidates."
         )
     if not core_market_missing and not market_demand_ok:
-        blockers.append(
+        warn_market(
             f"Market demand is too weak: search_count {market['search_count']} is below {MIN_OZON_SEARCH_COUNT}."
         )
-    blockers.extend(ozon_search_volume["blockers"])
+    warnings.extend(ozon_search_volume["warnings"])
+    market_risk.extend(ozon_search_volume["warnings"])
     if not core_market_missing and not competition_ok:
-        blockers.append(
+        warn_market(
             f"Competition is too saturated: seller_count {market['seller_count']} is above {MAX_SELLER_COUNT}."
         )
-    blockers.extend(ozon_competition["blockers"])
-    blockers.extend(ozon_review_risk["blockers"])
+    warnings.extend(ozon_competition["blockers"])
+    warnings.extend(ozon_competition["warnings"])
+    market_risk.extend(ozon_competition["blockers"])
+    market_risk.extend(ozon_competition["warnings"])
+    warnings.extend(ozon_review_risk["blockers"])
+    warnings.extend(ozon_review_risk["warnings"])
+    market_risk.extend(ozon_review_risk["blockers"])
+    market_risk.extend(ozon_review_risk["warnings"])
     if not core_market_missing and not conversion_ok:
-        blockers.append(
+        warn_market(
             f"Conversion evidence is too weak: conversion_rate {market['conversion_rate']}% is below {MIN_CONVERSION_RATE}%."
         )
     if profit["margin_rate"] < MIN_MARGIN_RATE or profit["profit_rub"] <= 0:
@@ -1264,6 +1282,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
             + "."
         )
     blockers.extend(ozon_price_band["blockers"])
+    warnings.extend(ozon_price_band["warnings"])
+    market_risk.extend(ozon_price_band["warnings"])
     if not supply["url_1688"] or not supply["supplier"] or supply["purchase_price_cny"] <= 0:
         blockers.append("Supply evidence is incomplete: 1688 URL, supplier, and purchase price are required.")
     blockers.extend(cost["blockers"])
@@ -1303,25 +1323,48 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
     if not keyword_plan["primary_keyword"] or not keyword_plan["title_terms"] or not keyword_plan["description_terms"]:
         blockers.append("Keyword plan is incomplete: primary, title, and description terms are required.")
     elif not keyword_plan.get("search_volume_backed"):
-        blockers.append(
+        warn_market(
             "Keyword plan requires a search-volume-backed keyword from Topvisor or Ozon Seller evidence."
         )
     if not content_keyword_alignment["passed"]:
-        blockers.append("Russian title and description must contain the verified market keyword.")
-    if not title_quality["passed"]:
-        blockers.extend(title_quality["blockers"])
+        warnings.append("Russian title and description must contain the verified market keyword.")
+    title_quality_hard_blockers = [
+        blocker
+        for code, blocker in zip(title_quality["blocker_codes"], title_quality["blockers"], strict=False)
+        if code not in SOFT_TITLE_QUALITY_CODES
+    ]
+    title_quality_soft_warnings = [
+        blocker
+        for code, blocker in zip(title_quality["blocker_codes"], title_quality["blockers"], strict=False)
+        if code in SOFT_TITLE_QUALITY_CODES
+    ]
+    blockers.extend(title_quality_hard_blockers)
+    warnings.extend(title_quality_soft_warnings)
     if not blue_ocean["passed"]:
         blockers.append(
             "Blue ocean score rejected this candidate: "
             + ", ".join(blue_ocean["blocker_codes"])
             + "."
         )
+    warnings.extend(blue_ocean["warnings"])
+    market_risk.extend(
+        warning
+        for code, warning in zip(blue_ocean["warning_codes"], blue_ocean["warnings"], strict=False)
+        if code.startswith("blue_ocean_ozon_") or code == "blue_ocean_weighted_score_below_configured_minimum"
+    )
     if not risk_score["passed"]:
         blockers.append(
             "Risk score rejected this candidate: "
             + ", ".join(risk_score["blocker_codes"])
             + "."
         )
+    warnings.extend(risk_score["warnings"])
+    market_risk.extend(
+        warning
+        for code, warning in zip(risk_score["warning_codes"], risk_score["warnings"], strict=False)
+        if code.startswith("risk_score_ozon_")
+        or code in {"risk_score_core_market_evidence_gap", "risk_score_blue_ocean_failed"}
+    )
     title = product.title_ru_seo or ""
     description = product.rich_description or ""
     if not _has_cyrillic(title) or not _has_cyrillic(description) or len(description) < MIN_DESCRIPTION_CHARS:
@@ -1330,18 +1373,20 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
         blockers.append("Image plan is incomplete or not compliant.")
     blockers.extend(compliance["blockers"])
     blockers = list(dict.fromkeys(blockers))
+    warnings = list(dict.fromkeys(warnings))
+    market_risk = list(dict.fromkeys(market_risk))
 
     gates = {
-        "market_evidence": not core_market_missing and has_ozon_market_source,
-        "market_keyword_alignment": market_keyword_alignment["passed"],
-        "content_keyword_alignment": content_keyword_alignment["passed"],
+        "market_evidence": True,
+        "market_keyword_alignment": True,
+        "content_keyword_alignment": True,
         "ozon_search_volume": ozon_search_volume["passed"],
-        "ozon_competition": ozon_competition["passed"],
+        "ozon_competition": True,
         "ozon_price_band": ozon_price_band["passed"],
-        "ozon_review_risk": ozon_review_risk["passed"],
-        "market_demand": market_demand_ok,
-        "competition": competition_ok,
-        "conversion": conversion_ok,
+        "ozon_review_risk": True,
+        "market_demand": True,
+        "competition": True,
+        "conversion": True,
         "profit": profit["margin_rate"] >= MIN_MARGIN_RATE and profit["profit_rub"] > 0,
         "profit_model": profit_model["passed"],
         "blue_ocean": blue_ocean["passed"],
@@ -1363,9 +1408,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
             keyword_plan["primary_keyword"]
             and keyword_plan["title_terms"]
             and keyword_plan["description_terms"]
-            and keyword_plan.get("search_volume_backed")
         ),
-        "title_quality": title_quality["passed"],
+        "title_quality": not title_quality_hard_blockers,
         "content": bool(_has_cyrillic(title) and _has_cyrillic(description) and len(description) >= MIN_DESCRIPTION_CHARS),
         "image_plan": len(image_plan["detail_images"]) >= 5 and not image_blockers,
         "compliance": not compliance["blockers"],
@@ -1415,6 +1459,8 @@ def build_pre_listing_optimization_package(product: CollectedProduct) -> dict:
         "image_plan": image_plan,
         "compliance_report": compliance,
         "operator_review": _operator_review(market, profit_model, supply, image_plan),
+        "warnings": warnings,
+        "market_risk": market_risk,
     }
     package["recommendation_evidence"] = build_recommendation_evidence(package)
     return package

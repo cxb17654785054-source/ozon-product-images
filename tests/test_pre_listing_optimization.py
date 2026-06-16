@@ -206,7 +206,8 @@ def test_legacy_approved_without_market_price_is_forced_to_recheck():
     assert package["ready_for_preflight"] is False
     assert package["diff_classification"] == "false_positive_recheck"
     assert "market_avg_price" in package["market_evidence"]["missing_fields"]
-    assert any("Ozon market evidence" in blocker for blocker in package["blockers"])
+    assert not any("Ozon market evidence" in blocker for blocker in package["blockers"])
+    assert any("Ozon market evidence" in warning for warning in package["warnings"])
 
 
 def test_professional_operational_package_contains_factual_optimization_assets():
@@ -280,39 +281,46 @@ def test_professional_operational_package_contains_factual_optimization_assets()
     assert not package["compliance_report"]["blockers"]
 
 
-def test_ozon_search_volume_gate_blocks_weak_local_market_demand():
+def test_ozon_search_volume_gate_warns_on_weak_local_market_demand():
     package = build_pre_listing_optimization_package(product_with_pipeline_updates(market_updates={"search_count": 120}))
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["ozon_search_volume"] is False
-    assert package["ozon_search_volume_evidence"]["blocker_codes"] == [
+    assert package["gates"]["ozon_search_volume"] is True
+    assert package["gates"]["market_demand"] is True
+    assert package["ozon_search_volume_evidence"]["blocker_codes"] == []
+    assert package["ozon_search_volume_evidence"]["warning_codes"] == [
         "ozon_search_volume_below_configured_minimum"
     ]
-    assert any("Ozon search count 120" in blocker for blocker in package["blockers"])
+    assert not any("search_count 120" in blocker for blocker in package["blockers"])
+    assert not any("Ozon search count 120" in blocker for blocker in package["blockers"])
+    assert any("Ozon search count 120" in warning for warning in package["warnings"])
 
 
-def test_ozon_competition_gate_blocks_saturated_local_market():
+def test_ozon_competition_gate_warns_on_saturated_local_market():
     package = build_pre_listing_optimization_package(product_with_pipeline_updates(market_updates={"seller_count": 180}))
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["ozon_competition"] is False
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["ozon_competition"] is True
+    assert package["gates"]["competition"] is True
     assert package["ozon_competition_evidence"]["blocker_codes"] == [
         "ozon_competition_above_configured_maximum"
     ]
-    assert any("Ozon seller count 180" in blocker for blocker in package["blockers"])
+    assert not any("Ozon seller count 180" in blocker for blocker in package["blockers"])
+    assert any("Ozon seller count 180" in warning for warning in package["warnings"])
 
 
-def test_ozon_price_band_gate_blocks_price_outside_local_market_band():
+def test_ozon_price_band_gate_warns_on_price_outside_local_market_band():
     package = build_pre_listing_optimization_package(
         product_with_pipeline_updates(profit_updates={"sell_price": 2200})
     )
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["ozon_price_band"] is False
-    assert package["ozon_price_band_evidence"]["blocker_codes"] == [
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["ozon_price_band"] is True
+    assert package["ozon_price_band_evidence"]["blocker_codes"] == []
+    assert package["ozon_price_band_evidence"]["warning_codes"] == [
         "ozon_price_above_configured_market_band"
     ]
-    assert any("Ozon sell price 2200" in blocker for blocker in package["blockers"])
+    assert not any("Ozon sell price 2200" in blocker for blocker in package["blockers"])
+    assert any("Ozon sell price 2200" in warning for warning in package["warnings"])
 
 
 def test_ozon_review_risk_gate_warns_on_missing_local_rating_evidence():
@@ -363,27 +371,21 @@ def test_pricing_readiness_blocks_suggestion_when_weight_missing_and_keeps_price
     assert "ozon_sell_price_missing" in package["ozon_price_band_evidence"]["blocker_codes"]
 
 
-def test_blue_ocean_gate_blocks_when_review_moat_is_too_high():
+def test_blue_ocean_gate_warns_when_review_moat_is_too_high():
     package = build_pre_listing_optimization_package(
         product_with_pipeline_updates(market_updates={"avg_review_count": 5000, "avg_rating": 4.8})
     )
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["blue_ocean"] is False
-    assert package["blue_ocean_evidence"]["blocker_codes"] == ["blue_ocean_ozon_review_risk_failed"]
-    assert package["gates"]["risk_score"] is False
-    assert "risk_score_ozon_review_risk_failed" in package["risk_score_evidence"]["blocker_codes"]
-    assert any("Blue ocean score rejected" in blocker for blocker in package["blockers"])
-    assert package["recommendation_evidence"]["recommendation"] == "reject"
-    assert any(
-        reason["code"] == "ozon_review_risk_failed"
-        for reason in package["recommendation_evidence"]["top_reject_reasons"]
-    )
-    assert any(
-        suggestion["action"] == "replace_market_keyword_or_candidate"
-        for suggestion in package["recommendation_evidence"]["repair_suggestions"]
-    )
-    assert package["recommendation_evidence"]["next_operator_action"] == "reject_candidate"
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["blue_ocean"] is True
+    assert package["blue_ocean_evidence"]["blocker_codes"] == []
+    assert package["blue_ocean_evidence"]["warning_codes"] == ["blue_ocean_ozon_review_risk_failed"]
+    assert package["gates"]["risk_score"] is True
+    assert "risk_score_ozon_review_risk_failed" in package["risk_score_evidence"]["warning_codes"]
+    assert not any("Blue ocean score rejected" in blocker for blocker in package["blockers"])
+    assert package["recommendation_evidence"]["recommendation"] == "recommend"
+    assert package["recommendation_evidence"]["top_reject_reasons"] == []
+    assert package["recommendation_evidence"]["next_operator_action"] == "run_guarded_preflight"
 
 
 def test_recommendation_evidence_routes_unknown_review_moat_to_guarded_preflight():
@@ -419,9 +421,10 @@ def test_market_keyword_must_align_with_collected_product_facts():
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["market_keyword_alignment"] is False
-    assert any("market keyword" in blocker.lower() for blocker in package["blockers"])
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["market_keyword_alignment"] is True
+    assert not any("market keyword" in blocker.lower() for blocker in package["blockers"])
+    assert any("market keyword" in warning.lower() for warning in package["warnings"])
 
 
 def test_russian_content_must_include_verified_market_keyword():
@@ -439,12 +442,13 @@ def test_russian_content_must_include_verified_market_keyword():
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["content_keyword_alignment"] is False
-    assert any("verified market keyword" in blocker.lower() for blocker in package["blockers"])
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["content_keyword_alignment"] is True
+    assert not any("verified market keyword" in blocker.lower() for blocker in package["blockers"])
+    assert any("verified market keyword" in warning.lower() for warning in package["warnings"])
 
 
-def test_keyword_plan_requires_search_volume_backed_keyword():
+def test_keyword_plan_without_search_volume_backing_warns_instead_of_blocking():
     product = product_with_pipeline_updates(
         market_updates={
             "keyword": "",
@@ -465,11 +469,13 @@ def test_keyword_plan_requires_search_volume_backed_keyword():
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["keywords"] is False
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["keywords"] is True
     assert package["keyword_plan"]["search_volume_backed"] is False
     assert package["keyword_plan"]["primary_keyword_source"] == "unverified_fallback"
-    assert any("search-volume-backed keyword" in blocker for blocker in package["blockers"])
+    assert not any("search-volume-backed keyword" in blocker for blocker in package["blockers"])
+    assert any("search-volume-backed keyword" in warning for warning in package["warnings"])
+    assert any("search-volume-backed keyword" in warning for warning in package["market_risk"])
 
 
 def test_keyword_plan_uses_topvisor_positive_keyword_for_content_optimization():
@@ -646,20 +652,21 @@ def test_keyword_plan_classifies_scenario_and_pain_point_terms_from_verified_sou
     assert "лежанка для кошек для дома" in keyword_plan["listing_asset_usage"]["details"]
 
 
-def test_title_quality_requires_verified_core_keyword_at_the_front():
+def test_title_quality_keyword_position_warns_instead_of_blocking():
     product = make_product(
         title_ru_seo="Мягкая с бортиками 52 см лежанка для кошек",
     )
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["title_quality"] is False
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["title_quality"] is True
     assert package["title_quality"]["blocker_codes"] == ["title_primary_keyword_not_at_front"]
-    assert any("core keyword" in blocker.lower() for blocker in package["blockers"])
+    assert not any("core keyword" in blocker.lower() for blocker in package["blockers"])
+    assert any("core keyword" in warning.lower() for warning in package["warnings"])
 
 
-def test_audience_conflict_between_verified_keyword_and_title_blocks_listing():
+def test_audience_conflict_between_verified_keyword_and_title_warns_listing():
     product = make_product(
         title_ru_seo="Игрушка для кошек интерактивная с пером",
         rich_description=RU_DESCRIPTION.replace("лежанка для кошек", "игрушка для собак"),
@@ -676,10 +683,11 @@ def test_audience_conflict_between_verified_keyword_and_title_blocks_listing():
 
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False
-    assert package["gates"]["title_quality"] is False
+    assert package["ready_for_preflight"] is True
+    assert package["gates"]["title_quality"] is True
     assert "title_audience_conflicts_with_verified_keyword" in package["title_quality"]["blocker_codes"]
-    assert any("audience" in blocker.lower() for blocker in package["blockers"])
+    assert not any("audience" in blocker.lower() for blocker in package["blockers"])
+    assert any("audience" in warning.lower() for warning in package["warnings"])
 
 
 def test_professional_attributes_must_be_100_percent_complete():
@@ -1022,7 +1030,7 @@ def test_preflight_package_requires_ready_operational_package(tmp_path):
         build_preflight_package(product, tmp_path)
 
     assert exc.value.code == "operational_package_not_ready"
-    assert "Ozon market evidence" in exc.value.message
+    assert "Profit evidence" in exc.value.message
 
 
 def test_preflight_package_persists_operational_package_for_ready_product(tmp_path):
@@ -1070,13 +1078,20 @@ def test_preflight_package_persists_operational_package_for_ready_product(tmp_pa
         ),
     ],
 )
-def test_professional_gate_blocks_products_an_operator_would_not_list(case_name, product, failed_gate, blocker_text):
+def test_professional_gate_classifies_operator_risks(case_name, product, failed_gate, blocker_text):
     package = build_pre_listing_optimization_package(product)
 
-    assert package["ready_for_preflight"] is False, case_name
-    assert package["gates"][failed_gate] is False, case_name
-    assert any(blocker_text in blocker for blocker in package["blockers"]), case_name
-    assert package["diff_classification"] == "false_positive_recheck"
+    if failed_gate in {"market_demand", "competition", "conversion"}:
+        assert package["ready_for_preflight"] is True, case_name
+        assert package["gates"][failed_gate] is True, case_name
+        assert not any(blocker_text in blocker for blocker in package["blockers"]), case_name
+        assert any(blocker_text in warning for warning in package["warnings"]), case_name
+        assert package["diff_classification"] == "ready_to_list"
+    else:
+        assert package["ready_for_preflight"] is False, case_name
+        assert package["gates"][failed_gate] is False, case_name
+        assert any(blocker_text in blocker for blocker in package["blockers"]), case_name
+        assert package["diff_classification"] == "false_positive_recheck"
 
 
 def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps_good_products():
@@ -1102,8 +1117,8 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
                 product_updates={"id": 301},
                 market_updates={"search_count": 0, "seller_count": 0, "conversion_rate": 0, "market_avg_price": 0},
             ),
-            False,
-            "market_evidence",
+            True,
+            "operator_accept",
         ),
         (
             "no_market_2",
@@ -1111,20 +1126,20 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
                 product_updates={"id": 302},
                 market_updates={"search_count": 1200, "seller_count": 0, "conversion_rate": 0, "market_avg_price": 0},
             ),
-            False,
-            "market_evidence",
+            True,
+            "operator_accept",
         ),
         (
             "red_ocean_1",
             product_with_pipeline_updates(product_updates={"id": 401}, market_updates={"seller_count": 140}),
-            False,
-            "competition",
+            True,
+            "operator_accept",
         ),
         (
             "red_ocean_2",
             product_with_pipeline_updates(product_updates={"id": 402}, market_updates={"seller_count": 220}),
-            False,
-            "competition",
+            True,
+            "operator_accept",
         ),
         (
             "logistics_risk",
@@ -1162,7 +1177,7 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
         )
         assert package["ready_for_preflight"] is expected_ready, name
         if expected_ready:
-            assert package["diff_classification"] == "ready_to_list", name
+            assert package["diff_classification"] in {"ready_to_list", "needs_market_data"}, name
             assert package["operator_review"]["why_russian_user_needs_it"], name
             assert package["operator_review"]["why_now_can_sell"], name
             assert package["operator_review"]["why_we_can_compete"], name
@@ -1172,4 +1187,4 @@ def test_twelve_sample_operator_acceptance_matrix_filters_bad_products_and_keeps
             assert package["gates"][expected_gate] is False, name
 
     assert len(results) == 12
-    assert sum(1 for item in results if item["actual_ready"]) == 3
+    assert sum(1 for item in results if item["actual_ready"]) == 7

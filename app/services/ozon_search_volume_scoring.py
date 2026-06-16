@@ -71,11 +71,11 @@ def score_ozon_search_volume(
         warnings.append(message)
 
     if search_count <= 0 or "search_count" in missing_fields:
-        block("ozon_search_count_missing", "Ozon search count is missing from local market evidence.")
+        warn("ozon_search_count_missing", "Ozon search count is missing from local market evidence.")
         band = "missing"
         score = 0
     elif search_count < limits.minimum_search_count:
-        block(
+        warn(
             "ozon_search_volume_below_configured_minimum",
             f"Ozon search count {search_count} is below configured minimum {limits.minimum_search_count}.",
         )

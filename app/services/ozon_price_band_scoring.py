@@ -78,7 +78,7 @@ def score_ozon_price_band(
         warnings.append(message)
 
     if market_avg_price <= 0 or "market_avg_price" in missing_fields:
-        block("ozon_market_avg_price_missing", "Ozon market average price is missing from local market evidence.")
+        warn("ozon_market_avg_price_missing", "Ozon market average price is missing from local market evidence.")
     if sell_price_rub <= 0:
         block("ozon_sell_price_missing", "Local sell price is missing from pricing evidence.")
 
@@ -86,10 +86,14 @@ def score_ozon_price_band(
         ratio = 0.0
         band = "missing"
         score = 0
+    elif market_avg_price <= 0 or "ozon_market_avg_price_missing" in warning_codes:
+        ratio = 0.0
+        band = "missing"
+        score = 0
     else:
         ratio = round(sell_price_rub / market_avg_price, 2)
         if ratio < limits.min_market_ratio:
-            block(
+            warn(
                 "ozon_price_below_configured_market_band",
                 (
                     f"Ozon sell price {sell_price_rub:.0f} RUB is below configured market band "
@@ -99,7 +103,7 @@ def score_ozon_price_band(
             band = "too_low"
             score = limits.outlier_score
         elif ratio > limits.max_market_ratio:
-            block(
+            warn(
                 "ozon_price_above_configured_market_band",
                 (
                     f"Ozon sell price {sell_price_rub:.0f} RUB is above configured market band "

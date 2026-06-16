@@ -61,6 +61,13 @@ REQUIRED_COMPONENTS = (
     "content_difficulty",
 )
 
+SOFT_MARKET_COMPONENTS = {
+    "ozon_search_volume",
+    "ozon_competition",
+    "ozon_price_band",
+    "ozon_review_risk",
+}
+
 
 def _score(component: dict) -> int:
     try:
@@ -96,7 +103,10 @@ def score_blue_ocean(
     components = {name: component_evidence.get(name) or {} for name in REQUIRED_COMPONENTS}
     for name in REQUIRED_COMPONENTS:
         if not _passed(components[name]):
-            block(f"blue_ocean_{name}_failed", f"Blue ocean component {name} did not pass its local gate.")
+            if name in SOFT_MARKET_COMPONENTS:
+                warn(f"blue_ocean_{name}_failed", f"Blue ocean component {name} needs operator market review.")
+            else:
+                block(f"blue_ocean_{name}_failed", f"Blue ocean component {name} did not pass its local gate.")
 
     content_difficulty_score = _score(components["content_difficulty"])
     if content_difficulty_score > limits.max_content_difficulty_score:
@@ -127,7 +137,7 @@ def score_blue_ocean(
         weighted_score = max(0, weighted_score - round(limits.high_content_difficulty_penalty / 2))
 
     if not blocker_codes and weighted_score < limits.minimum_weighted_score:
-        block(
+        warn(
             "blue_ocean_weighted_score_below_configured_minimum",
             (
                 f"Blue ocean weighted score {weighted_score} is below configured minimum "
@@ -138,6 +148,9 @@ def score_blue_ocean(
     if blocker_codes:
         band = "blocked"
         score = limits.weak_score
+    elif warning_codes and weighted_score < limits.minimum_weighted_score:
+        band = "weak"
+        score = weighted_score
     elif weighted_score >= limits.strong_weighted_score:
         band = "strong"
         score = limits.strong_score

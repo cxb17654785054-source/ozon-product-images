@@ -42,18 +42,19 @@ def test_strong_blue_ocean_passes_with_weighted_evidence():
     assert result["warning_codes"] == []
 
 
-def test_weak_search_demand_blocks_blue_ocean():
+def test_weak_search_demand_warns_blue_ocean():
     result = score_blue_ocean(
         evidence(ozon_search_volume={"passed": False, "score": 40, "blocker_codes": ["ozon_search_volume_below_configured_minimum"]}),
         thresholds(),
     )
 
-    assert result["passed"] is False
-    assert result["blue_ocean_band"] == "blocked"
-    assert result["blocker_codes"] == ["blue_ocean_ozon_search_volume_failed"]
+    assert result["passed"] is True
+    assert result["blue_ocean_band"] == "acceptable"
+    assert result["blocker_codes"] == []
+    assert result["warning_codes"] == ["blue_ocean_ozon_search_volume_failed"]
 
 
-def test_saturated_competition_or_review_moat_blocks_blue_ocean():
+def test_saturated_competition_or_review_moat_warns_blue_ocean():
     result = score_blue_ocean(
         evidence(
             ozon_competition={"passed": False, "score": 30, "blocker_codes": ["ozon_competition_above_configured_maximum"]},
@@ -62,8 +63,9 @@ def test_saturated_competition_or_review_moat_blocks_blue_ocean():
         thresholds(),
     )
 
-    assert result["passed"] is False
-    assert result["blocker_codes"] == [
+    assert result["passed"] is True
+    assert result["blocker_codes"] == []
+    assert result["warning_codes"] == [
         "blue_ocean_ozon_competition_failed",
         "blue_ocean_ozon_review_risk_failed",
     ]
