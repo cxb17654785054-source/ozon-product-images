@@ -240,6 +240,27 @@ def _candidate_root_ids(product_facts: dict[str, Any], matcher_pairs: set[tuple[
     if any(term in text for term in pet_terms):
         roots.append(17028968)
 
+    feeding_dishes_terms = (
+        "feed",
+        "feeder",
+        "feeding",
+        "bowl",
+        "drinker",
+        "waterer",
+        "\u043a\u043e\u0440\u043c",
+        "\u043a\u043e\u0440\u043c\u0443\u0448",
+        "\u0430\u0432\u0442\u043e\u043a\u043e\u0440\u043c\u0443\u0448",
+        "\u043c\u0438\u0441",
+        "\u043f\u043e\u0438\u043b",
+    )
+    legacy_feeding_dishes_pairs = {
+        (17028968, 95166),
+        (17028968, 95170),
+        (17028968, 95244),
+    }
+    if any(term in text for term in feeding_dishes_terms) or matcher_pairs.intersection(legacy_feeding_dishes_pairs):
+        roots.append(17028673)
+
     result: list[int] = []
     for root in roots:
         if root not in result:

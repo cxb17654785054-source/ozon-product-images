@@ -221,6 +221,37 @@ def test_inherited_category_type_candidate_preserves_import_safety_risk_flag(tmp
     assert "import_safety_review_required" in candidates[0]["risk_flags"]
 
 
+def test_feeding_product_recalls_feeding_dishes_root_without_source_category(tmp_path):
+    _write_cache(tmp_path)
+    tree_path = tmp_path / "category_tree.json"
+    tree = json.loads(tree_path.read_text(encoding="utf-8"))
+    tree["categories"].append(
+        {
+            "description_category_id": 17028673,
+            "category_name": "Pet feeding dishes",
+            "types": [
+                {"type_id": 95183, "type_name": "Autofeeder"},
+                {"type_id": 95189, "type_name": "Pet bowl"},
+            ],
+        }
+    )
+    tree_path.write_text(json.dumps(tree, ensure_ascii=False), encoding="utf-8")
+
+    product_facts = {
+        **_product_facts(),
+        "ozon_category_id": None,
+        "keyword_ru": "pet autofeeder bowl",
+    }
+    pack = build_candidate_pack(product_facts, cache_dir=tmp_path, top_k=5, offline=True)
+    ranked_pairs = [
+        (candidate["description_category_id"], candidate["type_id"])
+        for candidate in pack["candidates"]
+    ]
+
+    assert 17028673 in pack["cache_inputs"]["root_description_category_ids"]
+    assert ranked_pairs[0] in {(17028673, 95183), (17028673, 95189)}
+
+
 def test_product_38_feeding_candidates_rank_before_pet_pad_candidate(tmp_path):
     _write_cache(tmp_path)
     tree_path = tmp_path / "category_tree.json"
