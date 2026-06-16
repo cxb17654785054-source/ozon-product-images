@@ -1,6 +1,6 @@
 # AI_HANDOFF_CURRENT.md - ozon-platform current handoff
 
-Last updated: 2026-06-14
+Last updated: 2026-06-17
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
@@ -21,6 +21,15 @@ Product 38 latest commercial decision (2026-06-16): latest daily_ops is `data\da
 - Product 38 local daily dry-run supports `--product-id 38`.
 - `daily_ops_report.json` and `daily_ops_report.md` include Product 38 and `manual_image_selection` status.
 - Product 38 daily report safety flags are all `false`.
+- **Category candidate pack（类目候选包）小闭环已完成**（2026-06-17）。
+  - 最新提交：`bfa8f8b fix: recall feeding category roots for candidate pack`
+  - Product 38 真实 CLI：`py -3.14 tools\build_ozon_category_candidate_pack.py --product-id 38 --top-k 10 --offline`
+  - roots 已包含：`[17028968, 17028673]`
+  - rank 1：`17028673/95183 Автокормушка`
+  - rank 8：`17028673/95189 Миска для животных`
+  - 仍保留安全标记：`import_safety_review_required`、`attribute_metadata_missing`
+  - `17028968/95238` 仍在 `rejected_blacklist_hits`
+  - 结论：类目候选结果只作为人工确认辅助，**不自动写入 DB**，最终上架类目由人工决策。
 
 ## Frozen / Do Not Advance Automatically
 
