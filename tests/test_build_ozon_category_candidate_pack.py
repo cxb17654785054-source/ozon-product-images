@@ -221,6 +221,42 @@ def test_inherited_category_type_candidate_preserves_import_safety_risk_flag(tmp
     assert "import_safety_review_required" in candidates[0]["risk_flags"]
 
 
+def test_product_38_feeding_candidates_rank_before_pet_pad_candidate(tmp_path):
+    _write_cache(tmp_path)
+    tree_path = tmp_path / "category_tree.json"
+    tree = json.loads(tree_path.read_text(encoding="utf-8"))
+    tree["categories"][0]["types"][0]["type_name"] = "Многоразовая пеленка для животных"
+    tree["categories"].append(
+        {
+            "description_category_id": 17028673,
+            "category_name": "Посуда для животных",
+            "types": [
+                {"type_id": 95183, "type_name": "Автокормушка"},
+                {"type_id": 95189, "type_name": "Миска для животных"},
+            ],
+        }
+    )
+    tree_path.write_text(json.dumps(tree, ensure_ascii=False), encoding="utf-8")
+
+    product_facts = {
+        **_product_facts(),
+        "ozon_category_id": 17028673,
+        "keyword_ru": "автокормушка миска для животных",
+    }
+    pack = build_candidate_pack(product_facts, cache_dir=tmp_path, top_k=5, offline=True)
+    ranked_pairs = [
+        (candidate["description_category_id"], candidate["type_id"])
+        for candidate in pack["candidates"]
+    ]
+    feeding_pairs = {(17028673, 95183), (17028673, 95189)}
+    pet_pad_pair = (17028968, 95166)
+
+    assert ranked_pairs[0] in feeding_pairs
+    assert min(ranked_pairs.index(pair) for pair in feeding_pairs if pair in ranked_pairs) < ranked_pairs.index(
+        pet_pad_pair
+    )
+
+
 def test_load_product_facts_reads_single_product_row_read_only(tmp_path):
     db_path = tmp_path / "ozon.db"
     _write_product_db(db_path)

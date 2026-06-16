@@ -32,8 +32,9 @@ PRODUCT_COLUMNS = (
 
 MATCH_TERMS = (
     ("pet_source_fact", ("pet", "animal", "cat", "dog", "宠物", "猫", "狗", "животн", "питом"), 24),
-    ("feeding_source_fact", ("feeder", "feed", "feeding", "корм", "кормуш", "喂食", "投食"), 28),
+    ("feeding_source_fact", ("feeder", "feed", "feeding", "корм", "кормуш", "喂食", "投食"), 44),
     ("bowl_source_fact", ("bowl", "мис", "碗", "慢食"), 24),
+    ("drinking_source_fact", ("drinker", "waterer", "поил", "饮水"), 30),
     ("toy_source_fact", ("toy", "игруш", "game", "play", "玩具", "互动", "益智"), 18),
     ("automatic_source_fact", ("automatic", "auto", "автомат", "авто", "自动"), 14),
     ("interactive_source_fact", ("interactive", "интерактив", "互动", "益智"), 12),
@@ -42,6 +43,7 @@ MATCH_TERMS = (
 NEGATIVE_TERMS = (
     ("human_kids_risk", ("детск", "child", "kids", "children", "儿童"), -25),
     ("home_storage_risk", ("storage", "box", "container", "home", "хранен", "короб", "家居", "收纳"), -18),
+    ("pet_hygiene_pad_risk", ("пелен", "diaper", "pee pad", "urine pad", "尿垫"), -35),
 )
 
 
@@ -362,8 +364,8 @@ def build_candidate_pack(
     candidates.sort(
         key=lambda item: (
             item["rejected_blacklist_hit"],
-            not item["attribute_metadata_available"],
             -int(item["score"]),
+            not item["attribute_metadata_available"],
             item["description_category_id"],
             item["type_id"],
         )
