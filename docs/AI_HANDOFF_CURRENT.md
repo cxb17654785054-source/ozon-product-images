@@ -8,6 +8,8 @@ Latest strategic roadmap: `docs/OZON_SEMI_AUTO_LISTING_AND_OPERATIONS_ROADMAP.md
 
 Product 38 is currently positioned as `high_risk_listing`（高风险测试上架）/链路跑通样品, not as a market-proven product. `market_avg_price` / `search_count` / `seller_count` / `conversion_rate` are soft evidence（软证据/风险提醒）and should not block dry-run（模拟运行）as hard blocker（硬阻断）by default.
 
+Product 38 latest commercial decision (2026-06-16): latest daily_ops is `data\daily_ops\PRODUCT-38-CODEX-20260616T1421Z`, latest preflight `run_id` is `LP-38-20260616141440`, and `blockers_count=7`. Market blockers have been downgraded to warnings / `market_risk`. Pricing review shows `sell_price_rub=0`, cost-plus suggested price about `1570-1613 RUB`, current `market_avg_price=300 RUB`, and `1613 RUB` is about `5.38x` the market average. Do not automatically write `sell_price_rub=1613`; pause Product 38 as a real priority sales SKU and keep it as `high_risk_listing` / preflight-daily chain test sample. Before any real sales attempt, recalibrate the market price band with identical or highly similar Ozon competitor samples.
+
 ---
 
 ## Closed State

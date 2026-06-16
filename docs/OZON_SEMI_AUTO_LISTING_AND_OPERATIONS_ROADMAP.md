@@ -147,6 +147,14 @@ Product 38 可以作为 `high_risk_listing`（高风险测试上架）和链路�
 
 Product 38 的价值在于帮助跑通 1688 采集到 Ozon 本地 dry-run 的完整安全链路，而不是证明它一定是低风险爆品。
 
+### Product 38 商业判断更新（2026-06-16）
+
+- 最新验证：latest daily_ops 为 `data\daily_ops\PRODUCT-38-CODEX-20260616T1421Z`，latest preflight `run_id`（预检运行编号）为 `LP-38-20260616141440`，`blockers_count=7`。
+- blocker 分级：market blockers（市场阻断项）已降级为 warnings（警告）/ `market_risk`（市场风险）。
+- 定价复核：`sell_price_rub=0`，cost-plus suggested price（成本加成建议售价）约 `1570-1613 RUB`，当前 `market_avg_price=300 RUB`，`1613 RUB` 约为市场均价 `5.38x`。
+- 商业结论：不建议自动写入 `sell_price_rub=1613`。Product 38 暂停作为真实优先销售商品推进，保留为 `high_risk_listing`（高风险链路样品）/ preflight-daily 链路测试样品。
+- 若后续要真实销售，必须先用同款或高度相似 Ozon 竞品样本重新校准市场价格带。
+
 ## 阶段路线
 
 ### 阶段 1：跑通安全上架链路
