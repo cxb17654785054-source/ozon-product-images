@@ -10,6 +10,8 @@ Product 38 is currently positioned as `high_risk_listing`（高风险测试上�
 
 Product 38 latest commercial decision (2026-06-16): latest daily_ops is `data\daily_ops\PRODUCT-38-CODEX-20260616T1421Z`, latest preflight `run_id` is `LP-38-20260616141440`, and `blockers_count=7`. Market blockers have been downgraded to warnings / `market_risk`. Pricing review shows `sell_price_rub=0`, cost-plus suggested price about `1570-1613 RUB`, current `market_avg_price=300 RUB`, and `1613 RUB` is about `5.38x` the market average. Do not automatically write `sell_price_rub=1613`; pause Product 38 as a real priority sales SKU and keep it as `high_risk_listing` / preflight-daily chain test sample. Before any real sales attempt, recalibrate the market price band with identical or highly similar Ozon competitor samples.
 
+Product 38 market evidence refresh plan is complete (2026-06-17): new local planning artifact is `data/product_38_market_evidence_refresh_plan.md`. The old `market_avg_price=300 RUB` is invalid/stale and must not be used for pricing because the keyword did not match Product 38, `price_samples=None`, category semantics did not match the slow-feeder bowl product, and the source is outdated. Correct Russian query candidates for the next refresh are `интерактивная кормушка для кошек и собак`, `миска для медленного кормления`, and `медленная кормушка для собак и кошек`. `sell_price_rub` remains `needs_human_decision`; do not auto-fill it from cost-plus or stale market average. The next step needs separate authorization for Ozon/CDP/Seller API read-only queries to generate fresh market evidence. Do not overwrite the old `operational_package.json`.
+
 ---
 
 ## Closed State
