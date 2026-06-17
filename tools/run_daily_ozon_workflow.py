@@ -96,6 +96,23 @@ def _positive_number(value: Any) -> float:
     return number if number > 0 else 0
 
 
+def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[str, Any]:
+    readiness = operational_package.get("draft_readiness")
+    if not isinstance(readiness, dict):
+        readiness = {}
+
+    return {
+        "draft_input_ready": bool(readiness.get("safe_for_preflight_draft_input")),
+        "pricing_ready": bool(readiness.get("safe_for_pricing")),
+        "listing_package_update_ready": bool(readiness.get("safe_for_listing_package_update")),
+        "market_avg_price_reusable": bool(readiness.get("market_avg_price_valid")),
+        "sell_price_rub_status": "ready" if readiness.get("sell_price_rub_ready") else "needs_human_decision",
+        "weight_g_status": "needs_confirmation" if readiness.get("weight_needs_confirmation") else "ready",
+        "blockers": list(readiness.get("blockers") or []),
+        "warnings": list(readiness.get("warnings") or []),
+    }
+
+
 def _build_product_readiness_overview(
     product_id: int,
     report_data: dict[str, Any],
@@ -140,6 +157,11 @@ def _build_product_readiness_overview(
     manual_competitors = operational_package.get("manual_competitors")
     if not isinstance(manual_competitors, list):
         manual_competitors = []
+    has_draft_readiness = isinstance(operational_package.get("draft_readiness"), dict)
+    draft_readiness_status = _build_draft_readiness_status(operational_package)
+    market_avg_price_reusable = _positive_number(market.get("market_avg_price")) > 0 and (
+        not has_draft_readiness or draft_readiness_status["market_avg_price_reusable"]
+    )
 
     missing_market = list(market.get("core_missing_fields") or market.get("missing_fields") or [])
     missing_pricing = list(pricing.get("pricing_input_missing") or [])
@@ -152,7 +174,7 @@ def _build_product_readiness_overview(
         missing_pricing.append("weight_g")
     if (
         "market_avg_price" in missing_market
-        or _positive_number(market.get("market_avg_price")) <= 0
+        or not market_avg_price_reusable
         or "market average price is missing" in blocker_text
     ):
         missing_pricing.append("market_avg_price")
@@ -208,9 +230,9 @@ def _build_product_readiness_overview(
             "manual_competitors_exists": bool(manual_competitors),
             "search_count_exists": _positive_number(market.get("search_count")) > 0,
             "seller_count_exists": _positive_number(market.get("seller_count")) > 0,
-            "market_avg_price_exists": _positive_number(market.get("market_avg_price")) > 0,
+            "market_avg_price_exists": market_avg_price_reusable,
             "missing_market_avg_price": "market_avg_price" in missing_market
-            or _positive_number(market.get("market_avg_price")) <= 0,
+            or not market_avg_price_reusable,
         },
         "pricing_status": {
             "pricing_ready": bool(pricing.get("pricing_ready")),
@@ -219,6 +241,7 @@ def _build_product_readiness_overview(
             "existing_sell_price_rub": pricing.get("existing_sell_price_rub"),
             "reason": pricing.get("reason"),
         },
+        "draft_readiness_status": draft_readiness_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,

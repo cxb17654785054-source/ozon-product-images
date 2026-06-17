@@ -266,7 +266,7 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
             "market_evidence": {
                 "search_count": 0,
                 "seller_count": 0,
-                "market_avg_price": 0,
+                "market_avg_price": 300,
                 "core_missing_fields": ["search_count", "seller_count", "market_avg_price"],
             },
             "pricing_readiness_evidence": {
@@ -275,6 +275,20 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
                 "suggested_price_rub": None,
                 "existing_sell_price_rub": 0,
                 "reason": "missing weight_g blocks reliable pricing suggestion",
+            },
+            "draft_readiness": {
+                "product_id": 38,
+                "safe_for_preflight_draft_input": True,
+                "safe_for_pricing": False,
+                "safe_for_listing_package_update": False,
+                "market_avg_price_valid": False,
+                "sell_price_rub_ready": False,
+                "weight_needs_confirmation": True,
+                "blockers": [
+                    "stale_market_avg_price_300_not_reusable",
+                    "sell_price_rub_needs_human_decision",
+                ],
+                "warnings": ["weight_g_needs_confirmation"],
             }
         },
     )
@@ -322,9 +336,18 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert overview["keyword_status"]["search_volume_backed"] is False
     assert overview["keyword_status"]["needs_search_volume_evidence"] is True
     assert overview["market_evidence_status"]["missing_market_avg_price"] is True
+    assert overview["market_evidence_status"]["market_avg_price_exists"] is False
     assert overview["pricing_status"]["pricing_ready"] is False
+    assert overview["pricing_status"]["existing_sell_price_rub"] == 0
     assert "weight_g" in overview["pricing_status"]["pricing_input_missing"]
     assert "market_avg_price" in overview["pricing_status"]["pricing_input_missing"]
+    assert overview["draft_readiness_status"]["draft_input_ready"] is True
+    assert overview["draft_readiness_status"]["pricing_ready"] is False
+    assert overview["draft_readiness_status"]["listing_package_update_ready"] is False
+    assert overview["draft_readiness_status"]["market_avg_price_reusable"] is False
+    assert overview["draft_readiness_status"]["sell_price_rub_status"] == "needs_human_decision"
+    assert overview["draft_readiness_status"]["weight_g_status"] == "needs_confirmation"
+    assert "stale_market_avg_price_300_not_reusable" in overview["draft_readiness_status"]["blockers"]
     assert overview["gate_status"]["dry_run_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["safety_status"]["safety_flags_all_false"] is True
