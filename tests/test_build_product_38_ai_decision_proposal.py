@@ -8,6 +8,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_ai_category_attribute_decision_package,
     build_ai_russian_listing_text_decision_package,
     build_controlled_listing_draft_input,
+    evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
     build_product_38_operator_review_export,
@@ -80,6 +81,10 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["guarded_dry_run_package"]["dry_run_ready"] is True
     assert "controlled_listing_draft_input" in proposal
     assert "guarded_dry_run_package" in proposal
+    assert "preflight_compatible_preview" in proposal
+    assert "auto_approval_gate" in proposal
+    assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
+    assert proposal["auto_approval_gate"]["execution_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
@@ -94,6 +99,67 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "stale_market_avg_price_300_not_reusable" not in proposal["readiness_gates"]["listing_flow_blockers"]
     assert proposal["readiness_gates"]["safe_for_listing_package_update"] is False
     assert proposal["readiness_gates"]["safe_for_preflight_draft_input"] is True
+
+
+def _complete_auto_approval_proposal() -> dict:
+    return {
+        "title_ru": "Миска-лабиринт для собак и кошек",
+        "description_ru": "Интерактивная миска для медленного кормления домашних животных.",
+        "keywords_ru": ["миска для собак", "медленное кормление"],
+        "price": {"sell_price_rub": 735.0},
+        "attributes": [{"attribute_id": 9048, "value": "Slow feeder bowl"}],
+        "preflight_compatible_preview": {
+            "preflight_payload_preview": {
+                "description_category_id": 17028673,
+                "type_id": 95189,
+                "name": "Миска-лабиринт для собак и кошек",
+                "description": "Интерактивная миска для медленного кормления домашних животных.",
+                "price": 735.0,
+                "currency_code": "RUB",
+            },
+        },
+        "auto_approval_evidence": {
+            "image_localization_status": "passed",
+            "main_image_generation_status": "passed",
+            "market_evidence_status": "passed",
+            "weight_logistics_evidence_status": "passed",
+            "category_type_confirmation_status": "passed",
+            "pricing_status": "passed",
+        },
+    }
+
+
+def test_product_38_auto_approval_blocks_missing_critical_fields():
+    gate = evaluate_product_38_auto_approval({"title_ru": "Миска"})
+
+    assert gate["approval_status"] == "BLOCKED"
+    assert gate["batch_auto_listing_candidate"] is False
+    assert gate["execution_allowed"] is False
+    assert gate["blocking_reasons"]
+
+
+def test_product_38_auto_approval_needs_review_when_evidence_is_incomplete():
+    proposal = _complete_auto_approval_proposal()
+    proposal["auto_approval_evidence"]["main_image_generation_status"] = "unknown"
+    proposal["warnings"] = ["operator should verify image selection"]
+
+    gate = evaluate_product_38_auto_approval(proposal)
+
+    assert gate["approval_status"] == "NEEDS_REVIEW"
+    assert gate["batch_auto_listing_candidate"] is False
+    assert gate["execution_allowed"] is False
+    assert "main_image_generation_status_not_passed" in gate["review_reasons"]
+    assert "warnings_present" in gate["review_reasons"]
+
+
+def test_product_38_auto_approval_can_auto_approve_quality_complete_proposal():
+    gate = evaluate_product_38_auto_approval(_complete_auto_approval_proposal())
+
+    assert gate["approval_status"] == "AUTO_APPROVED"
+    assert gate["batch_auto_listing_candidate"] is True
+    assert gate["execution_allowed"] is False
+    assert gate["blocking_reasons"] == []
+    assert gate["review_reasons"] == []
 
 
 def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):

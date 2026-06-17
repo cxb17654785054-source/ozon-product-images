@@ -1179,6 +1179,8 @@ def build_proposal(
     )
     proposal["controlled_listing_draft_input"] = build_controlled_listing_draft_input(proposal)
     proposal["guarded_dry_run_package"] = build_product_38_guarded_dry_run_package(proposal)
+    proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
+    proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1542,6 +1544,109 @@ def build_product_38_preflight_compatible_preview(proposal: dict) -> dict:
             "not_reading_image_binaries": True,
         },
         "execution_guard": execution_guard,
+    }
+
+
+def evaluate_product_38_auto_approval(proposal: dict) -> dict:
+    """Evaluate Product 38 batch auto-listing readiness without side effects."""
+    dry_run_payload = (
+        proposal.get("guarded_dry_run_package", {}).get("payload_preview")
+        or proposal.get("payload_preview")
+        or {}
+    )
+    preflight_preview = proposal.get("preflight_compatible_preview") or {}
+    preflight_payload = preflight_preview.get("preflight_payload_preview") or preflight_preview
+    price = proposal.get("price") or dry_run_payload.get("price") or {}
+    evidence = proposal.get("auto_approval_evidence") or {}
+
+    field_values = {
+        "title_ru": proposal.get("title_ru") or dry_run_payload.get("title_ru") or preflight_payload.get("name"),
+        "description_ru": (
+            proposal.get("description_ru")
+            or dry_run_payload.get("description_ru")
+            or preflight_payload.get("description")
+        ),
+        "keywords_ru": proposal.get("keywords_ru") or dry_run_payload.get("keywords_ru"),
+        "price.sell_price_rub": price.get("sell_price_rub") or preflight_payload.get("price"),
+        "attributes": proposal.get("attributes") or dry_run_payload.get("attributes"),
+        "preflight_compatible_preview": preflight_preview,
+    }
+    preflight_field_values = {
+        "description_category_id": preflight_payload.get("description_category_id"),
+        "type_id": preflight_payload.get("type_id"),
+        "name": preflight_payload.get("name"),
+        "description": preflight_payload.get("description"),
+        "price": preflight_payload.get("price"),
+        "currency_code": preflight_payload.get("currency_code"),
+    }
+
+    blocking_reasons = []
+    review_reasons = []
+    passed_checks = []
+
+    for field, value in field_values.items():
+        if value:
+            passed_checks.append(f"{field}_present")
+        else:
+            blocking_reasons.append(f"missing_{field}")
+
+    if preflight_preview:
+        for field, value in preflight_field_values.items():
+            if value:
+                passed_checks.append(f"preflight_{field}_present")
+            else:
+                blocking_reasons.append(f"missing_preflight_{field}")
+
+    required_evidence = {
+        "image_localization_status": "image_localization_status_not_passed",
+        "main_image_generation_status": "main_image_generation_status_not_passed",
+        "market_evidence_status": "market_evidence_status_not_passed",
+        "weight_logistics_evidence_status": "weight_logistics_evidence_status_not_passed",
+        "category_type_confirmation_status": "category_type_confirmation_status_not_passed",
+        "pricing_status": "pricing_status_not_passed",
+    }
+    for field, reason in required_evidence.items():
+        if evidence.get(field) == "passed":
+            passed_checks.append(f"{field}_passed")
+        else:
+            review_reasons.append(reason)
+
+    risk_signals = (
+        "review_required",
+        "needs_review",
+        "warnings",
+        "risk_flags",
+        "user_approval_required",
+        "approval_required_for",
+    )
+    for field in risk_signals:
+        if proposal.get(field):
+            review_reasons.append(f"{field}_present")
+
+    if blocking_reasons:
+        approval_status = "BLOCKED"
+        batch_auto_listing_candidate = False
+    elif review_reasons:
+        approval_status = "NEEDS_REVIEW"
+        batch_auto_listing_candidate = False
+    else:
+        approval_status = "AUTO_APPROVED"
+        batch_auto_listing_candidate = True
+
+    return {
+        "approval_status": approval_status,
+        "batch_auto_listing_candidate": batch_auto_listing_candidate,
+        "execution_allowed": False,
+        "blocking_reasons": blocking_reasons,
+        "review_reasons": review_reasons,
+        "passed_checks": passed_checks,
+        "safety_guards": {
+            "real_ozon_publish_blocked": True,
+            "db_write_blocked": True,
+            "artifact_write_blocked": True,
+            "external_api_blocked": True,
+            "ai_ocr_vision_blocked": True,
+        },
     }
 
 
