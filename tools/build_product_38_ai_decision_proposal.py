@@ -1596,12 +1596,55 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--attribute-path", type=Path, default=DEFAULT_ATTRIBUTE_DRAFT_PATH)
     parser.add_argument("--listing-fields-path", type=Path, default=DEFAULT_LISTING_FIELDS_PATH)
+    parser.add_argument("--export-operator-review", action="store_true", help="Export operator review package to file")
+    parser.add_argument("--output", type=Path, help="Output file path for operator review export")
     args = parser.parse_args(argv)
 
     proposal = build_proposal(
         attribute_path=args.attribute_path,
         listing_fields_path=args.listing_fields_path,
     )
+
+    if args.export_operator_review:
+        # Generate operator review export
+        export = build_product_38_operator_review_export(proposal)
+
+        # Add images summary (safe read-only check)
+        images_summary = {
+            "images_ready_for_review": False,
+            "reason": "image_status_not_checked_in_this_export",
+        }
+        # Try to read local image selector result if available
+        image_selector_path = Path("data/collection_images/38/image_selector_result.json")
+        if image_selector_path.exists():
+            try:
+                image_selector_data = json.loads(image_selector_path.read_text(encoding="utf-8"))
+                if isinstance(image_selector_data, dict):
+                    selected_count = image_selector_data.get("selected_count", 0)
+                    images_summary = {
+                        "images_ready_for_review": selected_count > 0,
+                        "manual_selection_recognized": True,
+                        "selected_count": selected_count,
+                        "reason": "Local image selector result found",
+                    }
+            except Exception:
+                pass  # Keep default images_summary
+
+        export["images_summary"] = images_summary
+
+        # Determine output path
+        if args.output:
+            output_path = args.output
+        else:
+            output_path = Path("data/operator_acceptance/product_38_guarded_dry_run_review.json")
+
+        # Write file (safe, only to explicit path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(export, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Operator review export written to: {output_path}")
+        return 0
+
+    # Default: print proposal to stdout
     print(json.dumps(proposal, ensure_ascii=False, indent=2))
     return 0
 
