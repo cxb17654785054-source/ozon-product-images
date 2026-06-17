@@ -89,6 +89,8 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "ozon_main_image_generation_plan" in proposal
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
+    assert "image_localization_planned_only" in proposal["auto_approval_gate"]["review_reasons"]
+    assert "ozon_main_image_generation_planned_only" in proposal["auto_approval_gate"]["review_reasons"]
     assert proposal["image_localization_plan"]["status"] == "PLANNED_ONLY"
     assert proposal["image_localization_plan"]["execution_allowed"] is False
     assert proposal["ozon_main_image_generation_plan"]["status"] == "PLANNED_ONLY"

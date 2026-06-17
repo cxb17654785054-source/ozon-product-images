@@ -1180,9 +1180,9 @@ def build_proposal(
     proposal["controlled_listing_draft_input"] = build_controlled_listing_draft_input(proposal)
     proposal["guarded_dry_run_package"] = build_product_38_guarded_dry_run_package(proposal)
     proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
-    proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
     proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
     proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
+    proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1748,6 +1748,14 @@ def evaluate_product_38_auto_approval(proposal: dict) -> dict:
             passed_checks.append(f"{field}_passed")
         else:
             review_reasons.append(reason)
+
+    image_localization_plan = proposal.get("image_localization_plan") or {}
+    if image_localization_plan.get("status") == "PLANNED_ONLY":
+        review_reasons.append("image_localization_planned_only")
+
+    ozon_main_image_generation_plan = proposal.get("ozon_main_image_generation_plan") or {}
+    if ozon_main_image_generation_plan.get("status") == "PLANNED_ONLY":
+        review_reasons.append("ozon_main_image_generation_planned_only")
 
     risk_signals = (
         "review_required",
