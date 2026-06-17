@@ -219,6 +219,11 @@ def _build_ai_decision_proposal_status(
         "forbidden_reuse": list(proposal.get("forbidden_reuse") or []),
         "safe_to_write_db": bool(proposal.get("safe_to_write_db")),
         "safe_to_publish": bool(proposal.get("safe_to_publish")),
+        "guarded_dry_run_ready": bool(proposal.get("guarded_dry_run_ready")),
+        "publish_allowed": bool(proposal.get("publish_allowed")),
+        "db_write_allowed": bool(proposal.get("db_write_allowed")),
+        "external_api_allowed": bool(proposal.get("external_api_allowed")),
+        "operator_next_step": proposal.get("operator_next_step"),
     }
 
 

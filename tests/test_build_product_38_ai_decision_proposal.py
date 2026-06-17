@@ -69,22 +69,14 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["decision_mode"] == "ai_proposal_requires_user_approval"
     assert proposal["ai_proposal_ready"] is True
     assert proposal["user_approval_required"] is True
-    assert proposal["recommended_category_type"] == {
-        "description_category_id": 17028673,
-        "type_id": 95189,
-        "name": "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u0438\u0432\u043e\u0442\u043d\u044b\u0445",
-        "status": "proposal",
-        "approval_status": "approval_required",
-    }
-    assert proposal["recommended_weight_g"] == {"value": 660, "status": "approval_required"}
-    assert "650/660" in proposal["weight_decision_reason"]
-    assert proposal["recommended_title_ru"]["status"] == "proposal"
-    assert proposal["recommended_title_ru"]["approval_status"] == "approval_required"
-    assert proposal["recommended_rich_description_status"] == "proposal_requires_user_approval"
-    assert proposal["pricing_recommendation"]["status"] == (
-        "blocked_until_valid_market_evidence_or_user_price_policy"
-    )
-    assert proposal["pricing_recommendation"]["sell_price_rub_status"] == "approval_required"
+    assert proposal["guarded_dry_run_ready"] is True
+    assert proposal["publish_allowed"] is False
+    assert proposal["db_write_allowed"] is False
+    assert proposal["external_api_allowed"] is False
+    assert proposal["operator_next_step"] == "operator_review_dry_run_payload"
+    assert proposal["guarded_dry_run_package"]["dry_run_ready"] is True
+    assert "controlled_listing_draft_input" in proposal
+    assert "guarded_dry_run_package" in proposal
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

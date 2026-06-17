@@ -1178,6 +1178,16 @@ def build_proposal(
         proposal, local_sell_price_proposal, ai_category_package, ai_russian_text_package
     )
     proposal["controlled_listing_draft_input"] = build_controlled_listing_draft_input(proposal)
+    proposal["guarded_dry_run_package"] = build_product_38_guarded_dry_run_package(proposal)
+
+    # Add overview fields for direct visibility
+    dry_run_pkg = proposal["guarded_dry_run_package"]
+    proposal["guarded_dry_run_ready"] = dry_run_pkg.get("dry_run_ready", False)
+    proposal["publish_allowed"] = False
+    proposal["db_write_allowed"] = False
+    proposal["external_api_allowed"] = False
+    proposal["operator_next_step"] = dry_run_pkg.get("next_step", "operator_review_dry_run_payload")
+
     return proposal
 
 
