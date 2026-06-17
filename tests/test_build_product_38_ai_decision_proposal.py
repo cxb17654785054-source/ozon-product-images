@@ -5,6 +5,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_gate,
     build_proposal,
     main,
+    validate_approval_decision_input,
 )
 
 
@@ -199,6 +200,98 @@ def test_product_38_approval_decision_ledger_is_record_only(tmp_path):
     assert '"safe_to_write_db": true' not in serialized_ledger
     assert '"safe_to_publish": true' not in serialized_ledger
     assert '"can_continue": true' not in serialized_ledger
+
+
+def test_product_38_approval_decision_input_validator_normalizes_record_only_approve(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+
+    result = validate_approval_decision_input(
+        {
+            "product_id": 38,
+            "approval_item_id": "approve_weight_g_660",
+            "decision": "approve",
+            "decided_by": "user",
+            "rationale": "Accept AI recommendation for 660g.",
+            "execution_allowed": False,
+        },
+        gate,
+    )
+
+    assert result["valid"] is True
+    assert result["errors"] == []
+    assert result["normalized_decision"] == {
+        "product_id": 38,
+        "approval_item_id": "approve_weight_g_660",
+        "decision": "approve",
+        "decided_by": "user",
+        "rationale": "Accept AI recommendation for 660g.",
+        "execution_allowed": False,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "can_continue": False,
+        "record_only": True,
+    }
+
+
+def test_product_38_approval_decision_input_validator_rejects_invalid_inputs(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+
+    cases = [
+        (
+            {
+                "product_id": 38,
+                "approval_item_id": "approve_weight_g_660",
+                "decision": "execute",
+                "execution_allowed": False,
+            },
+            "invalid_decision",
+        ),
+        (
+            {
+                "product_id": 38,
+                "approval_item_id": "unknown_item",
+                "decision": "approve",
+                "execution_allowed": False,
+            },
+            "unknown_approval_item_id",
+        ),
+        (
+            {
+                "product_id": 38,
+                "approval_item_id": "approve_weight_g_660",
+                "decision": "approve",
+                "execution_allowed": True,
+            },
+            "execution_allowed_must_be_false",
+        ),
+        (
+            {
+                "product_id": 7,
+                "approval_item_id": "approve_weight_g_660",
+                "decision": "approve",
+                "execution_allowed": False,
+            },
+            "invalid_product_id",
+        ),
+    ]
+
+    for payload, expected_error in cases:
+        result = validate_approval_decision_input(payload, gate)
+
+        assert result["valid"] is False
+        assert expected_error in result["errors"]
+        assert expected_error in result["reason"]
+        assert result["normalized_decision"] is None
 
 
 def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):

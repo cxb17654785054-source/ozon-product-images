@@ -146,6 +146,62 @@ def build_approval_decision_ledger(gate: dict, decisions: list[dict]) -> dict:
     }
 
 
+def _approval_item_ids(gate: dict) -> set[str]:
+    approval_items = gate.get("approval_items")
+    if not isinstance(approval_items, list):
+        return set()
+    item_ids: set[str] = set()
+    for item in approval_items:
+        if not isinstance(item, dict):
+            continue
+        item_id = item.get("approval_item_id") or item.get("id")
+        if item_id:
+            item_ids.add(str(item_id))
+    return item_ids
+
+
+def validate_approval_decision_input(payload: dict, gate: dict) -> dict:
+    """Validate a Product 38 approval decision input without enabling execution."""
+    errors: list[str] = []
+    product_id = payload.get("product_id")
+    approval_item_id = payload.get("approval_item_id")
+    decision = payload.get("decision")
+
+    if product_id != PRODUCT_ID:
+        errors.append("invalid_product_id")
+    if decision not in APPROVAL_DECISIONS:
+        errors.append("invalid_decision")
+    if str(approval_item_id) not in _approval_item_ids(gate):
+        errors.append("unknown_approval_item_id")
+    if payload.get("execution_allowed") is not False:
+        errors.append("execution_allowed_must_be_false")
+
+    if errors:
+        return {
+            "valid": False,
+            "errors": errors,
+            "reason": "; ".join(errors),
+            "normalized_decision": None,
+        }
+
+    return {
+        "valid": True,
+        "errors": [],
+        "normalized_decision": {
+            "product_id": PRODUCT_ID,
+            "approval_item_id": str(approval_item_id),
+            "decision": decision,
+            "decided_by": payload.get("decided_by"),
+            "rationale": payload.get("rationale"),
+            "execution_allowed": False,
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "can_continue": False,
+            "record_only": True,
+        },
+    }
+
+
 def build_proposal(
     attribute_path: Path | str = DEFAULT_ATTRIBUTE_DRAFT_PATH,
     listing_fields_path: Path | str = DEFAULT_LISTING_FIELDS_PATH,
