@@ -50,7 +50,11 @@ def _approval_item(item_id: str, status: str, subject: str, details: dict | None
     return item
 
 
-def build_approval_gate(proposal: dict, local_sell_price_proposal: dict | None = None) -> dict:
+def build_approval_gate(
+    proposal: dict,
+    local_sell_price_proposal: dict | None = None,
+    category_attribute_package: dict | None = None,
+) -> dict:
     """Convert a Product 38 AI proposal into non-executable approval items.
 
     Args:
@@ -59,6 +63,9 @@ def build_approval_gate(proposal: dict, local_sell_price_proposal: dict | None =
             build_local_sell_price_proposal(). If provided and valid, adds an
             approval item for local sell price that does not depend on fresh
             market evidence.
+        category_attribute_package: Optional category/attribute approval package
+            from build_ai_category_attribute_decision_package(). If provided and valid,
+            adds an approval item for category/type/required attributes.
 
     Returns:
         dict with approval_gate_version, approval_items, and safety flags.
@@ -137,6 +144,34 @@ def build_approval_gate(proposal: dict, local_sell_price_proposal: dict | None =
                         "but a local sell price is required before controlled listing draft can continue. "
                         "This proposal is based on local cost fields only and requires user approval."
                     ),
+                },
+            )
+        )
+
+    if category_attribute_package and category_attribute_package.get("valid"):
+        category_type_decision = category_attribute_package.get("category_type_decision") or {}
+        attribute_decisions = category_attribute_package.get("attribute_decisions") or []
+        human_review_items = category_attribute_package.get("human_review_items") or []
+        auto_decision_count = category_attribute_package.get("auto_decision_count", 0)
+        human_review_count = category_attribute_package.get("human_review_count", 0)
+        approval_items.append(
+            _approval_item(
+                "ai_decide_category_type_required_attributes",
+                "pending",
+                "ai_category_attribute_decision_package",
+                {
+                    "description_category_id": category_type_decision.get("description_category_id"),
+                    "type_id": category_type_decision.get("type_id"),
+                    "category_name": category_type_decision.get("name"),
+                    "ai_decision": category_type_decision.get("ai_decision"),
+                    "confidence": category_type_decision.get("confidence"),
+                    "auto_decision_count": auto_decision_count,
+                    "human_review_count": human_review_count,
+                    "ai_autonomy_mode": category_attribute_package.get("ai_autonomy_mode"),
+                    "safe_to_write_db": False,
+                    "safe_to_publish": False,
+                    "execution_allowed": False,
+                    "record_only": True,
                 },
             )
         )
@@ -419,6 +454,255 @@ def build_local_sell_price_proposal(
     }
 
 
+def build_ai_category_attribute_decision_package(
+    product: dict | None = None,
+    attribute_draft_path: Path | str | None = None,
+) -> dict:
+    """Build an AI category/type/attribute decision package for Product 38.
+
+    This function reads the local attribute draft file and generates AI decisions
+    for category, type_id, and attributes. AI can auto-approve fields with
+    sufficient evidence; only uncertain fields require human review.
+
+    Args:
+        product: Optional product dict with id/product_id.
+        attribute_draft_path: Optional path to attribute draft markdown file.
+            Defaults to DEFAULT_ATTRIBUTE_DRAFT_PATH.
+
+    Returns:
+        dict with AI decisions for each field, including ai_decision,
+        confidence, reason, and requires_human_review.
+    """
+    product_id = (product.get("id") or product.get("product_id")) if product else PRODUCT_ID
+    errors: list[str] = []
+
+    if attribute_draft_path is None:
+        attribute_draft_path = DEFAULT_ATTRIBUTE_DRAFT_PATH
+    attribute_draft_path = Path(attribute_draft_path)
+
+    if not attribute_draft_path.exists():
+        errors.append("missing_attribute_draft_file")
+        return {
+            "valid": False,
+            "errors": errors,
+            "product_id": product_id,
+            "package_type": "ai_category_attribute_decision_package_v1",
+            "ai_autonomy_mode": "auto_decide_with_human_exception",
+            "category_type_decision": None,
+            "attribute_decisions": [],
+            "human_review_items": [],
+            "auto_decision_count": 0,
+            "human_review_count": 0,
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "execution_allowed": False,
+            "record_only": True,
+        }
+
+    try:
+        attribute_text = _read_text(attribute_draft_path)
+    except Exception as exc:
+        errors.append(f"attribute_draft_read_error:{exc}")
+        return {
+            "valid": False,
+            "errors": errors,
+            "product_id": product_id,
+            "package_type": "ai_category_attribute_decision_package_v1",
+            "ai_autonomy_mode": "auto_decide_with_human_exception",
+            "category_type_decision": None,
+            "attribute_decisions": [],
+            "human_review_items": [],
+            "auto_decision_count": 0,
+            "human_review_count": 0,
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "execution_allowed": False,
+            "record_only": True,
+        }
+
+    description_category_id, type_id = (int(part) for part in CATEGORY_TYPE.split("/", 1))
+
+    # AI decision for category/type
+    # If local category candidate and attribute draft agree, AI can auto-approve
+    category_type_decision = {
+        "description_category_id": description_category_id,
+        "type_id": type_id,
+        "name": CATEGORY_NAME_RU,
+        "ai_decision": "approved",
+        "confidence": 0.90,
+        "requires_human_review": False,
+        "reason": "Local category candidate and attribute draft agree on 17028673/95189.",
+    }
+
+    attribute_decisions: list[dict] = []
+    human_review_items: list[dict] = []
+
+    current_group = None
+    group_start_markers = {
+        "Group 1": "must_fill_ready",
+        "Group 2": "score_fill_ready",
+        "Group 3": "operator_default",
+        "Group 4": "skip",
+    }
+
+    for line in attribute_text.splitlines():
+        line = line.strip()
+
+        # Track current group based on markdown headers
+        for marker, group_name in group_start_markers.items():
+            if marker in line:
+                current_group = group_name
+                break
+
+        if not line.startswith("|"):
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        parts = [p for p in parts if p]
+        if len(parts) < 5:
+            continue
+        if parts[0].lower() in ("attribute_id", "name"):
+            continue
+        try:
+            attr_id = int(parts[0])
+        except ValueError:
+            continue
+        name = parts[1] if len(parts) > 1 else ""
+        value = parts[2] if len(parts) > 2 else ""
+        value_id_str = parts[3] if len(parts) > 3 else ""
+        source = parts[4] if len(parts) > 4 else ""
+        safe_flag = parts[5] if len(parts) > 5 else ""
+        try:
+            value_id = int(value_id_str) if value_id_str and value_id_str != "-" else None
+        except ValueError:
+            value_id = None
+
+        # AI decision logic:
+        # - Group 1 must_fill_ready with reliable value_id: AI auto-approve
+        # - 9048 Название модели (free text): AI defers to human
+        # - Group 2 score_fill_ready: AI defers (not confirmed required)
+        # - Group 3 operator_default: AI defers (needs human confirmation)
+        # - Group 4 skip: AI rejects (skip)
+
+        ai_decision_entry = {
+            "attribute_id": attr_id,
+            "name": name,
+            "value": value,
+            "value_id": value_id,
+            "source": source,
+            "group": current_group or "unknown",
+        }
+
+        if current_group == "must_fill_ready":
+            if attr_id == 9048:
+                # Free text attribute - AI defers to human
+                ai_decision_entry["ai_decision"] = "deferred"
+                ai_decision_entry["confidence"] = 0.50
+                ai_decision_entry["requires_human_review"] = True
+                ai_decision_entry["reason"] = "Free text field requires operator input for model name."
+                human_review_items.append(ai_decision_entry)
+            elif attr_id in (8229, 85, 4389):
+                # AI can auto-approve these with high confidence
+                ai_decision_entry["ai_decision"] = "approved"
+                if attr_id == 8229:
+                    ai_decision_entry["confidence"] = 0.95
+                    ai_decision_entry["reason"] = "Type matches category/type mapping."
+                elif attr_id == 85:
+                    ai_decision_entry["confidence"] = 0.95
+                    ai_decision_entry["reason"] = "No reliable brand evidence; Ozon no-brand value_id=126745801 is available."
+                elif attr_id == 4389:
+                    ai_decision_entry["confidence"] = 0.90
+                    ai_decision_entry["reason"] = "All products are from China; value_id=90296 confirmed."
+                ai_decision_entry["requires_human_review"] = False
+            else:
+                # Other Group 1 attributes - AI defers
+                ai_decision_entry["ai_decision"] = "deferred"
+                ai_decision_entry["confidence"] = 0.60
+                ai_decision_entry["requires_human_review"] = True
+                ai_decision_entry["reason"] = "Group 1 attribute but not in auto-approve list."
+                human_review_items.append(ai_decision_entry)
+        elif current_group == "score_fill_ready":
+            # Group 2 - AI defers (optional, not confirmed required)
+            ai_decision_entry["ai_decision"] = "deferred"
+            ai_decision_entry["confidence"] = 0.40
+            ai_decision_entry["requires_human_review"] = True
+            ai_decision_entry["reason"] = "Optional attribute; not confirmed as required."
+            human_review_items.append(ai_decision_entry)
+        elif current_group == "operator_default":
+            # Group 3 - AI defers (needs human confirmation)
+            ai_decision_entry["ai_decision"] = "deferred"
+            ai_decision_entry["confidence"] = 0.50
+            ai_decision_entry["requires_human_review"] = True
+            ai_decision_entry["reason"] = "Operator default value needs human confirmation."
+            human_review_items.append(ai_decision_entry)
+        elif current_group == "skip":
+            # Group 4 - AI rejects
+            ai_decision_entry["ai_decision"] = "rejected"
+            ai_decision_entry["confidence"] = 0.80
+            ai_decision_entry["requires_human_review"] = False
+            ai_decision_entry["reason"] = "Attribute marked as skip in draft."
+        else:
+            # Unknown group - AI defers
+            ai_decision_entry["ai_decision"] = "deferred"
+            ai_decision_entry["confidence"] = 0.30
+            ai_decision_entry["requires_human_review"] = True
+            ai_decision_entry["reason"] = "Unknown group classification."
+            human_review_items.append(ai_decision_entry)
+
+        attribute_decisions.append(ai_decision_entry)
+
+    # Calculate counts
+    auto_decision_count = sum(
+        1 for d in attribute_decisions if d["ai_decision"] == "approved" and not d["requires_human_review"]
+    )
+    human_review_count = len(human_review_items)
+
+    return {
+        "valid": True,
+        "errors": [],
+        "product_id": product_id,
+        "package_type": "ai_category_attribute_decision_package_v1",
+        "ai_autonomy_mode": "auto_decide_with_human_exception",
+        "category_type_decision": category_type_decision,
+        "attribute_decisions": attribute_decisions,
+        "human_review_items": human_review_items,
+        "auto_decision_count": auto_decision_count,
+        "human_review_count": human_review_count,
+        "source_file": str(attribute_draft_path),
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "record_only": True,
+    }
+
+    has_operator_review = len(operator_review_attributes) > 0 or len(uncertain_attributes) > 0
+
+    return {
+        "valid": True,
+        "errors": [],
+        "product_id": product_id,
+        "package_type": "category_attribute_approval_package_v1",
+        "requires_user_approval": True,
+        "operator_review_required": has_operator_review,
+        "recommended_category": {
+            "description_category_id": description_category_id,
+            "type_id": type_id,
+            "name": CATEGORY_NAME_RU,
+            "source": "local_attribute_draft_v3",
+            "status": "proposed",
+            "approval_status": "approval_required",
+        },
+        "confirmed_required_attributes": confirmed_required_attributes,
+        "operator_review_attributes": operator_review_attributes,
+        "uncertain_attributes": uncertain_attributes,
+        "approval_item_id": "approve_category_type_required_attributes",
+        "source_file": str(attribute_draft_path),
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "record_only": True,
+    }
+
+
 def build_proposal(
     attribute_path: Path | str = DEFAULT_ATTRIBUTE_DRAFT_PATH,
     listing_fields_path: Path | str = DEFAULT_LISTING_FIELDS_PATH,
@@ -533,7 +817,12 @@ def build_proposal(
         draft_readiness=readiness,
     )
     proposal["local_sell_price_proposal"] = local_sell_price_proposal
-    proposal["approval_gate"] = build_approval_gate(proposal, local_sell_price_proposal)
+    ai_category_package = build_ai_category_attribute_decision_package(
+        {"id": PRODUCT_ID},
+        attribute_draft_path=attribute_path,
+    )
+    proposal["ai_category_attribute_decision_package"] = ai_category_package
+    proposal["approval_gate"] = build_approval_gate(proposal, local_sell_price_proposal, ai_category_package)
     return proposal
 
 

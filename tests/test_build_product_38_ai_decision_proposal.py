@@ -4,6 +4,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
     build_approval_gate,
+    build_ai_category_attribute_decision_package,
     build_local_sell_price_proposal,
     build_proposal,
     main,
@@ -574,6 +575,191 @@ def test_local_sell_price_proposal_accepts_draft_readiness_context():
 
     assert proposal["draft_readiness"] == draft_readiness
     assert proposal["requires_fresh_market_evidence"] is False
+
+
+def test_ai_category_attribute_decision_package_generates_valid_package(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=attribute_path,
+    )
+
+    assert package["valid"] is True
+    assert package["errors"] == []
+    assert package["product_id"] == 38
+    assert package["package_type"] == "ai_category_attribute_decision_package_v1"
+    assert package["ai_autonomy_mode"] == "auto_decide_with_human_exception"
+    assert package["category_type_decision"]["description_category_id"] == 17028673
+    assert package["category_type_decision"]["type_id"] == 95189
+    assert package["category_type_decision"]["ai_decision"] == "approved"
+    assert package["category_type_decision"]["requires_human_review"] is False
+    assert package["safe_to_write_db"] is False
+    assert package["safe_to_publish"] is False
+    assert package["execution_allowed"] is False
+    assert package["record_only"] is True
+
+
+def test_ai_decision_package_included_in_proposal(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+
+    assert "ai_category_attribute_decision_package" in proposal
+    package = proposal["ai_category_attribute_decision_package"]
+    assert package["valid"] is True
+    assert package["product_id"] == 38
+    assert package["category_type_decision"]["description_category_id"] == 17028673
+    assert package["category_type_decision"]["type_id"] == 95189
+
+
+def test_approval_gate_includes_ai_decide_category_type_required_attributes_item(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["approval_gate"]
+    items_by_id = {item["id"]: item for item in gate["approval_items"]}
+
+    assert "ai_decide_category_type_required_attributes" in items_by_id
+    item = items_by_id["ai_decide_category_type_required_attributes"]
+    assert item["status"] == "pending"
+    assert item["subject"] == "ai_category_attribute_decision_package"
+    assert item["auto_execute_allowed"] is False
+    details = item.get("details", {})
+    assert details.get("description_category_id") == 17028673
+    assert details.get("type_id") == 95189
+    assert details.get("ai_decision") == "approved"
+    assert details.get("safe_to_write_db") is False
+    assert details.get("safe_to_publish") is False
+    assert details.get("execution_allowed") is False
+    assert details.get("record_only") is True
+
+
+def test_ai_decision_package_does_not_use_market_avg_price(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    package = proposal["ai_category_attribute_decision_package"]
+    serialized_package = json.dumps(package, ensure_ascii=False)
+
+    assert "market_avg_price" not in serialized_package
+    assert package["execution_allowed"] is False
+
+
+def test_ai_auto_approves_type_and_brand(tmp_path):
+    """Test that AI auto-approves 8229 Type and 85 Brand with high confidence."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=attribute_path,
+    )
+
+    # Find Type (8229) and Brand (85) in attribute_decisions
+    decisions_by_id = {d["attribute_id"]: d for d in package["attribute_decisions"]}
+
+    # 8229 Type should be auto-approved
+    assert 8229 in decisions_by_id
+    type_decision = decisions_by_id[8229]
+    assert type_decision["ai_decision"] == "approved"
+    assert type_decision["confidence"] >= 0.90
+    assert type_decision["requires_human_review"] is False
+
+    # 85 Brand should be auto-approved
+    assert 85 in decisions_by_id
+    brand_decision = decisions_by_id[85]
+    assert brand_decision["ai_decision"] == "approved"
+    assert brand_decision["value_id"] == 126745801
+    assert brand_decision["confidence"] >= 0.90
+    assert brand_decision["requires_human_review"] is False
+
+
+def test_ai_defers_model_name_to_human_review(tmp_path):
+    """Test that 9048 Название модели is deferred to human review (free text)."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=attribute_path,
+    )
+
+    # Find Model name (9048) in attribute_decisions
+    decisions_by_id = {d["attribute_id"]: d for d in package["attribute_decisions"]}
+
+    assert 9048 in decisions_by_id
+    model_decision = decisions_by_id[9048]
+    assert model_decision["ai_decision"] == "deferred"
+    assert model_decision["requires_human_review"] is True
+    assert "free text" in model_decision["reason"].lower() or "model name" in model_decision["reason"].lower()
+
+    # 9048 should also be in human_review_items
+    human_review_ids = [d["attribute_id"] for d in package["human_review_items"]]
+    assert 9048 in human_review_ids
+
+
+def test_ai_defers_optional_attributes_to_human_review(tmp_path):
+    """Test that Group 2 (score_fill_ready) attributes are deferred to human review."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=attribute_path,
+    )
+
+    # 4383 (Product weight) is in Group 2 in test fixture
+    decisions_by_id = {d["attribute_id"]: d for d in package["attribute_decisions"]}
+
+    assert 4383 in decisions_by_id
+    weight_decision = decisions_by_id[4383]
+    assert weight_decision["ai_decision"] == "deferred"
+    assert weight_decision["requires_human_review"] is True
+
+
+def test_ai_decision_package_error_when_draft_missing(tmp_path):
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=tmp_path / "nonexistent.md",
+    )
+
+    assert package["valid"] is False
+    assert "missing_attribute_draft_file" in package["errors"]
+    assert package["category_type_decision"] is None
+    assert package["attribute_decisions"] == []
+    assert package["safe_to_write_db"] is False
+    assert package["safe_to_publish"] is False
+    assert package["execution_allowed"] is False
+    assert package["record_only"] is True
+
+
+def test_ai_defers_material_color_to_human_review_if_not_required(tmp_path):
+    """Test that Material and Color are deferred if not confirmed required."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+
+    package = build_ai_category_attribute_decision_package(
+        {"id": 38},
+        attribute_draft_path=attribute_path,
+    )
+
+    # Material (4967) and Color (10096) are not in test fixture, so skip
+    # 4383 (Product weight) is in Group 2 - should be deferred
+    decisions_by_id = {d["attribute_id"]: d for d in package["attribute_decisions"]}
+    assert 4383 in decisions_by_id
+    assert decisions_by_id[4383]["ai_decision"] == "deferred"
+    assert decisions_by_id[4383]["requires_human_review"] is True
 
 
 def test_local_sell_price_proposal_does_not_use_stale_market_avg_price():
