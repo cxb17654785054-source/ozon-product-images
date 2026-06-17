@@ -1487,6 +1487,111 @@ def build_product_38_guarded_dry_run_package(proposal: dict) -> dict:
     }
 
 
+def build_product_38_operator_review_export(proposal: dict) -> dict:
+    """Build an operator review export for Product 38.
+
+    This function generates a read-only export for human operator review.
+    It does NOT:
+    - Write to DB
+    - Call Ozon API
+    - Call external AI/provider
+    - Refresh market evidence
+    - Read from .env/tokens/cookies/browser profile
+
+    Args:
+        proposal: The Product 38 AI proposal dict from build_proposal()
+
+    Returns:
+        dict with operator review export, always record_only=True,
+        safe_to_write_db=False, safe_to_publish=False, execution_allowed=False.
+    """
+    dry_run_pkg = proposal.get("guarded_dry_run_package") or {}
+    payload_preview = dry_run_pkg.get("payload_preview", {})
+    validation_summary = dry_run_pkg.get("validation_summary", {})
+    execution_guard = dry_run_pkg.get("execution_guard", {})
+
+    # Build operator checklist
+    operator_checklist = [
+        {
+            "item": "review_title_ru",
+            "description": "检查俄文标题是否符合 Ozon 要求",
+            "value": payload_preview.get("title_ru"),
+            "status": "pending_review",
+        },
+        {
+            "item": "review_description_ru",
+            "description": "检查俄文描述是否准确、无 CJK",
+            "value": payload_preview.get("description_ru"),
+            "status": "pending_review",
+        },
+        {
+            "item": "review_price",
+            "description": "检查定价是否合理（成本加固定利润）",
+            "value": payload_preview.get("price", {}).get("sell_price_rub"),
+            "pricing_method": payload_preview.get("price", {}).get("pricing_method"),
+            "status": "pending_review",
+        },
+        {
+            "item": "review_category_type",
+            "description": "检查类目/类型是否正确",
+            "value": {
+                "description_category_id": payload_preview.get("description_category_id"),
+                "type_id": payload_preview.get("type_id"),
+            },
+            "status": "pending_review",
+        },
+        {
+            "item": "review_required_attributes",
+            "description": "检查必填属性是否完整",
+            "value": payload_preview.get("attributes", []),
+            "count": len(payload_preview.get("attributes", [])),
+            "status": "pending_review",
+        },
+        {
+            "item": "review_images",
+            "description": "检查商品图片是否已准备",
+            "value": "images_not_in_scope_of_this_export",
+            "status": "pending_external_check",
+        },
+    ]
+
+    # Build risk summary
+    risk_summary = {
+        "db_write_blocked": execution_guard.get("db_write_blocked", True),
+        "ozon_publish_blocked": execution_guard.get("ozon_publish_blocked", True),
+        "external_api_blocked": execution_guard.get("external_api_blocked", True),
+        "uses_stale_market_avg_price": validation_summary.get("uses_stale_market_avg_price", False),
+        "requires_fresh_market_evidence": validation_summary.get("requires_fresh_market_evidence", False),
+        "contains_cjk": validation_summary.get("contains_cjk", False),
+    }
+
+    return {
+        "record_only": True,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "product_id": PRODUCT_ID,
+        "review_status": "ready_for_operator_review",
+        "guarded_dry_run_ready": dry_run_pkg.get("dry_run_ready", False),
+        "payload_preview": payload_preview,
+        "operator_checklist": operator_checklist,
+        "risk_summary": risk_summary,
+        "next_allowed_action": "operator_review_only",
+        "next_forbidden_actions": [
+            "db_write",
+            "ozon_publish",
+            "price_update",
+            "stock_update",
+            "warehouse_update",
+        ],
+        "notes": [
+            "This is a read-only operator review export.",
+            "No DB writes, Ozon publishes, or external API calls are allowed.",
+            "Operator must review all checklist items before any execution.",
+        ],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--attribute-path", type=Path, default=DEFAULT_ATTRIBUTE_DRAFT_PATH)

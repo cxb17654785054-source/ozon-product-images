@@ -9,6 +9,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_controlled_listing_draft_input,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_operator_review_export,
     build_proposal,
     main,
     validate_approval_decision_input,
@@ -1249,3 +1250,104 @@ def test_product_38_guarded_dry_run_package_optional_deferred(tmp_path):
     # Optional attributes should not be blockers
     assert dry_run["validation_summary"]["draft_blockers_count"] == 0
     assert dry_run["dry_run_ready"] is True
+
+
+# Tests for build_product_38_operator_review_export
+
+def test_product_38_operator_review_export_exists(tmp_path):
+    """Test that operator review export can be built."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    export = build_product_38_operator_review_export(proposal)
+
+    assert export is not None
+    assert export["review_status"] == "ready_for_operator_review"
+    assert export["guarded_dry_run_ready"] is True
+    assert export["safe_to_write_db"] is False
+    assert export["safe_to_publish"] is False
+    assert export["execution_allowed"] is False
+    assert export["record_only"] is True
+
+
+def test_product_38_operator_review_export_payload_preview(tmp_path):
+    """Test that export payload preview contains all core fields."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    export = build_product_38_operator_review_export(proposal)
+    payload = export["payload_preview"]
+
+    assert payload["description_category_id"] == 17028673
+    assert payload["type_id"] == 95189
+    assert payload["price"]["sell_price_rub"] == 735.0
+    assert payload["title_ru"]
+    assert payload["description_ru"]
+
+
+def test_product_38_operator_review_export_checklist(tmp_path):
+    """Test that operator checklist contains required items."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    export = build_product_38_operator_review_export(proposal)
+    checklist = export["operator_checklist"]
+
+    checklist_items = [item["item"] for item in checklist]
+    assert "review_title_ru" in checklist_items
+    assert "review_description_ru" in checklist_items
+    assert "review_price" in checklist_items
+    assert "review_category_type" in checklist_items
+    assert "review_required_attributes" in checklist_items
+    assert "review_images" in checklist_items
+
+    # All items should be pending review or pending external check
+    for item in checklist:
+        assert item["status"] in ("pending_review", "pending_external_check")
+
+
+def test_product_38_operator_review_export_risk_summary(tmp_path):
+    """Test that risk summary confirms all safety checks."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    export = build_product_38_operator_review_export(proposal)
+    risk = export["risk_summary"]
+
+    assert risk["db_write_blocked"] is True
+    assert risk["ozon_publish_blocked"] is True
+    assert risk["external_api_blocked"] is True
+    assert risk["uses_stale_market_avg_price"] is False
+    assert risk["requires_fresh_market_evidence"] is False
+    assert risk["contains_cjk"] is False
+
+
+def test_product_38_operator_review_export_forbidden_actions(tmp_path):
+    """Test that all publish/write flags are blocked."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    export = build_product_38_operator_review_export(proposal)
+
+    assert export["next_allowed_action"] == "operator_review_only"
+    forbidden = export["next_forbidden_actions"]
+    assert "db_write" in forbidden
+    assert "ozon_publish" in forbidden
+    assert "price_update" in forbidden
+    assert "stock_update" in forbidden
+    assert "warehouse_update" in forbidden
