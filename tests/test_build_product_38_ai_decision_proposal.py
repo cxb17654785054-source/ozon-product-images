@@ -11,6 +11,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
     build_product_38_operator_review_export,
+    build_product_38_preflight_compatible_preview,
     build_proposal,
     main,
     validate_approval_decision_input,
@@ -1251,6 +1252,47 @@ def test_product_38_guarded_dry_run_package_optional_deferred(tmp_path):
     # Optional attributes should not be blockers
     assert dry_run["validation_summary"]["draft_blockers_count"] == 0
     assert dry_run["dry_run_ready"] is True
+
+
+def test_product_38_preflight_compatible_preview_maps_guarded_payload(tmp_path):
+    """Test pure in-memory preflight-compatible preview mapping."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    proposal["images_summary"] = {"selected_count": 2}
+
+    preview = build_product_38_preflight_compatible_preview(proposal)
+    guarded_payload = proposal["guarded_dry_run_package"]["payload_preview"]
+    preflight_payload = preview["preflight_payload_preview"]
+
+    assert preview["record_only"] is True
+    assert preview["safe_to_write_db"] is False
+    assert preview["safe_to_publish"] is False
+    assert preview["execution_allowed"] is False
+    assert preview["preflight_preview_ready"] is True
+
+    assert preflight_payload["description_category_id"] == 17028673
+    assert preflight_payload["type_id"] == 95189
+    assert preflight_payload["name"] == guarded_payload["title_ru"]
+    assert preflight_payload["description"] == guarded_payload["description_ru"]
+    assert preflight_payload["price"] == guarded_payload["price"]["sell_price_rub"]
+    assert preflight_payload["currency_code"] == "RUB"
+    assert preflight_payload["attributes"] == guarded_payload["attributes"]
+
+    assert preview["manual_image_selection"]["selected_count"] == 2
+    assert preview["metadata"]["keywords_ru"] == guarded_payload["keywords_ru"]
+    assert preview["source_summary"]["not_using_real_preflight_builder"] is True
+    assert preview["source_summary"]["not_writing_artifacts"] is True
+
+    guard = preview["execution_guard"]
+    assert guard["db_write_blocked"] is True
+    assert guard["artifact_write_blocked"] is True
+    assert guard["ozon_publish_blocked"] is True
+    assert guard["external_api_blocked"] is True
+    assert guard["real_preflight_builder_blocked"] is True
 
 
 # Tests for build_product_38_operator_review_export

@@ -1487,6 +1487,64 @@ def build_product_38_guarded_dry_run_package(proposal: dict) -> dict:
     }
 
 
+def build_product_38_preflight_compatible_preview(proposal: dict) -> dict:
+    """Build a preflight-compatible Product 38 preview without side effects."""
+    dry_run_pkg = proposal.get("guarded_dry_run_package") or {}
+    payload_preview = dry_run_pkg.get("payload_preview") or proposal.get("payload_preview") or {}
+    price_preview = payload_preview.get("price") or {}
+    images_summary = (
+        proposal.get("images_summary")
+        or proposal.get("operator_review_export", {}).get("images_summary")
+        or dry_run_pkg.get("images_summary")
+        or {}
+    )
+
+    preflight_payload_preview = {
+        "description_category_id": payload_preview.get(
+            "description_category_id",
+            17028673,
+        ),
+        "type_id": payload_preview.get("type_id", 95189),
+        "name": payload_preview.get("title_ru"),
+        "description": payload_preview.get("description_ru"),
+        "price": price_preview.get("sell_price_rub"),
+        "currency_code": "RUB",
+        "attributes": payload_preview.get("attributes", []),
+    }
+
+    execution_guard = {
+        "db_write_blocked": True,
+        "artifact_write_blocked": True,
+        "ozon_publish_blocked": True,
+        "external_api_blocked": True,
+        "real_preflight_builder_blocked": True,
+        "reason": "preflight_compatible_preview_only",
+    }
+
+    return {
+        "record_only": True,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "preflight_preview_ready": True,
+        "product_id": PRODUCT_ID,
+        "preflight_payload_preview": preflight_payload_preview,
+        "manual_image_selection": {
+            "selected_count": images_summary.get("selected_count", 0),
+        },
+        "metadata": {
+            "keywords_ru": payload_preview.get("keywords_ru"),
+        },
+        "source_summary": {
+            "source": "guarded_dry_run_package.payload_preview",
+            "not_using_real_preflight_builder": True,
+            "not_writing_artifacts": True,
+            "not_reading_image_binaries": True,
+        },
+        "execution_guard": execution_guard,
+    }
+
+
 def build_product_38_operator_review_export(proposal: dict) -> dict:
     """Build an operator review export for Product 38.
 
