@@ -11,6 +11,7 @@ from tools.build_product_38_ai_decision_proposal import (
     evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
     build_product_38_ozon_main_image_generation_plan,
     build_product_38_operator_review_export,
@@ -87,6 +88,7 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "auto_approval_gate" in proposal
     assert "image_localization_plan" in proposal
     assert "ozon_main_image_generation_plan" in proposal
+    assert "image_execution_readiness_gate" in proposal
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
     assert "image_localization_planned_only" in proposal["auto_approval_gate"]["review_reasons"]
@@ -95,6 +97,9 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["image_localization_plan"]["execution_allowed"] is False
     assert proposal["ozon_main_image_generation_plan"]["status"] == "PLANNED_ONLY"
     assert proposal["ozon_main_image_generation_plan"]["execution_allowed"] is False
+    assert proposal["image_execution_readiness_gate"]["status"] == "BLOCKED"
+    assert proposal["image_execution_readiness_gate"]["execution_allowed"] is False
+    assert "image_execution_not_authorized" in proposal["image_execution_readiness_gate"]["blocking_reasons"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
@@ -1415,6 +1420,36 @@ def test_product_38_ozon_main_image_generation_plan_is_planned_only(tmp_path):
     assert {task["status"] for task in plan["generation_tasks"]} == {"PLANNED_ONLY"}
     assert all(task["execution_allowed"] is False for task in plan["generation_tasks"])
     assert all(plan["safety_guards"].values())
+
+
+def test_product_38_image_execution_readiness_gate_blocks_without_authorization(tmp_path):
+    """Test pure in-memory image execution readiness without executing image work."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_product_38_image_execution_readiness_gate(proposal)
+
+    assert gate["status"] == "BLOCKED"
+    assert gate["execution_allowed"] is False
+    assert "image_execution_not_authorized" in gate["blocking_reasons"]
+    assert set(gate["required_capabilities"]) >= {
+        "ocr",
+        "vision_review",
+        "ai_provider",
+        "image_processing",
+        "artifact_write",
+    }
+    assert set(gate["missing_authorizations"]) >= {
+        "ocr_authorization",
+        "vision_authorization",
+        "ai_provider_authorization",
+        "image_processing_authorization",
+        "artifact_write_authorization",
+    }
+    assert all(gate["safety_guards"].values())
 
 
 # Tests for build_product_38_operator_review_export

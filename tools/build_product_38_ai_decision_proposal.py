@@ -1182,6 +1182,7 @@ def build_proposal(
     proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
     proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
     proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
+    proposal["image_execution_readiness_gate"] = build_product_38_image_execution_readiness_gate(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1681,6 +1682,47 @@ def build_product_38_ozon_main_image_generation_plan(proposal: dict) -> dict:
             "image_processing_blocked": True,
             "image_generation_blocked": True,
             "artifact_write_blocked": True,
+        },
+    }
+
+
+def build_product_38_image_execution_readiness_gate(proposal: dict) -> dict:
+    """Build a pure in-memory readiness gate for future image execution."""
+    image_localization_plan = proposal.get("image_localization_plan") or {}
+    main_image_generation_plan = proposal.get("ozon_main_image_generation_plan") or {}
+
+    return {
+        "status": "BLOCKED",
+        "execution_allowed": False,
+        "missing_authorizations": [
+            "ocr_authorization",
+            "vision_authorization",
+            "ai_provider_authorization",
+            "image_processing_authorization",
+            "artifact_write_authorization",
+        ],
+        "required_capabilities": [
+            "ocr",
+            "vision_review",
+            "ai_provider",
+            "image_processing",
+            "artifact_write",
+        ],
+        "blocking_reasons": ["image_execution_not_authorized"],
+        "source_plan_statuses": {
+            "image_localization_plan": image_localization_plan.get("status"),
+            "ozon_main_image_generation_plan": main_image_generation_plan.get("status"),
+        },
+        "safety_guards": {
+            "ocr_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+            "db_write_blocked": True,
+            "ozon_api_blocked": True,
         },
     }
 
