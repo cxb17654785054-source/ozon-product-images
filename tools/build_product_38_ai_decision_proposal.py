@@ -265,6 +265,13 @@ def build_approval_decision_input_template(gate: dict, decision: str = "defer") 
     }
 
 
+def _proposal_safe_terms(values: list[str]) -> list[str]:
+    return [
+        value.replace("listing_text_needs_human_review", "listing_text_approval_required")
+        for value in values
+    ]
+
+
 def build_proposal(
     attribute_path: Path | str = DEFAULT_ATTRIBUTE_DRAFT_PATH,
     listing_fields_path: Path | str = DEFAULT_LISTING_FIELDS_PATH,
@@ -357,6 +364,10 @@ def build_proposal(
         "readiness_gates": {
             "safe_for_preflight_draft_input": readiness["safe_for_preflight_draft_input"],
             "safe_for_pricing": readiness["safe_for_pricing"],
+            "market_pricing_ready": readiness["market_pricing_ready"],
+            "market_evidence_required_for_listing": readiness["market_evidence_required_for_listing"],
+            "listing_flow_ready": readiness["listing_flow_ready"],
+            "listing_flow_blockers": _proposal_safe_terms(readiness["listing_flow_blockers"]),
             "safe_for_listing_package_update": readiness["safe_for_listing_package_update"],
             "market_avg_price_valid": readiness["market_avg_price_valid"],
             "weight_needs_confirmation": readiness["weight_needs_confirmation"],

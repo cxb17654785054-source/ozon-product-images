@@ -280,6 +280,10 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
                 "product_id": 38,
                 "safe_for_preflight_draft_input": True,
                 "safe_for_pricing": False,
+                "market_pricing_ready": False,
+                "market_evidence_required_for_listing": False,
+                "listing_flow_ready": False,
+                "listing_flow_blockers": ["weight_g_needs_confirmation"],
                 "safe_for_listing_package_update": False,
                 "market_avg_price_valid": False,
                 "sell_price_rub_ready": False,
@@ -337,17 +341,24 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert overview["keyword_status"]["needs_search_volume_evidence"] is True
     assert overview["market_evidence_status"]["missing_market_avg_price"] is True
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False
+    assert overview["market_evidence_status"]["market_pricing_ready"] is False
+    assert overview["market_evidence_status"]["market_evidence_required_for_listing"] is False
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["pricing_status"]["existing_sell_price_rub"] == 0
     assert "weight_g" in overview["pricing_status"]["pricing_input_missing"]
     assert "market_avg_price" in overview["pricing_status"]["pricing_input_missing"]
     assert overview["draft_readiness_status"]["draft_input_ready"] is True
     assert overview["draft_readiness_status"]["pricing_ready"] is False
+    assert overview["draft_readiness_status"]["market_pricing_ready"] is False
+    assert overview["draft_readiness_status"]["market_evidence_required_for_listing"] is False
+    assert overview["draft_readiness_status"]["listing_flow_ready"] is False
+    assert overview["draft_readiness_status"]["listing_flow_blockers"] == ["weight_g_needs_confirmation"]
     assert overview["draft_readiness_status"]["listing_package_update_ready"] is False
     assert overview["draft_readiness_status"]["market_avg_price_reusable"] is False
     assert overview["draft_readiness_status"]["sell_price_rub_status"] == "approval_required"
     assert overview["draft_readiness_status"]["weight_g_status"] == "needs_confirmation"
     assert "stale_market_avg_price_300_not_reusable" in overview["draft_readiness_status"]["blockers"]
+    assert "stale_market_avg_price_300_not_reusable" not in overview["draft_readiness_status"]["listing_flow_blockers"]
     assert "needs_human_decision" not in json.dumps(overview, ensure_ascii=False)
     assert overview["gate_status"]["dry_run_ready"] is False
     assert overview["gate_status"]["can_continue"] is False

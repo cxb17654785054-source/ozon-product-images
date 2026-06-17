@@ -119,6 +119,12 @@ def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[s
     return {
         "draft_input_ready": bool(readiness.get("safe_for_preflight_draft_input")),
         "pricing_ready": bool(readiness.get("safe_for_pricing")),
+        "market_pricing_ready": bool(readiness.get("market_pricing_ready", readiness.get("safe_for_pricing"))),
+        "market_evidence_required_for_listing": bool(readiness.get("market_evidence_required_for_listing")),
+        "listing_flow_ready": bool(
+            readiness.get("listing_flow_ready", readiness.get("safe_for_listing_package_update"))
+        ),
+        "listing_flow_blockers": _approval_terms(list(readiness.get("listing_flow_blockers") or [])),
         "listing_package_update_ready": bool(readiness.get("safe_for_listing_package_update")),
         "market_avg_price_reusable": bool(readiness.get("market_avg_price_valid")),
         "sell_price_rub_status": "ready" if readiness.get("sell_price_rub_ready") else "approval_required",
@@ -374,6 +380,8 @@ def _build_product_readiness_overview(
             "market_avg_price_exists": market_avg_price_reusable,
             "missing_market_avg_price": "market_avg_price" in missing_market
             or not market_avg_price_reusable,
+            "market_pricing_ready": draft_readiness_status["market_pricing_ready"],
+            "market_evidence_required_for_listing": draft_readiness_status["market_evidence_required_for_listing"],
         },
         "pricing_status": {
             "pricing_ready": bool(pricing.get("pricing_ready")) and market_avg_price_reusable,

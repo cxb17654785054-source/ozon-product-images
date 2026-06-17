@@ -86,6 +86,12 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["safe_to_write_db"] is False
     assert proposal["safe_to_publish"] is False
     assert proposal["readiness_gates"]["safe_for_pricing"] is False
+    assert proposal["readiness_gates"]["market_pricing_ready"] is False
+    assert proposal["readiness_gates"]["market_evidence_required_for_listing"] is False
+    assert proposal["readiness_gates"]["listing_flow_ready"] is False
+    assert "listing_text_approval_required" in proposal["readiness_gates"]["listing_flow_blockers"]
+    assert "weight_g_needs_confirmation" in proposal["readiness_gates"]["listing_flow_blockers"]
+    assert "stale_market_avg_price_300_not_reusable" not in proposal["readiness_gates"]["listing_flow_blockers"]
     assert proposal["readiness_gates"]["safe_for_listing_package_update"] is False
     assert proposal["readiness_gates"]["safe_for_preflight_draft_input"] is True
     assert "human_review" not in serialized_proposal

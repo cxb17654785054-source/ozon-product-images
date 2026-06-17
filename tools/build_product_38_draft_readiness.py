@@ -77,9 +77,18 @@ def build_readiness(
     pricing_blocked = not market_avg_price_valid or not sell_price_rub_ready
     safe_for_preflight_draft_input = category_type_ready and attribute_draft_ready
     safe_for_pricing = not pricing_blocked
+    listing_flow_blockers: list[str] = []
+    if not category_type_ready:
+        listing_flow_blockers.append("category_type_not_ready")
+    if not attribute_draft_ready:
+        listing_flow_blockers.append("attribute_draft_not_ready")
+    if listing_text_needs_human_review:
+        listing_flow_blockers.append("listing_text_needs_human_review")
+    if weight_needs_confirmation:
+        listing_flow_blockers.append("weight_g_needs_confirmation")
+    listing_flow_ready = not listing_flow_blockers
     safe_for_listing_package_update = (
-        safe_for_pricing
-        and safe_for_preflight_draft_input
+        safe_for_preflight_draft_input
         and not listing_text_needs_human_review
         and not weight_needs_confirmation
     )
@@ -95,6 +104,10 @@ def build_readiness(
         "weight_needs_confirmation": weight_needs_confirmation,
         "safe_for_preflight_draft_input": safe_for_preflight_draft_input,
         "safe_for_pricing": safe_for_pricing,
+        "market_pricing_ready": safe_for_pricing,
+        "market_evidence_required_for_listing": False,
+        "listing_flow_ready": listing_flow_ready,
+        "listing_flow_blockers": listing_flow_blockers,
         "safe_for_listing_package_update": safe_for_listing_package_update,
         "blockers": blockers,
         "warnings": warnings,
