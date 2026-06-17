@@ -17,6 +17,7 @@ from tools.build_lp7_category_type_evidence_readiness_report import build_readin
 from tools.build_ozon_category_type_resolution_batch_report import build_batch_report
 from tools.build_ozon_hermes_artifact_audit_report import build_report as build_hermes_audit_report
 from tools.build_product_38_ai_decision_proposal import (
+    build_approval_decision_ledger as _build_product_38_approval_decision_ledger,
     build_approval_gate as _build_product_38_approval_gate,
     build_proposal as _build_product_38_ai_proposal,
 )
@@ -191,6 +192,49 @@ def _build_approval_gate_status(proposal_status: dict[str, Any], proposal: dict[
     }
 
 
+def _build_approval_decision_ledger_status(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    gate = proposal.get("approval_gate")
+    if not isinstance(gate, dict):
+        gate = _build_product_38_approval_gate(proposal)
+    ledger = proposal.get("approval_decision_ledger")
+    if not isinstance(ledger, dict):
+        ledger = {}
+    decisions = ledger.get("decisions") if isinstance(ledger.get("decisions"), list) else []
+    normalized_ledger = _build_product_38_approval_decision_ledger(gate, decisions)
+    normalized_decisions = normalized_ledger["decisions"]
+
+    def _count_decision(decision: str) -> int:
+        return sum(1 for item in normalized_decisions if item.get("decision") == decision)
+
+    stale_rejected_by_decision = any(
+        item.get("approval_item_id") == "reject_stale_market_avg_price_300" and item.get("decision") == "reject"
+        for item in normalized_decisions
+    )
+    source_items = gate.get("approval_items") if isinstance(gate.get("approval_items"), list) else []
+    stale_rejected_by_gate = any(
+        isinstance(item, dict)
+        and item.get("id") == "reject_stale_market_avg_price_300"
+        and item.get("status") == "rejected"
+        for item in source_items
+    )
+
+    return {
+        "ledger_version": normalized_ledger["ledger_version"],
+        "source_approval_gate_version": normalized_ledger["source_approval_gate_version"],
+        "decision_count": len(normalized_decisions),
+        "approved_count": _count_decision("approve"),
+        "rejected_count": _count_decision("reject"),
+        "deferred_count": _count_decision("defer"),
+        "execution_allowed_count": sum(1 for item in normalized_decisions if item.get("execution_allowed") is True),
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "can_continue": False,
+        "stale_market_avg_price_300_rejected": stale_rejected_by_decision or stale_rejected_by_gate,
+    }
+
+
 def _build_product_readiness_overview(
     product_id: int,
     report_data: dict[str, Any],
@@ -245,6 +289,7 @@ def _build_product_readiness_overview(
         ai_decision_proposal,
     )
     approval_gate_status = _build_approval_gate_status(ai_decision_proposal_status, ai_decision_proposal)
+    approval_decision_ledger_status = _build_approval_decision_ledger_status(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -340,6 +385,7 @@ def _build_product_readiness_overview(
         "draft_readiness_status": draft_readiness_status,
         "ai_decision_proposal_status": ai_decision_proposal_status,
         "approval_gate_status": approval_gate_status,
+        "approval_decision_ledger_status": approval_decision_ledger_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,

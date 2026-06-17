@@ -403,6 +403,51 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
             "forbidden_reuse": ["market_avg_price=300"],
             "safe_to_write_db": False,
             "safe_to_publish": False,
+            "approval_decision_ledger": {
+                "ledger_version": "product_38_approval_decision_ledger_v1",
+                "source_approval_gate_version": "product_38_approval_gate_v1",
+                "safe_to_write_db": False,
+                "safe_to_publish": False,
+                "can_continue": False,
+                "decisions": [
+                    {
+                        "approval_item_id": "approve_weight_g_660",
+                        "decision": "approve",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                    {
+                        "approval_item_id": "approve_category_type_17028673_95189",
+                        "decision": "approve",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                    {
+                        "approval_item_id": "approve_title_ru",
+                        "decision": "approve",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                    {
+                        "approval_item_id": "approve_attributes",
+                        "decision": "approve",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                    {
+                        "approval_item_id": "defer_pricing_until_market_evidence",
+                        "decision": "defer",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                    {
+                        "approval_item_id": "reject_stale_market_avg_price_300",
+                        "decision": "reject",
+                        "execution_allowed": False,
+                        "execution_scope": "record_only",
+                    },
+                ],
+            },
             "approval_gate": {
                 "approval_gate_version": "product_38_approval_gate_v1",
                 "approval_required": True,
@@ -456,6 +501,7 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     overview = saved_report["readiness_overview"]
     proposal_status = overview["ai_decision_proposal_status"]
     approval_gate_status = overview["approval_gate_status"]
+    approval_decision_ledger_status = overview["approval_decision_ledger_status"]
 
     assert report["status"] == "blocked"
     assert proposal_status["ai_proposal_ready"] is True
@@ -473,6 +519,16 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert approval_gate_status["rejected_count"] == 1
     assert approval_gate_status["safe_to_write_db"] is False
     assert approval_gate_status["safe_to_publish"] is False
+    assert approval_decision_ledger_status["ledger_version"] == "product_38_approval_decision_ledger_v1"
+    assert approval_decision_ledger_status["decision_count"] == 6
+    assert approval_decision_ledger_status["approved_count"] == 4
+    assert approval_decision_ledger_status["rejected_count"] == 1
+    assert approval_decision_ledger_status["deferred_count"] == 1
+    assert approval_decision_ledger_status["execution_allowed_count"] == 0
+    assert approval_decision_ledger_status["safe_to_write_db"] is False
+    assert approval_decision_ledger_status["safe_to_publish"] is False
+    assert approval_decision_ledger_status["can_continue"] is False
+    assert approval_decision_ledger_status["stale_market_avg_price_300_rejected"] is True
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False
