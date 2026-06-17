@@ -11,6 +11,7 @@ from tools.build_product_38_ai_decision_proposal import (
     evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_image_localization_plan,
     build_product_38_operator_review_export,
     build_product_38_preflight_compatible_preview,
     build_proposal,
@@ -83,8 +84,11 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "guarded_dry_run_package" in proposal
     assert "preflight_compatible_preview" in proposal
     assert "auto_approval_gate" in proposal
+    assert "image_localization_plan" in proposal
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
+    assert proposal["image_localization_plan"]["status"] == "PLANNED_ONLY"
+    assert proposal["image_localization_plan"]["execution_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
@@ -1359,6 +1363,29 @@ def test_product_38_preflight_compatible_preview_maps_guarded_payload(tmp_path):
     assert guard["ozon_publish_blocked"] is True
     assert guard["external_api_blocked"] is True
     assert guard["real_preflight_builder_blocked"] is True
+
+
+def test_product_38_image_localization_plan_is_planned_only(tmp_path):
+    """Test pure in-memory image localization planning without image processing."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    proposal["images_summary"] = {"selected_count": 2}
+
+    plan = build_product_38_image_localization_plan(proposal)
+
+    assert plan["version"] == "image_localization_v1"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["source_image_summary"]["selected_count"] == 2
+    assert plan["source_image_summary"]["has_manual_selection"] is True
+    assert len(plan["localization_tasks"]) == 5
+    assert {task["status"] for task in plan["localization_tasks"]} == {"PLANNED_ONLY"}
+    assert all(task["execution_allowed"] is False for task in plan["localization_tasks"])
+    assert all(plan["safety_guards"].values())
 
 
 # Tests for build_product_38_operator_review_export

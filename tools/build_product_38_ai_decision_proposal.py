@@ -1181,6 +1181,7 @@ def build_proposal(
     proposal["guarded_dry_run_package"] = build_product_38_guarded_dry_run_package(proposal)
     proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
+    proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1544,6 +1545,74 @@ def build_product_38_preflight_compatible_preview(proposal: dict) -> dict:
             "not_reading_image_binaries": True,
         },
         "execution_guard": execution_guard,
+    }
+
+
+def build_product_38_image_localization_plan(proposal: dict) -> dict:
+    """Build a planned-only Product 38 image localization schema."""
+    image_summary_sources = (
+        proposal.get("images_summary"),
+        proposal.get("operator_review_export", {}).get("images_summary")
+        if isinstance(proposal.get("operator_review_export"), dict)
+        else None,
+        proposal.get("guarded_dry_run_package", {}).get("images_summary")
+        if isinstance(proposal.get("guarded_dry_run_package"), dict)
+        else None,
+        proposal.get("preflight_compatible_preview", {}).get("manual_image_selection")
+        if isinstance(proposal.get("preflight_compatible_preview"), dict)
+        else None,
+    )
+    images_summary = next((item for item in image_summary_sources if isinstance(item, dict)), {})
+    selected_count = int(images_summary.get("selected_count") or 0)
+
+    return {
+        "version": "image_localization_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "source_image_summary": {
+            "selected_count": selected_count,
+            "has_manual_selection": selected_count > 0,
+        },
+        "localization_tasks": [
+            {
+                "task": "detect_cjk_text",
+                "status": "PLANNED_ONLY",
+                "requires_ocr": True,
+                "execution_allowed": False,
+            },
+            {
+                "task": "translate_text_to_russian",
+                "status": "PLANNED_ONLY",
+                "requires_translation_api": True,
+                "execution_allowed": False,
+            },
+            {
+                "task": "remove_or_repaint_source_text",
+                "status": "PLANNED_ONLY",
+                "requires_image_editing": True,
+                "execution_allowed": False,
+            },
+            {
+                "task": "render_russian_text_overlay",
+                "status": "PLANNED_ONLY",
+                "requires_design_generation": True,
+                "execution_allowed": False,
+            },
+            {
+                "task": "quality_check_ozon_image_rules",
+                "status": "PLANNED_ONLY",
+                "requires_vision_review": True,
+                "execution_allowed": False,
+            },
+        ],
+        "safety_guards": {
+            "ocr_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+        },
     }
 
 
