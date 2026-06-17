@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ CATEGORY_NAME_RU = "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u04
 DECISION_MODE = "ai_proposal_requires_user_approval"
 PRICING_BLOCKED_STATUS = "blocked_until_valid_market_evidence_or_user_price_policy"
 APPROVAL_GATE_VERSION = "product_38_approval_gate_v1"
+APPROVAL_DECISION_LEDGER_VERSION = "product_38_approval_decision_ledger_v1"
+APPROVAL_DECISIONS = {"approve", "reject", "defer"}
 
 
 def _read_text(path: Path) -> str:
@@ -105,6 +108,38 @@ def build_approval_gate(proposal: dict) -> dict:
         "approval_gate_version": APPROVAL_GATE_VERSION,
         "approval_required": True,
         "approval_items": approval_items,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "can_continue": False,
+    }
+
+
+def build_approval_decision_ledger(gate: dict, decisions: list[dict]) -> dict:
+    """Record approval decisions without allowing execution."""
+    normalized_decisions = []
+    for decision in decisions:
+        decision_value = decision.get("decision")
+        if decision_value not in APPROVAL_DECISIONS:
+            raise ValueError("approval decision must be approve, reject, or defer")
+        normalized_decisions.append(
+            {
+                "decision_id": decision.get("decision_id"),
+                "approval_item_id": decision.get("approval_item_id"),
+                "decision": decision_value,
+                "decided_by": decision.get("decided_by"),
+                "decided_at": decision.get("decided_at"),
+                "rationale": decision.get("rationale"),
+                "execution_allowed": False,
+                "execution_scope": decision.get("execution_scope", "record_only"),
+            }
+        )
+
+    return {
+        "product_id": PRODUCT_ID,
+        "ledger_version": APPROVAL_DECISION_LEDGER_VERSION,
+        "source_approval_gate_version": gate.get("approval_gate_version"),
+        "source_gate_snapshot": copy.deepcopy(gate),
+        "decisions": normalized_decisions,
         "safe_to_write_db": False,
         "safe_to_publish": False,
         "can_continue": False,

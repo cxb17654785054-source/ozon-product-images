@@ -1,6 +1,11 @@
 import json
 
-from tools.build_product_38_ai_decision_proposal import build_approval_gate, build_proposal, main
+from tools.build_product_38_ai_decision_proposal import (
+    build_approval_decision_ledger,
+    build_approval_gate,
+    build_proposal,
+    main,
+)
 
 
 ATTRIBUTE_DRAFT = """
@@ -115,6 +120,85 @@ def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):
     assert items_by_id["approve_attributes"]["status"] == "pending"
     assert items_by_id["defer_pricing_until_market_evidence"]["status"] == "blocked"
     assert items_by_id["reject_stale_market_avg_price_300"]["status"] == "rejected"
+
+
+def test_product_38_approval_decision_ledger_is_record_only(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+    decisions = [
+        {
+            "decision_id": "p38-approve-weight-g-660",
+            "approval_item_id": "approve_weight_g_660",
+            "decision": "approve",
+            "decided_by": "operator",
+            "decided_at": "2026-06-17T00:00:00Z",
+            "rationale": "Approve 660g as a record-only decision.",
+            "execution_scope": "record_only",
+        },
+        {
+            "decision_id": "p38-approve-category-type-17028673-95189",
+            "approval_item_id": "approve_category_type_17028673_95189",
+            "decision": "approve",
+            "decided_by": "operator",
+            "decided_at": "2026-06-17T00:00:00Z",
+            "rationale": "Approve category/type as a record-only decision.",
+            "execution_scope": "record_only",
+        },
+        {
+            "decision_id": "p38-approve-title-ru",
+            "approval_item_id": "approve_title_ru",
+            "decision": "approve",
+            "decided_by": "operator",
+            "decided_at": "2026-06-17T00:00:00Z",
+            "rationale": "Approve Russian title as a record-only decision.",
+            "execution_scope": "record_only",
+        },
+        {
+            "decision_id": "p38-approve-attributes",
+            "approval_item_id": "approve_attributes",
+            "decision": "approve",
+            "decided_by": "operator",
+            "decided_at": "2026-06-17T00:00:00Z",
+            "rationale": "Approve attributes as a record-only decision.",
+            "execution_scope": "record_only",
+        },
+        {
+            "decision_id": "p38-reject-stale-market-avg-price-300",
+            "approval_item_id": "reject_stale_market_avg_price_300",
+            "decision": "reject",
+            "decided_by": "operator",
+            "decided_at": "2026-06-17T00:00:00Z",
+            "rationale": "Reject stale market_avg_price=300 reuse.",
+            "execution_scope": "record_only",
+        },
+    ]
+
+    ledger = build_approval_decision_ledger(gate, decisions)
+    decisions_by_item_id = {item["approval_item_id"]: item for item in ledger["decisions"]}
+    serialized_ledger = json.dumps(ledger, ensure_ascii=False)
+
+    assert ledger["ledger_version"] == "product_38_approval_decision_ledger_v1"
+    assert ledger["source_approval_gate_version"] == "product_38_approval_gate_v1"
+    assert ledger["source_gate_snapshot"]["approval_gate_version"] == "product_38_approval_gate_v1"
+    assert all(item["execution_allowed"] is False for item in ledger["decisions"])
+    assert ledger["safe_to_write_db"] is False
+    assert ledger["safe_to_publish"] is False
+    assert ledger["can_continue"] is False
+    assert decisions_by_item_id["approve_weight_g_660"]["decision"] == "approve"
+    assert decisions_by_item_id["approve_category_type_17028673_95189"]["decision"] == "approve"
+    assert decisions_by_item_id["approve_title_ru"]["decision"] == "approve"
+    assert decisions_by_item_id["approve_attributes"]["decision"] == "approve"
+    assert decisions_by_item_id["reject_stale_market_avg_price_300"]["decision"] == "reject"
+    assert decisions_by_item_id["reject_stale_market_avg_price_300"]["execution_allowed"] is False
+    assert decisions_by_item_id["reject_stale_market_avg_price_300"]["execution_scope"] == "record_only"
+    assert '"safe_to_write_db": true' not in serialized_ledger
+    assert '"safe_to_publish": true' not in serialized_ledger
+    assert '"can_continue": true' not in serialized_ledger
 
 
 def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):
