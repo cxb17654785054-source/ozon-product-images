@@ -1182,6 +1182,7 @@ def build_proposal(
     proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
     proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
+    proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1610,6 +1611,74 @@ def build_product_38_image_localization_plan(proposal: dict) -> dict:
             "vision_blocked": True,
             "ai_provider_blocked": True,
             "external_api_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+        },
+    }
+
+
+def build_product_38_ozon_main_image_generation_plan(proposal: dict) -> dict:
+    """Build a planned-only Product 38 Ozon main image generation schema."""
+    image_summary_sources = (
+        proposal.get("images_summary"),
+        proposal.get("operator_review_export", {}).get("images_summary")
+        if isinstance(proposal.get("operator_review_export"), dict)
+        else None,
+        proposal.get("guarded_dry_run_package", {}).get("images_summary")
+        if isinstance(proposal.get("guarded_dry_run_package"), dict)
+        else None,
+        proposal.get("preflight_compatible_preview", {}).get("manual_image_selection")
+        if isinstance(proposal.get("preflight_compatible_preview"), dict)
+        else None,
+    )
+    images_summary = next((item for item in image_summary_sources if isinstance(item, dict)), {})
+    selected_count = int(images_summary.get("selected_count") or 0)
+
+    return {
+        "version": "ozon_main_image_generator_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "source_image_summary": {
+            "selected_count": selected_count,
+            "has_manual_selection": selected_count > 0,
+        },
+        "main_image_strategy": {
+            "strategy": "plan_ozon_ready_primary_image",
+            "status": "PLANNED_ONLY",
+            "execution_allowed": False,
+        },
+        "generation_tasks": [
+            {
+                "task": "select_best_primary_image_candidate",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+            },
+            {
+                "task": "remove_or_clean_background",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+            },
+            {
+                "task": "crop_and_center_product",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+            },
+            {
+                "task": "optional_russian_benefit_label_overlay",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+            },
+            {
+                "task": "export_ozon_ready_main_image_metadata",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+            },
+        ],
+        "safety_guards": {
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
             "image_generation_blocked": True,
             "artifact_write_blocked": True,
         },
