@@ -272,6 +272,116 @@ def _proposal_safe_terms(values: list[str]) -> list[str]:
     ]
 
 
+def build_local_sell_price_proposal(
+    product: dict,
+    draft_readiness: dict | None = None,
+) -> dict:
+    """Generate a local sell price fallback proposal for Product 38.
+
+    This function generates a pricing proposal based solely on local cost fields,
+    without requiring fresh market evidence. The output is a proposal that
+    requires user approval before any DB write or publish.
+
+    Args:
+        product: Product dict with local cost fields:
+            - price_cny: 1688 purchase price in CNY
+            - shipping_fee_cny: Domestic shipping fee in CNY (optional)
+            - weight_g: Product weight in grams (optional)
+            - sell_price_rub: Existing sell price in RUB (optional)
+        draft_readiness: Optional readiness dict from build_readiness()
+
+    Returns:
+        dict with proposal details, always with safe_to_write_db=False,
+        safe_to_publish=False, execution_allowed=False, record_only=True.
+    """
+    product_id = product.get("id") or product.get("product_id") or PRODUCT_ID
+    errors: list[str] = []
+
+    price_cny = product.get("price_cny")
+    shipping_fee_cny = product.get("shipping_fee_cny") or product.get("shipping_fee") or 0.0
+    weight_g = product.get("weight_g") or 0
+    existing_sell_price_rub = product.get("sell_price_rub")
+
+    if price_cny is None:
+        errors.append("price_cny_missing")
+    elif not isinstance(price_cny, (int, float)) or price_cny <= 0:
+        errors.append(f"price_cny_invalid:{price_cny}")
+
+    if isinstance(shipping_fee_cny, (int, float)) and shipping_fee_cny < 0:
+        errors.append(f"shipping_fee_cny_invalid:{shipping_fee_cny}")
+
+    cost_inputs = {
+        "price_cny": float(price_cny) if isinstance(price_cny, (int, float)) else None,
+        "shipping_fee_cny": float(shipping_fee_cny) if isinstance(shipping_fee_cny, (int, float)) else 0.0,
+    }
+    if weight_g:
+        cost_inputs["weight_g"] = float(weight_g)
+
+    if errors:
+        return {
+            "valid": False,
+            "errors": errors,
+            "product_id": product_id,
+            "proposal_type": "local_sell_price_fallback_v1",
+            "source": "local_cost_fields_only",
+            "requires_fresh_market_evidence": False,
+            "requires_user_approval": True,
+            "existing_sell_price_rub": existing_sell_price_rub,
+            "cost_inputs": cost_inputs,
+            "suggested_sell_price_rub": None,
+            "pricing_method": "cost_plus_pending_or_manual_required",
+            "approval_item_id": "approve_local_sell_price_rub",
+            "rationale": (
+                "Cannot generate local sell price proposal due to missing or invalid cost fields. "
+                "Fresh market evidence is not required for listing flow, but local cost inputs must be valid."
+            ),
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "execution_allowed": False,
+            "record_only": True,
+            "draft_readiness": draft_readiness,
+        }
+
+    total_cost_cny = float(price_cny) + float(shipping_fee_cny)
+
+    suggested_sell_price_rub = None
+    pricing_method = "manual_required"
+
+    if existing_sell_price_rub and isinstance(existing_sell_price_rub, (int, float)) and existing_sell_price_rub > 0:
+        suggested_sell_price_rub = None
+        pricing_method = "use_existing_sell_price_rub_pending_user_confirmation"
+    else:
+        pricing_method = "manual_required_or_cost_plus_pending"
+
+    rationale = (
+        "Fresh market evidence is not required for listing flow, but a local sell price is required "
+        "before controlled listing draft can continue. "
+        "This proposal is based on local cost fields only and requires user approval."
+    )
+
+    return {
+        "valid": True,
+        "errors": [],
+        "product_id": product_id,
+        "proposal_type": "local_sell_price_fallback_v1",
+        "source": "local_cost_fields_only",
+        "requires_fresh_market_evidence": False,
+        "requires_user_approval": True,
+        "existing_sell_price_rub": existing_sell_price_rub if existing_sell_price_rub and existing_sell_price_rub > 0 else None,
+        "cost_inputs": cost_inputs,
+        "total_cost_cny": total_cost_cny,
+        "suggested_sell_price_rub": suggested_sell_price_rub,
+        "pricing_method": pricing_method,
+        "approval_item_id": "approve_local_sell_price_rub",
+        "rationale": rationale,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "record_only": True,
+        "draft_readiness": draft_readiness,
+    }
+
+
 def build_proposal(
     attribute_path: Path | str = DEFAULT_ATTRIBUTE_DRAFT_PATH,
     listing_fields_path: Path | str = DEFAULT_LISTING_FIELDS_PATH,

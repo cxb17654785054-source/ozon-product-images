@@ -4,6 +4,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
     build_approval_gate,
+    build_local_sell_price_proposal,
     build_proposal,
     main,
     validate_approval_decision_input,
@@ -397,3 +398,117 @@ def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):
     assert output["user_approval_required"] is True
     assert output["safe_to_write_db"] is False
     assert output["safe_to_publish"] is False
+
+
+def test_local_sell_price_proposal_generates_valid_proposal_without_market_evidence():
+    product = {
+        "id": 38,
+        "price_cny": 35.0,
+        "shipping_fee": 5.0,
+        "weight_g": 660,
+        "sell_price_rub": 0,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert proposal["valid"] is True
+    assert proposal["errors"] == []
+    assert proposal["product_id"] == 38
+    assert proposal["proposal_type"] == "local_sell_price_fallback_v1"
+    assert proposal["source"] == "local_cost_fields_only"
+    assert proposal["requires_fresh_market_evidence"] is False
+    assert proposal["requires_user_approval"] is True
+    assert proposal["existing_sell_price_rub"] is None
+    assert proposal["cost_inputs"]["price_cny"] == 35.0
+    assert proposal["cost_inputs"]["shipping_fee_cny"] == 5.0
+    assert proposal["suggested_sell_price_rub"] is None
+    assert proposal["pricing_method"] == "manual_required_or_cost_plus_pending"
+    assert proposal["approval_item_id"] == "approve_local_sell_price_rub"
+    assert proposal["safe_to_write_db"] is False
+    assert proposal["safe_to_publish"] is False
+    assert proposal["execution_allowed"] is False
+    assert proposal["record_only"] is True
+
+
+def test_local_sell_price_proposal_recognizes_existing_sell_price():
+    product = {
+        "id": 38,
+        "price_cny": 35.0,
+        "shipping_fee": 5.0,
+        "sell_price_rub": 1500,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert proposal["valid"] is True
+    assert proposal["existing_sell_price_rub"] == 1500
+    assert proposal["pricing_method"] == "use_existing_sell_price_rub_pending_user_confirmation"
+    assert proposal["suggested_sell_price_rub"] is None
+
+
+def test_local_sell_price_proposal_returns_error_for_missing_price_cny():
+    product = {
+        "id": 38,
+        "shipping_fee": 5.0,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert proposal["valid"] is False
+    assert "price_cny_missing" in proposal["errors"]
+    assert proposal["requires_fresh_market_evidence"] is False
+    assert proposal["requires_user_approval"] is True
+    assert proposal["safe_to_write_db"] is False
+    assert proposal["safe_to_publish"] is False
+    assert proposal["execution_allowed"] is False
+    assert proposal["record_only"] is True
+
+
+def test_local_sell_price_proposal_returns_error_for_invalid_price_cny():
+    product = {
+        "id": 38,
+        "price_cny": -10,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert proposal["valid"] is False
+    assert any("price_cny_invalid" in e for e in proposal["errors"])
+
+
+def test_local_sell_price_proposal_never_allows_execution():
+    product = {
+        "id": 38,
+        "price_cny": 35.0,
+        "sell_price_rub": 0,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert proposal["safe_to_write_db"] is False
+    assert proposal["safe_to_publish"] is False
+    assert proposal["execution_allowed"] is False
+    assert proposal["record_only"] is True
+
+
+def test_local_sell_price_proposal_accepts_draft_readiness_context():
+    product = {
+        "id": 38,
+        "price_cny": 35.0,
+    }
+    draft_readiness = {
+        "sell_price_rub_ready": False,
+        "listing_flow_ready": False,
+    }
+    proposal = build_local_sell_price_proposal(product, draft_readiness=draft_readiness)
+
+    assert proposal["draft_readiness"] == draft_readiness
+    assert proposal["requires_fresh_market_evidence"] is False
+
+
+def test_local_sell_price_proposal_does_not_use_stale_market_avg_price():
+    product = {
+        "id": 38,
+        "price_cny": 35.0,
+        "sell_price_rub": 0,
+    }
+    proposal = build_local_sell_price_proposal(product)
+
+    assert "market_avg_price" not in str(proposal.get("cost_inputs", {}))
+    assert proposal.get("suggested_sell_price_rub") is None
+    assert proposal["pricing_method"] in ("manual_required_or_cost_plus_pending", "manual_required")
