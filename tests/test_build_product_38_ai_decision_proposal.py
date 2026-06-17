@@ -1,0 +1,109 @@
+import json
+
+from tools.build_product_38_ai_decision_proposal import build_proposal, main
+
+
+ATTRIBUTE_DRAFT = """
+# Product 38 Corrected Attribute Draft v3
+
+**Category/Type**: 17028673/95189
+
+## Group 1: must_fill_ready
+| attribute_id | name | value | value_id | source | safe_to_write |
+| 8229 | Type | Bowl for animals | 95189 | policy | yes |
+| 85 | Brand | No brand | 126745801 | policy | yes |
+| 9048 | Model name | Slow feeder bowl for dogs and cats | - | evidence | yes |
+
+## Group 2: score_fill_ready
+| attribute_id | name | value | value_id | source | safe_to_write |
+| 4383 | Product weight, g | 660 | - | DB weight_g=660, vision 650g/660g | yes |
+
+## Group 3: operator_default
+| 8962 | Units | 1 | - | default | needs confirmation |
+"""
+
+
+LISTING_DRAFT = """
+# Product 38 listing fields draft
+
+**Product ID**: 38
+**Category/Type**: 17028673/95189
+
+| market_avg_price | 300 RUB | data/listing_preflight/LP-38-20260616141440/operational_package.json |
+| existing_sell_price_rub | 0 | DB collected_products.sell_price_rub |
+
+**Status**: needs_human_decision
+
+### Draft 1
+```
+Slow feeder bowl for dogs and cats - interactive anti-slip pet bowl
+```
+
+rich_description needs_human_review.
+weight_g has two sources: DB: 660g, vision: 650g/660g.
+"""
+
+
+def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_pricing(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    serialized_proposal = json.dumps(proposal, ensure_ascii=False)
+
+    assert proposal["product_id"] == 38
+    assert proposal["decision_mode"] == "ai_proposal_requires_user_approval"
+    assert proposal["ai_proposal_ready"] is True
+    assert proposal["user_approval_required"] is True
+    assert proposal["recommended_category_type"] == {
+        "description_category_id": 17028673,
+        "type_id": 95189,
+        "name": "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u0438\u0432\u043e\u0442\u043d\u044b\u0445",
+        "status": "proposal",
+        "approval_status": "approval_required",
+    }
+    assert proposal["recommended_weight_g"] == {"value": 660, "status": "approval_required"}
+    assert "650/660" in proposal["weight_decision_reason"]
+    assert proposal["recommended_title_ru"]["status"] == "proposal"
+    assert proposal["recommended_title_ru"]["approval_status"] == "approval_required"
+    assert proposal["recommended_rich_description_status"] == "proposal_requires_user_approval"
+    assert proposal["pricing_recommendation"]["status"] == (
+        "blocked_until_valid_market_evidence_or_user_price_policy"
+    )
+    assert proposal["pricing_recommendation"]["sell_price_rub_status"] == "approval_required"
+    assert "market_avg_price=300" in proposal["forbidden_reuse"]
+    assert "pricing" in proposal["approval_required_for"]
+    assert "listing_package_update" in proposal["approval_required_for"]
+    assert proposal["safe_to_write_db"] is False
+    assert proposal["safe_to_publish"] is False
+    assert proposal["readiness_gates"]["safe_for_pricing"] is False
+    assert proposal["readiness_gates"]["safe_for_listing_package_update"] is False
+    assert proposal["readiness_gates"]["safe_for_preflight_draft_input"] is True
+    assert "human_review" not in serialized_proposal
+    assert "needs_human_decision" not in serialized_proposal
+
+
+def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    exit_code = main(
+        [
+            "--attribute-path",
+            str(attribute_path),
+            "--listing-fields-path",
+            str(listing_path),
+        ]
+    )
+
+    assert exit_code == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["decision_mode"] == "ai_proposal_requires_user_approval"
+    assert output["ai_proposal_ready"] is True
+    assert output["user_approval_required"] is True
+    assert output["safe_to_write_db"] is False
+    assert output["safe_to_publish"] is False
