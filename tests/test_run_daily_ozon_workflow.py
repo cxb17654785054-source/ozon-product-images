@@ -559,3 +559,109 @@ def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):
         assert "only supports dry-run" in str(exc)
     else:
         raise AssertionError("real mode must be rejected")
+
+
+def test_daily_workflow_maps_preflight_blockers_to_listing_flow_when_draft_blockers_empty(tmp_path):
+    """Test that preflight blockers are mapped to listing_flow_blockers when draft blockers are empty."""
+    output_dir = tmp_path / "data" / "daily_ops" / "PRODUCT-38"
+    preflight_dir = tmp_path / "data" / "listing_preflight" / "LP-38-20260616154016"
+    _write_json(
+        preflight_dir / "preflight_report.json",
+        {
+            "run_id": "LP-38-20260616154016",
+            "product_id": 38,
+            "quality_level": "BLOCKED",
+            "ready_for_dry_run": False,
+            "blockers": [
+                "Local sell price is missing from pricing evidence.",
+                "Ozon attributes are incomplete: category, type_id, and required attributes must be filled.",
+                "Russian title and description must be complete before preflight.",
+            ],
+            "manual_image_selection_recognized": True,
+            "manual_image_selection_selected_count": 2,
+            "manual_image_selection_updated_at": "2026-06-14T16:18:10.123659Z",
+            "manual_image_selection_path": "data/collection_images/38/manual_selection.json",
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+        },
+    )
+    _write_json(
+        preflight_dir / "operational_package.json",
+        {
+            "manual_image_selection": {
+                "recognized": True,
+                "selected_count": 2,
+                "updated_at": "2026-06-14T16:18:10.123659Z",
+                "path": "data/collection_images/38/manual_selection.json",
+            },
+            "supply_evidence": {
+                "url_1688": "https://detail.1688.com/offer/38.html",
+                "purchase_price_cny": 35,
+            },
+            "logistics_evidence": {
+                "weight_g": 660,
+                "dimensions_cm": {"length": 24, "width": 20, "height": 15},
+            },
+            "image_plan": {
+                "manifest_exists": True,
+                "detail_images": ["1.jpg", "2.jpg"],
+            },
+            "attribute_package": {
+                "description_category_id": None,
+                "type_id": None,
+            },
+            "listing_fact_package": {
+                "missing_groups": [],
+                "untrusted_groups": [],
+            },
+            "market_evidence": {
+                "market_avg_price": 300,
+                "search_count": 78,
+                "seller_count": 33,
+                "core_missing_fields": [],
+            },
+            "pricing_readiness_evidence": {
+                "pricing_ready": True,
+                "pricing_input_missing": [],
+                "existing_sell_price_rub": 0,
+            },
+            "draft_readiness": {
+                "product_id": 38,
+                "safe_for_preflight_draft_input": True,
+                "safe_for_pricing": False,
+                "market_pricing_ready": False,
+                "market_evidence_required_for_listing": False,
+                "listing_flow_ready": False,
+                "listing_flow_blockers": [],
+                "safe_for_listing_package_update": False,
+                "market_avg_price_valid": False,
+                "sell_price_rub_ready": False,
+                "weight_needs_confirmation": False,
+                "blockers": ["stale_market_avg_price_300_not_reusable"],
+                "warnings": [],
+            }
+        },
+    )
+
+    report = build_daily_workflow(
+        project_root=tmp_path,
+        output_dir=output_dir,
+        product_id=38,
+        mode="dry-run",
+    )
+
+    saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    overview = saved_report["readiness_overview"]
+
+    assert overview["draft_readiness_status"]["listing_flow_ready"] is False
+    assert overview["draft_readiness_status"]["listing_flow_blockers"] != []
+    assert "stale_market_avg_price_300_not_reusable" not in overview["draft_readiness_status"]["listing_flow_blockers"]
+    assert overview["draft_readiness_status"]["market_avg_price_reusable"] is False
+    assert overview["safety_status"]["safety_flags_all_false"] is True
+    assert any("sell price" in blocker.lower() for blocker in overview["draft_readiness_status"]["listing_flow_blockers"])
+    assert any("attributes" in blocker.lower() for blocker in overview["draft_readiness_status"]["listing_flow_blockers"])
+    assert any("title" in blocker.lower() or "description" in blocker.lower() for blocker in overview["draft_readiness_status"]["listing_flow_blockers"])
+    assert "market_avg_price" not in json.dumps(overview["draft_readiness_status"]["listing_flow_blockers"], ensure_ascii=False).lower()
+    assert "search_count" not in json.dumps(overview["draft_readiness_status"]["listing_flow_blockers"], ensure_ascii=False).lower()

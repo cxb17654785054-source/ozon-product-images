@@ -111,20 +111,32 @@ def _approval_value(value: Any) -> Any:
     return value
 
 
-def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[str, Any]:
+def _build_draft_readiness_status(operational_package: dict[str, Any], preflight_report: dict[str, Any] | None = None) -> dict[str, Any]:
     readiness = operational_package.get("draft_readiness")
     if not isinstance(readiness, dict):
         readiness = {}
+
+    listing_flow_blockers = _approval_terms(list(readiness.get("listing_flow_blockers") or []))
+
+    if not listing_flow_blockers and preflight_report:
+        preflight_blockers = preflight_report.get("blockers") if isinstance(preflight_report.get("blockers"), list) else []
+        listing_flow_blockers = _extract_listing_flow_blockers_from_preflight_blockers(preflight_blockers)
+
+    listing_flow_ready = bool(readiness.get("listing_flow_ready", readiness.get("safe_for_listing_package_update")))
+    if not listing_flow_ready and not listing_flow_blockers and preflight_report:
+        listing_flow_blockers = _extract_listing_flow_blockers_from_preflight_blockers(
+            preflight_report.get("blockers") if isinstance(preflight_report.get("blockers"), list) else []
+        )
+        if not listing_flow_blockers:
+            listing_flow_ready = False
 
     return {
         "draft_input_ready": bool(readiness.get("safe_for_preflight_draft_input")),
         "pricing_ready": bool(readiness.get("safe_for_pricing")),
         "market_pricing_ready": bool(readiness.get("market_pricing_ready", readiness.get("safe_for_pricing"))),
         "market_evidence_required_for_listing": bool(readiness.get("market_evidence_required_for_listing")),
-        "listing_flow_ready": bool(
-            readiness.get("listing_flow_ready", readiness.get("safe_for_listing_package_update"))
-        ),
-        "listing_flow_blockers": _approval_terms(list(readiness.get("listing_flow_blockers") or [])),
+        "listing_flow_ready": listing_flow_ready,
+        "listing_flow_blockers": listing_flow_blockers,
         "listing_package_update_ready": bool(readiness.get("safe_for_listing_package_update")),
         "market_avg_price_reusable": bool(readiness.get("market_avg_price_valid")),
         "sell_price_rub_status": "ready" if readiness.get("sell_price_rub_ready") else "approval_required",
@@ -132,6 +144,41 @@ def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[s
         "blockers": _approval_terms(list(readiness.get("blockers") or [])),
         "warnings": _approval_terms(list(readiness.get("warnings") or [])),
     }
+
+
+def _extract_listing_flow_blockers_from_preflight_blockers(preflight_blockers: list[str]) -> list[str]:
+    """Extract real listing flow blockers from preflight blockers, excluding market evidence issues.
+
+    Listing flow blockers include:
+    - local sell price missing (required for draft, not market evidence)
+    - category/type/required attributes incomplete
+    - Russian title/description incomplete
+    - weight confirmation needed
+
+    NOT listing flow blockers (market evidence issues):
+    - stale market_avg_price=300
+    - missing search_count/seller_count/conversion_rate
+    - fresh market evidence required
+    """
+    market_evidence_keywords = (
+        "market_avg_price",
+        "stale_market_avg_price",
+        "market evidence",
+        "market average",
+        "search_count",
+        "seller_count",
+        "conversion_rate",
+    )
+    listing_flow_blockers: list[str] = []
+    for blocker in preflight_blockers:
+        blocker_lower = blocker.lower()
+        if any(kw in blocker_lower for kw in market_evidence_keywords):
+            continue
+        normalized = blocker.replace("needs_human_", "approval_required_").replace("incomplete", "approval_required")
+        if "approval_required" not in normalized and "needs" not in blocker_lower:
+            normalized = f"approval_required: {blocker}"
+        listing_flow_blockers.append(normalized)
+    return _approval_terms(listing_flow_blockers)
 
 
 def build_product_38_ai_decision_proposal(project_root: Path | str = ROOT_DIR) -> dict[str, Any]:
@@ -287,7 +334,7 @@ def _build_product_readiness_overview(
     if not isinstance(manual_competitors, list):
         manual_competitors = []
     has_draft_readiness = isinstance(operational_package.get("draft_readiness"), dict)
-    draft_readiness_status = _build_draft_readiness_status(operational_package)
+    draft_readiness_status = _build_draft_readiness_status(operational_package, report_data)
     ai_decision_proposal = _load_product_38_ai_decision_proposal(product_id, project_root)
     ai_decision_proposal_status = _build_ai_decision_proposal_status(
         product_id,
