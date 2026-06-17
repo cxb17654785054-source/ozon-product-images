@@ -498,6 +498,13 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     },
                 ],
             },
+            "auto_approval_gate": {
+                "approval_status": "NEEDS_REVIEW",
+                "batch_auto_listing_candidate": False,
+                "execution_allowed": False,
+                "blocking_reasons": [],
+                "review_reasons": ["market_evidence_status_not_passed"],
+            },
         },
     )
 
@@ -509,10 +516,13 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
 
     saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    candidate_queue = json.loads((output_dir / "candidate_queue.json").read_text(encoding="utf-8"))
+    markdown_report = (output_dir / "daily_ops_report.md").read_text(encoding="utf-8")
     overview = saved_report["readiness_overview"]
     proposal_status = overview["ai_decision_proposal_status"]
     approval_gate_status = overview["approval_gate_status"]
     approval_decision_ledger_status = overview["approval_decision_ledger_status"]
+    auto_approval_gate = overview["auto_approval_gate"]
 
     assert report["status"] == "blocked"
     assert proposal_status["ai_proposal_ready"] is True
@@ -540,6 +550,14 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert approval_decision_ledger_status["safe_to_publish"] is False
     assert approval_decision_ledger_status["can_continue"] is False
     assert approval_decision_ledger_status["stale_market_avg_price_300_rejected"] is True
+    assert auto_approval_gate["approval_status"] == "NEEDS_REVIEW"
+    assert auto_approval_gate["execution_allowed"] is False
+    assert auto_approval_gate["batch_auto_listing_candidate"] is False
+    assert auto_approval_gate["blocking_reasons"] == []
+    assert auto_approval_gate["review_reasons"] == ["market_evidence_status_not_passed"]
+    assert saved_report["auto_approval_gate"] == auto_approval_gate
+    assert saved_report["summary"]["auto_approval_gate"] == auto_approval_gate
+    assert candidate_queue["candidate_queue"][0]["auto_approval_gate"] == auto_approval_gate
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False
@@ -550,6 +568,8 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert "needs_human_decision" not in serialized_status
     serialized_overview = json.dumps(overview, ensure_ascii=False)
     assert "needs_human_decision" not in serialized_overview
+    assert "- auto_approval_status: `NEEDS_REVIEW`" in markdown_report
+    assert "- auto_execution_allowed: `False`" in markdown_report
 
 
 def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):

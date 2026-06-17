@@ -293,6 +293,21 @@ def _build_approval_decision_ledger_status(proposal: dict[str, Any]) -> dict[str
     }
 
 
+def _build_auto_approval_gate_status(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    gate = proposal.get("auto_approval_gate")
+    if not isinstance(gate, dict):
+        return {}
+    return {
+        "approval_status": gate.get("approval_status"),
+        "batch_auto_listing_candidate": bool(gate.get("batch_auto_listing_candidate")),
+        "execution_allowed": False,
+        "blocking_reasons": list(gate.get("blocking_reasons") or []),
+        "review_reasons": list(gate.get("review_reasons") or []),
+    }
+
+
 def _build_product_readiness_overview(
     product_id: int,
     report_data: dict[str, Any],
@@ -348,6 +363,7 @@ def _build_product_readiness_overview(
     )
     approval_gate_status = _build_approval_gate_status(ai_decision_proposal_status, ai_decision_proposal)
     approval_decision_ledger_status = _build_approval_decision_ledger_status(ai_decision_proposal)
+    auto_approval_gate_status = _build_auto_approval_gate_status(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -446,6 +462,7 @@ def _build_product_readiness_overview(
         "ai_decision_proposal_status": ai_decision_proposal_status,
         "approval_gate_status": approval_gate_status,
         "approval_decision_ledger_status": approval_decision_ledger_status,
+        "auto_approval_gate": auto_approval_gate_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -510,6 +527,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         listing_continue_ready,
         root,
     )
+    auto_approval_gate = readiness_overview.get("auto_approval_gate")
+    if not isinstance(auto_approval_gate, dict):
+        auto_approval_gate = {}
     candidate_queue = {
         "generated_at": _utc_now(),
         "read_only": True,
@@ -525,6 +545,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
                 "dry_run_ready": dry_run_ready,
                 "listing_continue_ready": listing_continue_ready,
                 "readiness_overview": readiness_overview,
+                "auto_approval_gate": auto_approval_gate,
                 "blockers": blockers,
             }
         ],
@@ -570,9 +591,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "operational_package_path": preflight.get("operational_package_path"),
             "manual_image_selection": manual_selection,
             "readiness_overview": readiness_overview,
+            "auto_approval_gate": auto_approval_gate,
         },
         "manual_image_selection": manual_selection,
         "readiness_overview": readiness_overview,
+        "auto_approval_gate": auto_approval_gate,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,
         "safety_flags": dict(SAFETY_FLAGS),
@@ -692,6 +715,13 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
             else {}
         )
         gate_status = overview.get("gate_status") if isinstance(overview.get("gate_status"), dict) else {}
+        auto_approval_gate = (
+            report.get("auto_approval_gate")
+            if isinstance(report.get("auto_approval_gate"), dict)
+            else overview.get("auto_approval_gate")
+        )
+        if not isinstance(auto_approval_gate, dict):
+            auto_approval_gate = {}
         lines.extend(
             [
                 "",
@@ -713,6 +743,9 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
                 f"- pricing_input_missing: `{pricing_status.get('pricing_input_missing') or []}`",
                 f"- missing_market_avg_price: `{bool(market_status.get('missing_market_avg_price'))}`",
                 f"- blockers_count: `{int(gate_status.get('blockers_count') or 0)}`",
+                f"- auto_approval_status: `{auto_approval_gate.get('approval_status')}`",
+                f"- batch_auto_listing_candidate: `{bool(auto_approval_gate.get('batch_auto_listing_candidate'))}`",
+                f"- auto_execution_allowed: `{bool(auto_approval_gate.get('execution_allowed'))}`",
             ]
         )
     lines.extend(["", "## Blocked Reasons"])
