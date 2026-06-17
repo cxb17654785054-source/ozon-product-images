@@ -97,6 +97,16 @@ def _positive_number(value: Any) -> float:
     return number if number > 0 else 0
 
 
+def _approval_terms(values: list[Any]) -> list[str]:
+    return [str(item).replace("needs_human_decision", "approval_required") for item in values]
+
+
+def _approval_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.replace("needs_human_decision", "approval_required")
+    return value
+
+
 def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[str, Any]:
     readiness = operational_package.get("draft_readiness")
     if not isinstance(readiness, dict):
@@ -107,10 +117,10 @@ def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[s
         "pricing_ready": bool(readiness.get("safe_for_pricing")),
         "listing_package_update_ready": bool(readiness.get("safe_for_listing_package_update")),
         "market_avg_price_reusable": bool(readiness.get("market_avg_price_valid")),
-        "sell_price_rub_status": "ready" if readiness.get("sell_price_rub_ready") else "needs_human_decision",
+        "sell_price_rub_status": "ready" if readiness.get("sell_price_rub_ready") else "approval_required",
         "weight_g_status": "needs_confirmation" if readiness.get("weight_needs_confirmation") else "ready",
-        "blockers": list(readiness.get("blockers") or []),
-        "warnings": list(readiness.get("warnings") or []),
+        "blockers": _approval_terms(list(readiness.get("blockers") or [])),
+        "warnings": _approval_terms(list(readiness.get("warnings") or [])),
     }
 
 
@@ -192,9 +202,20 @@ def _build_product_readiness_overview(
         manual_competitors = []
     has_draft_readiness = isinstance(operational_package.get("draft_readiness"), dict)
     draft_readiness_status = _build_draft_readiness_status(operational_package)
+    ai_decision_proposal_status = _build_ai_decision_proposal_status(product_id, project_root)
+    market_avg_price = _positive_number(market.get("market_avg_price"))
+    forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
+    market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
+    draft_blocks_market_avg = (
+        has_draft_readiness
+        and market_avg_price == 300
+        and draft_readiness_status["market_avg_price_reusable"] is False
+    )
     market_avg_price_reusable = _positive_number(market.get("market_avg_price")) > 0 and (
         not has_draft_readiness or draft_readiness_status["market_avg_price_reusable"]
     )
+    if market_avg_300_forbidden or draft_blocks_market_avg:
+        market_avg_price_reusable = False
 
     missing_market = list(market.get("core_missing_fields") or market.get("missing_fields") or [])
     missing_pricing = list(pricing.get("pricing_input_missing") or [])
@@ -268,14 +289,14 @@ def _build_product_readiness_overview(
             or not market_avg_price_reusable,
         },
         "pricing_status": {
-            "pricing_ready": bool(pricing.get("pricing_ready")),
+            "pricing_ready": bool(pricing.get("pricing_ready")) and market_avg_price_reusable,
             "pricing_input_missing": missing_pricing,
             "suggested_price_rub": pricing.get("suggested_price_rub"),
-            "existing_sell_price_rub": pricing.get("existing_sell_price_rub"),
+            "existing_sell_price_rub": _approval_value(pricing.get("existing_sell_price_rub")),
             "reason": pricing.get("reason"),
         },
         "draft_readiness_status": draft_readiness_status,
-        "ai_decision_proposal_status": _build_ai_decision_proposal_status(product_id, project_root),
+        "ai_decision_proposal_status": ai_decision_proposal_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,

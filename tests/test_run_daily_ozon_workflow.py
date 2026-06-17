@@ -345,9 +345,10 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert overview["draft_readiness_status"]["pricing_ready"] is False
     assert overview["draft_readiness_status"]["listing_package_update_ready"] is False
     assert overview["draft_readiness_status"]["market_avg_price_reusable"] is False
-    assert overview["draft_readiness_status"]["sell_price_rub_status"] == "needs_human_decision"
+    assert overview["draft_readiness_status"]["sell_price_rub_status"] == "approval_required"
     assert overview["draft_readiness_status"]["weight_g_status"] == "needs_confirmation"
     assert "stale_market_avg_price_300_not_reusable" in overview["draft_readiness_status"]["blockers"]
+    assert "needs_human_decision" not in json.dumps(overview, ensure_ascii=False)
     assert overview["gate_status"]["dry_run_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["safety_status"]["safety_flags_all_false"] is True
@@ -381,20 +382,11 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         {
             "market_evidence": {
                 "market_avg_price": 300,
-                "core_missing_fields": ["market_avg_price"],
+                "core_missing_fields": [],
             },
             "pricing_readiness_evidence": {
-                "pricing_ready": False,
+                "pricing_ready": True,
                 "existing_sell_price_rub": "needs_human_decision",
-            },
-            "draft_readiness": {
-                "product_id": 38,
-                "safe_for_preflight_draft_input": True,
-                "safe_for_pricing": False,
-                "safe_for_listing_package_update": False,
-                "market_avg_price_valid": False,
-                "sell_price_rub_ready": False,
-                "weight_needs_confirmation": True,
             },
         },
     )
@@ -438,10 +430,13 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False
+    assert overview["market_evidence_status"]["missing_market_avg_price"] is True
     assert "market_avg_price" in overview["pricing_status"]["pricing_input_missing"]
     serialized_status = json.dumps(proposal_status, ensure_ascii=False)
     assert "human_review" not in serialized_status
     assert "needs_human_decision" not in serialized_status
+    serialized_overview = json.dumps(overview, ensure_ascii=False)
+    assert "needs_human_decision" not in serialized_overview
 
 
 def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):
