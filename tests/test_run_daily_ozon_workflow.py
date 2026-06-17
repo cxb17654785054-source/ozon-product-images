@@ -505,6 +505,28 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocking_reasons": [],
                 "review_reasons": ["market_evidence_status_not_passed"],
             },
+            "image_localization_plan": {
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+                "localization_tasks": [
+                    {"task": "detect_cjk_text", "execution_allowed": False},
+                    {"task": "translate_text_to_russian", "execution_allowed": False},
+                    {"task": "remove_or_repaint_source_text", "execution_allowed": False},
+                    {"task": "render_russian_text_overlay", "execution_allowed": False},
+                    {"task": "quality_check_ozon_image_rules", "execution_allowed": False},
+                ],
+            },
+            "ozon_main_image_generation_plan": {
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+                "generation_tasks": [
+                    {"task": "select_best_primary_image_candidate", "execution_allowed": False},
+                    {"task": "remove_or_clean_background", "execution_allowed": False},
+                    {"task": "crop_and_center_product", "execution_allowed": False},
+                    {"task": "optional_russian_benefit_label_overlay", "execution_allowed": False},
+                    {"task": "export_ozon_ready_main_image_metadata", "execution_allowed": False},
+                ],
+            },
         },
     )
 
@@ -558,6 +580,16 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert saved_report["auto_approval_gate"] == auto_approval_gate
     assert saved_report["summary"]["auto_approval_gate"] == auto_approval_gate
     assert candidate_queue["candidate_queue"][0]["auto_approval_gate"] == auto_approval_gate
+    image_localization_plan = saved_report["summary"]["image_localization_plan"]
+    ozon_main_image_generation_plan = saved_report["summary"]["ozon_main_image_generation_plan"]
+    assert image_localization_plan["status"] == "PLANNED_ONLY"
+    assert image_localization_plan["execution_allowed"] is False
+    assert image_localization_plan["task_count"] == 5
+    assert ozon_main_image_generation_plan["status"] == "PLANNED_ONLY"
+    assert ozon_main_image_generation_plan["execution_allowed"] is False
+    assert ozon_main_image_generation_plan["task_count"] == 5
+    assert candidate_queue["candidate_queue"][0]["image_localization_plan"] == image_localization_plan
+    assert candidate_queue["candidate_queue"][0]["ozon_main_image_generation_plan"] == ozon_main_image_generation_plan
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
@@ -580,6 +612,8 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert "needs_human_decision" not in serialized_overview
     assert "- auto_approval_status: `NEEDS_REVIEW`" in markdown_report
     assert "- auto_execution_allowed: `False`" in markdown_report
+    assert "- image_localization_status: `PLANNED_ONLY`" in markdown_report
+    assert "- ozon_main_image_generation_status: `PLANNED_ONLY`" in markdown_report
     assert "## Batch Approval Overview" in markdown_report
     assert "- AUTO_APPROVED: `0`" in markdown_report
     assert "- NEEDS_REVIEW: `1`" in markdown_report
