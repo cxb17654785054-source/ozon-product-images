@@ -8,6 +8,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_ai_russian_listing_text_decision_package,
     build_controlled_listing_draft_input,
     build_local_sell_price_proposal,
+    build_product_38_guarded_dry_run_package,
     build_proposal,
     main,
     validate_approval_decision_input,
@@ -1144,3 +1145,115 @@ def test_product_38_local_sell_price_existing_price_defers_to_user():
     assert result["existing_sell_price_rub"] == 800
     assert result["pricing_method"] == "use_existing_sell_price_rub_pending_user_confirmation"
     assert result["requires_user_approval"] is True
+
+
+# Tests for build_product_38_guarded_dry_run_package
+
+def test_product_38_guarded_dry_run_package_exists(tmp_path):
+    """Test that guarded dry-run package can be built."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+
+    assert dry_run is not None
+    assert dry_run["dry_run_ready"] is True
+    assert dry_run["safe_to_write_db"] is False
+    assert dry_run["safe_to_publish"] is False
+    assert dry_run["execution_allowed"] is False
+    assert dry_run["record_only"] is True
+
+
+def test_product_38_guarded_dry_run_package_payload_preview(tmp_path):
+    """Test that payload preview contains all core fields."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+    payload = dry_run["payload_preview"]
+
+    assert payload["description_category_id"] == 17028673
+    assert payload["type_id"] == 95189
+    assert payload["price"]["sell_price_rub"] == 735.0
+    assert payload["price"]["pricing_method"] == "cost_plus_fixed_profit_calculated"
+
+    # Required attributes
+    attrs = payload["attributes"]
+    attr_ids = [a["attribute_id"] for a in attrs]
+    assert 9048 in attr_ids  # Model name (local rule)
+    assert 8962 in attr_ids  # operator default (Units)
+    # Note: 22270, 10400, 4386 are in full draft but not in test fixture
+
+    # description_ru
+    assert payload["description_ru"]
+    assert payload["title_ru"]
+
+
+def test_product_38_guarded_dry_run_package_no_cjk(tmp_path):
+    """Test that payload does not contain CJK characters."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+
+    assert dry_run["validation_summary"]["contains_cjk"] is False
+    payload_str = json.dumps(dry_run["payload_preview"], ensure_ascii=False)
+    # Check no CJK range
+    for c in payload_str:
+        code = ord(c)
+        assert not (0x4E00 <= code <= 0x9FFF), f"CJK character found: {c}"
+
+
+def test_product_38_guarded_dry_run_package_execution_guard(tmp_path):
+    """Test that execution guard blocks all write operations."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+
+    guard = dry_run["execution_guard"]
+    assert guard["db_write_blocked"] is True
+    assert guard["ozon_publish_blocked"] is True
+    assert guard["external_api_blocked"] is True
+    assert guard["reason"] == "guarded_dry_run_only"
+
+
+def test_product_38_guarded_dry_run_package_no_market_evidence(tmp_path):
+    """Test that dry-run does not require fresh market evidence."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+
+    assert dry_run["validation_summary"]["requires_fresh_market_evidence"] is False
+    assert dry_run["validation_summary"]["uses_stale_market_avg_price"] is False
+
+
+def test_product_38_guarded_dry_run_package_optional_deferred(tmp_path):
+    """Test that optional attributes are deferred and not blocking."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    dry_run = build_product_38_guarded_dry_run_package(proposal)
+
+    # Optional attributes should not be blockers
+    assert dry_run["validation_summary"]["draft_blockers_count"] == 0
+    assert dry_run["dry_run_ready"] is True

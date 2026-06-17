@@ -1177,6 +1177,7 @@ def build_proposal(
     proposal["approval_gate"] = build_approval_gate(
         proposal, local_sell_price_proposal, ai_category_package, ai_russian_text_package
     )
+    proposal["controlled_listing_draft_input"] = build_controlled_listing_draft_input(proposal)
     return proposal
 
 
@@ -1375,6 +1376,104 @@ def build_controlled_listing_draft_input(proposal: dict) -> dict:
         "blocked_execution_reasons": blocked_execution_reasons,
         "market_evidence_policy": market_evidence_policy,
         "notes": notes,
+    }
+
+
+def build_product_38_guarded_dry_run_package(proposal: dict) -> dict:
+    """Build a guarded dry-run package for Product 38.
+
+    This function consumes existing Product 38 AI proposal / controlled listing draft input
+    and produces a read-only dry-run package. It does NOT:
+    - Write to DB
+    - Call Ozon API
+    - Call external AI/provider
+    - Refresh market evidence
+    - Read from .env/tokens/cookies/browser profile
+
+    Args:
+        proposal: The Product 38 AI proposal dict from build_proposal()
+
+    Returns:
+        dict with guarded dry-run package, always record_only=True,
+        safe_to_write_db=False, safe_to_publish=False, execution_allowed=False.
+    """
+    # Consume controlled listing draft input from proposal
+    controlled_draft = proposal.get("controlled_listing_draft_input") or {}
+
+    draft_fields = controlled_draft.get("draft_fields", {}) or {}
+    required_attrs = draft_fields.get("required_attributes", [])
+    optional_attrs = draft_fields.get("optional_attributes_deferred", [])
+
+    # Build payload preview
+    payload_preview = {
+        "description_category_id": draft_fields.get("description_category_id"),
+        "type_id": draft_fields.get("type_id"),
+        "category_name": draft_fields.get("category_name"),
+        "title_ru": draft_fields.get("title_ru"),
+        "description_ru": draft_fields.get("description_ru"),
+        "keywords_ru": draft_fields.get("keywords_ru"),
+        "price": {
+            "sell_price_rub": draft_fields.get("local_sell_price_rub"),
+            "pricing_method": proposal.get("local_sell_price_proposal", {}).get("pricing_method"),
+        },
+        "attributes": required_attrs,
+    }
+
+    # Source summary
+    source_summary = {
+        "category_attribute_source": "ai_category_attribute_decision_package",
+        "russian_text_source": "ai_russian_listing_text_decision_package_or_local_rule",
+        "pricing_source": "local_sell_price_proposal",
+        "optional_attributes_policy": "deferred_not_blocking",
+    }
+
+    # Validation summary
+    description_ru = draft_fields.get("description_ru", "")
+    contains_cjk = _contains_cjk(description_ru) if description_ru else False
+
+    # Check if stale market_avg_price is used anywhere
+    uses_stale_market_avg = False
+    all_sources = json.dumps(controlled_draft.get("source_packages", {}))
+    if "market_avg_price" in all_sources and "300" in all_sources:
+        uses_stale_market_avg = True
+
+    validation_summary = {
+        "draft_blockers_count": len(controlled_draft.get("fields_requiring_human_review", [])),
+        "contains_cjk": contains_cjk,
+        "uses_stale_market_avg_price": uses_stale_market_avg,
+        "requires_fresh_market_evidence": False,
+        "optional_attributes_count": len(optional_attrs),
+        "required_attributes_count": len(required_attrs),
+    }
+
+    # Execution guard - explicitly block all write operations
+    execution_guard = {
+        "db_write_blocked": True,
+        "ozon_publish_blocked": True,
+        "external_api_blocked": True,
+        "reason": "guarded_dry_run_only",
+    }
+
+    notes = [
+        "This is a guarded dry-run package for operator review.",
+        "No DB writes, Ozon publishes, or external API calls are made.",
+        "Optional attributes are deferred, not blocking the draft.",
+        "Pricing uses cost-plus fixed profit calculation (no market evidence needed).",
+    ]
+
+    return {
+        "record_only": True,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "dry_run_ready": validation_summary["draft_blockers_count"] == 0 and not contains_cjk,
+        "product_id": PRODUCT_ID,
+        "payload_preview": payload_preview,
+        "source_summary": source_summary,
+        "validation_summary": validation_summary,
+        "execution_guard": execution_guard,
+        "notes": notes,
+        "next_step": "operator_review_dry_run_payload",
     }
 
 
