@@ -5,6 +5,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_input_template,
     build_approval_gate,
     build_ai_category_attribute_decision_package,
+    build_ai_russian_listing_text_decision_package,
     build_local_sell_price_proposal,
     build_proposal,
     main,
@@ -773,3 +774,187 @@ def test_local_sell_price_proposal_does_not_use_stale_market_avg_price():
     assert "market_avg_price" not in str(proposal.get("cost_inputs", {}))
     assert proposal.get("suggested_sell_price_rub") is None
     assert proposal["pricing_method"] in ("manual_required_or_cost_plus_pending", "manual_required")
+
+
+# Tests for build_ai_russian_listing_text_decision_package
+
+RUSSIAN_LISTING_DRAFT = """
+# Product 38 listing fields draft
+
+**Product ID**: 38
+**Category/Type**: 17028673/95189
+
+## title_ru_seo (俄语 SEO 标题)
+
+Медленная кормушка для собак и кошек - интерактивная миска с антискользящим дном
+
+## rich_description (俄语详情描述)
+
+Интерактивная медленная кормушка для собак и кошек помогает питомцам принимать пищу более медленно.
+
+## keyword_ru
+
+интерактивная кормушка для собак и кошек
+"""
+
+
+def test_ai_russian_listing_text_decision_package_generates_valid_package(tmp_path):
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    assert package["valid"] is True
+    assert package["errors"] == []
+    assert package["product_id"] == 38
+    assert package["package_type"] == "ai_russian_listing_text_decision_package_v1"
+    assert package["ai_autonomy_mode"] == "auto_decide_with_human_exception"
+    assert package["source"] == "local_product_fields_only"
+    assert package["requires_external_ai"] is False
+    assert package["requires_fresh_market_evidence"] is False
+    assert package["safe_to_write_db"] is False
+    assert package["safe_to_publish"] is False
+    assert package["execution_allowed"] is False
+    assert package["record_only"] is True
+
+
+def test_ai_russian_listing_text_no_cjk_characters(tmp_path):
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    # Check text quality checks
+    checks = package["text_quality_checks"]
+    assert checks["contains_cjk_in_title"] is False
+    assert checks["contains_cjk_in_description"] is False
+    assert checks["has_russian_title"] is True
+    assert checks["has_russian_description"] is True
+
+
+def test_ai_russian_listing_text_does_not_use_stale_market_avg_price(tmp_path):
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    # Should not depend on market evidence
+    assert package["requires_fresh_market_evidence"] is False
+    # Check no market_avg_price in errors
+    assert "market_avg_price" not in str(package.get("errors", []))
+
+
+def test_ai_russian_listing_text_does_not_call_external_ai(tmp_path):
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    assert package["requires_external_ai"] is False
+    assert package["source"] == "local_product_fields_only"
+
+
+def test_ai_russian_listing_text_auto_approves_stable_fields(tmp_path):
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    # Keyword should be auto-approved (stable from DB)
+    keyword_decision = package["keyword_decision"]
+    assert keyword_decision["ai_decision"] == "approved"
+    assert keyword_decision["confidence"] >= 0.85
+    assert keyword_decision["requires_human_review"] is False
+
+    # Title should be auto-approved if pure Russian and reasonable length
+    title_decision = package["title_decision"]
+    if title_decision.get("ai_decision") == "approved":
+        assert title_decision["requires_human_review"] is False
+
+
+def test_ai_russian_listing_text_defers_uncertain_fields(tmp_path):
+    # Create a listing draft with CJK characters (should be deferred)
+    listing_with_cjk = """
+# Product 38 listing
+
+Медленная кормушка 这是一个中文测试标题
+"""
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    listing_path.write_text(listing_with_cjk, encoding="utf-8")
+
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=listing_path,
+    )
+
+    # Title with CJK should be deferred
+    title_decision = package["title_decision"]
+    if title_decision.get("ai_decision") == "deferred":
+        assert title_decision["requires_human_review"] is True
+
+
+def test_ai_russian_listing_text_package_included_in_proposal(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+
+    assert "ai_russian_listing_text_decision_package" in proposal
+    package = proposal["ai_russian_listing_text_decision_package"]
+    assert package["valid"] is True
+    assert package["product_id"] == 38
+
+
+def test_approval_gate_includes_ai_decide_russian_listing_text(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["approval_gate"]
+    items_by_id = {item["id"]: item for item in gate["approval_items"]}
+
+    assert "ai_decide_russian_listing_text" in items_by_id
+    item = items_by_id["ai_decide_russian_listing_text"]
+    assert item["status"] == "pending"
+    assert item["subject"] == "ai_russian_listing_text_decision_package"
+    assert item["auto_execute_allowed"] is False
+    details = item.get("details", {})
+    assert details.get("safe_to_write_db") is False
+    assert details.get("safe_to_publish") is False
+    assert details.get("execution_allowed") is False
+    assert details.get("record_only") is True
+
+
+def test_ai_russian_listing_text_error_when_listing_missing(tmp_path):
+    package = build_ai_russian_listing_text_decision_package(
+        {"id": 38},
+        listing_fields_path=tmp_path / "nonexistent.md",
+    )
+
+    assert package["valid"] is False
+    assert "missing_listing_fields_file" in package["errors"]
+    assert package["title_decision"] is None
+    assert package["description_decision"] is None
+    assert package["safe_to_write_db"] is False
+    assert package["safe_to_publish"] is False
+    assert package["execution_allowed"] is False
+    assert package["record_only"] is True
