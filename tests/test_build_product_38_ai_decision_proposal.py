@@ -709,8 +709,8 @@ def test_ai_generates_local_rule_model_name(tmp_path):
     assert model_decision["confidence"] == 0.82
 
 
-def test_ai_defers_optional_attributes_to_human_review(tmp_path):
-    """Test that Group 2 (score_fill_ready) attributes are deferred to human review."""
+def test_ai_marks_optional_attributes_as_deferred_optional(tmp_path):
+    """Test that Group 2 (score_fill_ready) attributes are marked as deferred_optional, not blockers."""
     attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
     attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
 
@@ -724,8 +724,8 @@ def test_ai_defers_optional_attributes_to_human_review(tmp_path):
 
     assert 4383 in decisions_by_id
     weight_decision = decisions_by_id[4383]
-    assert weight_decision["ai_decision"] == "deferred"
-    assert weight_decision["requires_human_review"] is True
+    assert weight_decision["ai_decision"] == "deferred_optional"
+    assert weight_decision["requires_human_review"] is False  # Optional 不阻断
 
 
 def test_ai_decision_package_error_when_draft_missing(tmp_path):
@@ -745,7 +745,7 @@ def test_ai_decision_package_error_when_draft_missing(tmp_path):
 
 
 def test_ai_defers_material_color_to_human_review_if_not_required(tmp_path):
-    """Test that Material and Color are deferred if not confirmed required."""
+    """Test that Material and Color are marked as deferred_optional, not blockers."""
     attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
     attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
 
@@ -755,11 +755,11 @@ def test_ai_defers_material_color_to_human_review_if_not_required(tmp_path):
     )
 
     # Material (4967) and Color (10096) are not in test fixture, so skip
-    # 4383 (Product weight) is in Group 2 - should be deferred
+    # 4383 (Product weight) is in Group 2 - should be deferred_optional (not blocker)
     decisions_by_id = {d["attribute_id"]: d for d in package["attribute_decisions"]}
     assert 4383 in decisions_by_id
-    assert decisions_by_id[4383]["ai_decision"] == "deferred"
-    assert decisions_by_id[4383]["requires_human_review"] is True
+    assert decisions_by_id[4383]["ai_decision"] == "deferred_optional"
+    assert decisions_by_id[4383]["requires_human_review"] is False  # Optional 不阻断
 
 
 def test_local_sell_price_proposal_does_not_use_stale_market_avg_price():
@@ -1028,8 +1028,10 @@ def test_controlled_listing_draft_input_deferred_fields_in_review(tmp_path):
 
     # local_sell_price_rub is auto-calculated, should NOT be in review
     assert "local_sell_price_rub" not in review_field_names
-    # Attribute 4383 (weight) and 8962 (units) should still be in review
-    assert "attribute_4383" in review_field_names or "attribute_8962" in review_field_names
+    # 4383 (optional weight) is NOT in review (deferred_optional)
+    assert "attribute_4383" not in review_field_names
+    # 8962 (operator default units) is NOT in review (auto-approved)
+    assert "attribute_8962" not in review_field_names
 
 
 def test_controlled_listing_draft_input_sell_price_filled_if_calculated(tmp_path):
