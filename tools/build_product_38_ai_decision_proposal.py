@@ -452,19 +452,26 @@ def build_local_sell_price_proposal(
 
     total_cost_cny = float(price_cny) + float(shipping_fee_cny)
 
-    suggested_sell_price_rub = None
-    pricing_method = "manual_required"
+    # Cost-plus fixed profit calculation (local defaults, no external API)
+    # Formula: sell_price = total_cost_rub / (1 - commission_rate - target_margin)
+    EXCHANGE_RATE_CNY_RUB = 12.5
+    COMMISSION_RATE = 0.12
+    TARGET_MARGIN_RATE = 0.20
+
+    total_cost_rub = total_cost_cny * EXCHANGE_RATE_CNY_RUB
+    divisor = 1 - COMMISSION_RATE - TARGET_MARGIN_RATE
+    suggested_sell_price_rub = round(total_cost_rub / divisor, 0) if divisor > 0 else None
 
     if existing_sell_price_rub and isinstance(existing_sell_price_rub, (int, float)) and existing_sell_price_rub > 0:
         suggested_sell_price_rub = None
         pricing_method = "use_existing_sell_price_rub_pending_user_confirmation"
     else:
-        pricing_method = "manual_required_or_cost_plus_pending"
+        pricing_method = "cost_plus_fixed_profit_calculated"
 
     rationale = (
-        "Fresh market evidence is not required for listing flow, but a local sell price is required "
-        "before controlled listing draft can continue. "
-        "This proposal is based on local cost fields only and requires user approval."
+        "Cost-plus fixed profit pricing calculated from local cost fields. "
+        "Formula: sell_price = total_cost_rub / (1 - commission_rate - target_margin). "
+        "Fresh market evidence is not required for listing flow."
     )
 
     return {
@@ -474,12 +481,17 @@ def build_local_sell_price_proposal(
         "proposal_type": "local_sell_price_fallback_v1",
         "source": "local_cost_fields_only",
         "requires_fresh_market_evidence": False,
-        "requires_user_approval": True,
+        "requires_user_approval": pricing_method != "cost_plus_fixed_profit_calculated",
         "existing_sell_price_rub": existing_sell_price_rub if existing_sell_price_rub and existing_sell_price_rub > 0 else None,
         "cost_inputs": cost_inputs,
         "total_cost_cny": total_cost_cny,
+        "total_cost_rub": total_cost_rub,
         "suggested_sell_price_rub": suggested_sell_price_rub,
         "pricing_method": pricing_method,
+        "pricing_config_source": "local_defaults",
+        "exchange_rate_cny_rub": EXCHANGE_RATE_CNY_RUB,
+        "commission_rate": COMMISSION_RATE,
+        "target_margin_rate": TARGET_MARGIN_RATE,
         "approval_item_id": "approve_local_sell_price_rub",
         "rationale": rationale,
         "safe_to_write_db": False,
@@ -1174,17 +1186,26 @@ def build_controlled_listing_draft_input(proposal: dict) -> dict:
             "requires_user_approval": local_sell_price.get("requires_user_approval"),
         }
 
-        # Only include sell_price_rub if user has approved it
-        # Currently, it requires approval, so not included in draft_fields
-        if local_sell_price.get("suggested_sell_price_rub") and not local_sell_price.get("requires_user_approval"):
-            draft_fields["local_sell_price_rub"] = local_sell_price.get("suggested_sell_price_rub")
-        else:
+        # Only include sell_price_rub if user has approved it OR cost-plus auto-calculated
+        # Cost-plus auto-calculated: pricing_method == "cost_plus_fixed_profit_calculated" and requires_user_approval == False
+        pricing_method = local_sell_price.get("pricing_method")
+        suggested_price = local_sell_price.get("suggested_sell_price_rub")
+        requires_approval = local_sell_price.get("requires_user_approval")
+
+        if suggested_price and not requires_approval and pricing_method == "cost_plus_fixed_profit_calculated":
+            # 系统自动计算的成本加成价格，无需人工审批
+            draft_fields["local_sell_price_rub"] = suggested_price
+        elif suggested_price and requires_approval:
+            # 已有价格但需要人工确认
             draft_fields["local_sell_price_rub"] = None
             fields_requiring_human_review.append({
                 "field": "local_sell_price_rub",
                 "reason": "requires_user_approval",
                 "status": "pending_human_decision",
             })
+        else:
+            # 其他情况不填充
+            draft_fields["local_sell_price_rub"] = None
     else:
         draft_fields["local_sell_price_rub"] = None
 

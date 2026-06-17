@@ -145,7 +145,7 @@ def test_product_38_proposal_includes_local_sell_price_proposal(tmp_path):
     assert local_price_proposal["valid"] is True
     assert local_price_proposal["proposal_type"] == "local_sell_price_fallback_v1"
     assert local_price_proposal["requires_fresh_market_evidence"] is False
-    assert local_price_proposal["requires_user_approval"] is True
+    assert local_price_proposal["requires_user_approval"] is False  # 系统自动计算，无需人工审批
     assert local_price_proposal["safe_to_write_db"] is False
     assert local_price_proposal["safe_to_publish"] is False
     assert local_price_proposal["execution_allowed"] is False
@@ -205,7 +205,7 @@ def test_product_38_local_sell_price_proposal_visible_in_proposal_without_market
     assert "local_sell_price_proposal" in proposal
     local_price = proposal["local_sell_price_proposal"]
     assert local_price["requires_fresh_market_evidence"] is False
-    assert local_price["requires_user_approval"] is True
+    assert local_price["requires_user_approval"] is False  # 系统自动计算
     assert local_price["execution_allowed"] is False
 
 
@@ -494,12 +494,12 @@ def test_local_sell_price_proposal_generates_valid_proposal_without_market_evide
     assert proposal["proposal_type"] == "local_sell_price_fallback_v1"
     assert proposal["source"] == "local_cost_fields_only"
     assert proposal["requires_fresh_market_evidence"] is False
-    assert proposal["requires_user_approval"] is True
+    assert proposal["requires_user_approval"] is False  # 系统自动计算
     assert proposal["existing_sell_price_rub"] is None
     assert proposal["cost_inputs"]["price_cny"] == 35.0
     assert proposal["cost_inputs"]["shipping_fee_cny"] == 5.0
-    assert proposal["suggested_sell_price_rub"] is None
-    assert proposal["pricing_method"] == "manual_required_or_cost_plus_pending"
+    assert proposal["suggested_sell_price_rub"] == 735.0  # 500 / 0.68
+    assert proposal["pricing_method"] == "cost_plus_fixed_profit_calculated"
     assert proposal["approval_item_id"] == "approve_local_sell_price_rub"
     assert proposal["safe_to_write_db"] is False
     assert proposal["safe_to_publish"] is False
@@ -768,13 +768,15 @@ def test_local_sell_price_proposal_does_not_use_stale_market_avg_price():
     product = {
         "id": 38,
         "price_cny": 35.0,
+        "shipping_fee_cny": 5.0,  # 需要 shipping_fee 才能计算
         "sell_price_rub": 0,
     }
     proposal = build_local_sell_price_proposal(product)
 
     assert "market_avg_price" not in str(proposal.get("cost_inputs", {}))
-    assert proposal.get("suggested_sell_price_rub") is None
-    assert proposal["pricing_method"] in ("manual_required_or_cost_plus_pending", "manual_required")
+    # 系统会自动计算 suggested_sell_price_rub
+    assert proposal.get("suggested_sell_price_rub") == 735.0
+    assert proposal["pricing_method"] == "cost_plus_fixed_profit_calculated"
 
 
 # Tests for build_ai_russian_listing_text_decision_package
@@ -1023,16 +1025,17 @@ def test_controlled_listing_draft_input_deferred_fields_in_review(tmp_path):
     proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
     draft_input = build_controlled_listing_draft_input(proposal)
 
-    # local_sell_price_rub should require human review (not approved)
     review_fields = draft_input["fields_requiring_human_review"]
     review_field_names = [f["field"] for f in review_fields]
 
-    # local_sell_price_rub should be in review
-    assert "local_sell_price_rub" in review_field_names
+    # local_sell_price_rub is auto-calculated, should NOT be in review
+    assert "local_sell_price_rub" not in review_field_names
+    # Attribute 4383 (weight) and 8962 (units) should still be in review
+    assert "attribute_4383" in review_field_names or "attribute_8962" in review_field_names
 
 
-def test_controlled_listing_draft_input_sell_price_null_if_not_approved(tmp_path):
-    """Test that local_sell_price_rub is null if not yet approved."""
+def test_controlled_listing_draft_input_sell_price_filled_if_calculated(tmp_path):
+    """Test that local_sell_price_rub is filled if cost-plus calculated."""
     attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
     listing_path = tmp_path / "product_38_listing_fields_draft.md"
     attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
@@ -1041,8 +1044,8 @@ def test_controlled_listing_draft_input_sell_price_null_if_not_approved(tmp_path
     proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
     draft_input = build_controlled_listing_draft_input(proposal)
 
-    # sell_price_rub should be null (requires approval)
-    assert draft_input["draft_fields"].get("local_sell_price_rub") is None
+    # sell_price_rub should be filled (cost-plus auto-calculated)
+    assert draft_input["draft_fields"].get("local_sell_price_rub") == 735.0
 
 
 def test_controlled_listing_draft_input_no_fresh_market_evidence(tmp_path):
@@ -1075,3 +1078,69 @@ def test_controlled_listing_draft_input_no_stale_market_avg_price(tmp_path):
     serialized = json.dumps(draft_input, ensure_ascii=False)
     # market_avg_price should not be used for any value
     assert "market_avg_price" not in str(draft_input.get("draft_fields", {}))
+
+
+def test_product_38_local_sell_price_uses_cost_plus_fixed_profit():
+    """Test that Product 38 sell price is calculated using cost + fixed profit formula.
+
+    Formula: sell_price = total_cost_rub / (1 - commission_rate - target_margin)
+
+    Product 38:
+    - price_cny = 35
+    - shipping_fee_cny = 5
+    - total_cost_cny = 40
+    - exchange_rate = 12.5
+    - total_cost_rub = 40 * 12.5 = 500
+    - commission_rate = 0.12
+    - target_margin = 0.20
+    - suggested_sell_price_rub = 500 / (1 - 0.12 - 0.20) = 500 / 0.68 ≈ 735
+    """
+    product = {"id": 38, "price_cny": 35, "shipping_fee_cny": 5, "sell_price_rub": 0}
+    result = build_local_sell_price_proposal(product)
+
+    assert result["valid"] is True
+    assert result["pricing_method"] == "cost_plus_fixed_profit_calculated"
+    assert result["suggested_sell_price_rub"] == 735
+    assert result["requires_fresh_market_evidence"] is False
+    assert result["requires_user_approval"] is False
+    assert result["safe_to_write_db"] is False
+    assert result["safe_to_publish"] is False
+    assert result["execution_allowed"] is False
+    assert result["record_only"] is True
+
+    # Verify cost breakdown
+    assert result["cost_inputs"]["price_cny"] == 35.0
+    assert result["cost_inputs"]["shipping_fee_cny"] == 5.0
+    assert result["total_cost_cny"] == 40.0
+    assert result["total_cost_rub"] == 500.0
+
+    # Verify pricing config used
+    assert result["pricing_config_source"] == "local_defaults"
+    assert result["exchange_rate_cny_rub"] == 12.5
+    assert result["commission_rate"] == 0.12
+    assert result["target_margin_rate"] == 0.20
+
+    # Verify no market_avg_price used
+    assert "market_avg_price" not in result
+
+
+def test_product_38_local_sell_price_missing_cost_returns_invalid():
+    """Test that missing cost fields returns invalid proposal."""
+    product = {"id": 38, "sell_price_rub": 0}
+    result = build_local_sell_price_proposal(product)
+
+    assert result["valid"] is False
+    assert "price_cny_missing" in result["errors"]
+    assert result["suggested_sell_price_rub"] is None
+    assert result["pricing_method"] == "cost_plus_pending_or_manual_required"
+
+
+def test_product_38_local_sell_price_existing_price_defers_to_user():
+    """Test that existing sell_price_rub > 0 defers to user confirmation."""
+    product = {"id": 38, "price_cny": 35, "shipping_fee_cny": 5, "sell_price_rub": 800}
+    result = build_local_sell_price_proposal(product)
+
+    assert result["valid"] is True
+    assert result["existing_sell_price_rub"] == 800
+    assert result["pricing_method"] == "use_existing_sell_price_rub_pending_user_confirmation"
+    assert result["requires_user_approval"] is True
