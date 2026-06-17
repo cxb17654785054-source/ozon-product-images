@@ -169,11 +169,21 @@ class OzonSearchQueryClient:
     """
 
     API_URL = "https://seller.ozon.ru/api/site/searchteam/Stats/queries/search/v2"
+    API_DOMAIN = "seller.ozon.ru"
     CACHE_HOURS = 24  # 缓存有效期
 
     def __init__(self):
         self.cookies: Dict[str, str] = {}
         self._http_client: Optional[httpx.AsyncClient] = None
+        self.last_query_diagnostics: Dict[str, Any] = self._empty_query_diagnostics()
+
+    def _empty_query_diagnostics(self) -> Dict[str, Any]:
+        return {
+            "seller_api_forbidden": False,
+            "seller_api_status_code": None,
+            "seller_api_endpoint_domain": self.API_DOMAIN,
+            "seller_query_transport": "python_http_cookie_api",
+        }
 
     def set_cookies(self, cookie_string: str):
         """
@@ -255,6 +265,7 @@ class OzonSearchQueryClient:
         """
         # 检查缓存
         cache_key = f"{text_filter}_{limit}_{offset}_{sort_by}_{period}"
+        self.last_query_diagnostics = self._empty_query_diagnostics()
         if use_cache:
             cached = self._load_cache(cache_key)
             if cached:
@@ -275,6 +286,7 @@ class OzonSearchQueryClient:
 
         try:
             response = await client.post(self.API_URL, json=payload)
+            self.last_query_diagnostics["seller_api_status_code"] = response.status_code
             response.raise_for_status()
             data = response.json()
 
@@ -287,6 +299,12 @@ class OzonSearchQueryClient:
             logger.info(f"Got {len(result)} search queries (total={data.get('total', 'unknown')})")
             return result
 
+        except httpx.HTTPStatusError as e:
+            status_code = e.response.status_code if e.response is not None else None
+            self.last_query_diagnostics["seller_api_status_code"] = status_code
+            self.last_query_diagnostics["seller_api_forbidden"] = status_code == 403
+            logger.error(f"API request failed: {e}")
+            return []
         except httpx.HTTPError as e:
             logger.error(f"API request failed: {e}")
             return []

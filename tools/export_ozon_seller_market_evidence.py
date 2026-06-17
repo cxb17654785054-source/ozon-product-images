@@ -41,6 +41,9 @@ RATING_ALIASES = ("avg_rating", "rating", "avgRating")
 REQUIRED_MARKET_EVIDENCE_FIELDS = ("search_count", "seller_count", "conversion_rate", "market_avg_price")
 REQUIRED_REVIEW_RISK_FIELDS = ("avg_review_count", "avg_rating")
 DEFAULT_PRODUCT_TIMEOUT_SECONDS = 30.0
+SELLER_QUERY_TRANSPORT = "python_http_cookie_api"
+SELLER_API_ENDPOINT_DOMAIN = "seller.ozon.ru"
+FALLBACK_TRANSPORT = "cdp_page_table"
 
 
 def _keyword_items_from_file(path: Path) -> list[str]:
@@ -79,6 +82,56 @@ def _forced_keyword_candidates(keywords: list[str]) -> list[ProductSearchKeyword
         ProductSearchKeyword("", keyword, "forced_cli_keyword")
         for keyword in keywords
     ]
+
+
+def _empty_seller_query_diagnostics() -> dict:
+    return {
+        "seller_api_forbidden": False,
+        "seller_api_status_code": None,
+        "seller_api_endpoint_domain": SELLER_API_ENDPOINT_DOMAIN,
+        "seller_query_transport": SELLER_QUERY_TRANSPORT,
+        "fallback_attempted": False,
+        "fallback_transport": FALLBACK_TRANSPORT,
+        "fallback_rows_count": 0,
+        "invalid_for_pricing": False,
+        "invalid_reason": "",
+    }
+
+
+def _normalize_seller_query_result(result) -> tuple[list, dict]:
+    if isinstance(result, dict):
+        rows = list(result.get("rows") or [])
+        diagnostics = dict(result.get("diagnostics") or {})
+        return rows, diagnostics
+    return list(result or []), {}
+
+
+def _query_diagnostics_with_validity(diagnostics: dict) -> dict:
+    merged = _empty_seller_query_diagnostics()
+    merged.update({key: value for key, value in diagnostics.items() if key in merged})
+    if (
+        merged["seller_api_forbidden"]
+        and merged["fallback_attempted"]
+        and int(merged["fallback_rows_count"] or 0) == 0
+    ):
+        merged["invalid_for_pricing"] = True
+        merged["invalid_reason"] = "seller_api_forbidden_and_no_fallback_rows"
+    return merged
+
+
+def _merge_query_diagnostics(current: dict, latest: dict) -> dict:
+    merged = _empty_seller_query_diagnostics()
+    merged.update(current or {})
+    latest = _query_diagnostics_with_validity(latest or {})
+    merged["seller_api_forbidden"] = bool(merged["seller_api_forbidden"] or latest["seller_api_forbidden"])
+    if latest["seller_api_status_code"] is not None:
+        merged["seller_api_status_code"] = latest["seller_api_status_code"]
+    merged["seller_api_endpoint_domain"] = latest["seller_api_endpoint_domain"] or merged["seller_api_endpoint_domain"]
+    merged["seller_query_transport"] = latest["seller_query_transport"] or merged["seller_query_transport"]
+    merged["fallback_attempted"] = bool(merged["fallback_attempted"] or latest["fallback_attempted"])
+    merged["fallback_transport"] = latest["fallback_transport"] or merged["fallback_transport"]
+    merged["fallback_rows_count"] = int(merged["fallback_rows_count"] or 0) + int(latest["fallback_rows_count"] or 0)
+    return _query_diagnostics_with_validity(merged)
 
 
 def _row_value(row, key: str):
@@ -127,6 +180,7 @@ def _record_failed_product(
     *,
     error_code: str | None = None,
     candidate_queries: list[dict] | None = None,
+    seller_query_diagnostics: dict | None = None,
 ) -> None:
     item = {
         "market_evidence_gaps": list(REQUIRED_MARKET_EVIDENCE_FIELDS),
@@ -137,6 +191,8 @@ def _record_failed_product(
         item["error_code"] = error_code
     if candidate_queries is not None:
         item["candidate_queries"] = candidate_queries
+    if seller_query_diagnostics is not None:
+        item["seller_query_diagnostics"] = _query_diagnostics_with_validity(seller_query_diagnostics)
     result["products"][str(product.id)] = item
     result["failed_product_ids"].append(product.id)
 
@@ -162,11 +218,12 @@ async def _seller_page_ws_url(cdp_url: str) -> str:
 async def _query_market_via_cookie_api(ws_url: str, keyword: str):
     cookies = await get_cookies_from_browser_cdp(ws_url)
     if not cookies:
-        return []
+        return {"rows": [], "diagnostics": _empty_seller_query_diagnostics()}
     client = OzonSearchQueryClient()
     client.set_cookies_from_dict(cookies)
     try:
-        return await client.search_by_keyword(keyword, limit=5, period="days_7")
+        rows = await client.search_by_keyword(keyword, limit=5, period="days_7")
+        return {"rows": rows, "diagnostics": dict(client.last_query_diagnostics)}
     finally:
         await client.close()
 
@@ -266,11 +323,22 @@ async def export_market_evidence(
                     chosen = None
                     requested_keyword = ""
                     requested_candidate = None
+                    seller_query_diagnostics = _empty_seller_query_diagnostics()
                     for candidate in candidates:
                         keyword = candidate.query_ru
-                        rows = await _query_market_via_cookie_api(ws_url, keyword) if ws_url else []
+                        query_result = await _query_market_via_cookie_api(ws_url, keyword) if ws_url else []
+                        rows, query_diagnostics = _normalize_seller_query_result(query_result)
+                        query_diagnostics = _query_diagnostics_with_validity(query_diagnostics)
                         if not rows:
-                            rows = await api.get_search_queries(text=keyword, limit=5)
+                            fallback_rows = await api.get_search_queries(text=keyword, limit=5)
+                            query_diagnostics["fallback_attempted"] = True
+                            query_diagnostics["fallback_transport"] = FALLBACK_TRANSPORT
+                            query_diagnostics["fallback_rows_count"] = len(fallback_rows)
+                            rows = fallback_rows
+                        seller_query_diagnostics = _merge_query_diagnostics(
+                            seller_query_diagnostics,
+                            query_diagnostics,
+                        )
                         exact = next((row for row in rows if row.query.lower() == keyword.lower()), None)
                         chosen = exact or (rows[0] if rows else None)
                         if chosen:
@@ -284,6 +352,7 @@ async def export_market_evidence(
                             product,
                             "No Ozon Seller search-query rows returned for cleaned keyword candidates.",
                             candidate_queries=[candidate.as_dict() for candidate in candidates],
+                            seller_query_diagnostics=seller_query_diagnostics,
                         )
                         continue
                     market_evidence = {
@@ -304,6 +373,7 @@ async def export_market_evidence(
                         "keyword_source": requested_candidate.source if requested_candidate else "",
                         "topvisor_search_volume": requested_candidate.topvisor_search_volume if requested_candidate else 0,
                         "candidate_queries": [candidate.as_dict() for candidate in candidates],
+                        "seller_query_diagnostics": seller_query_diagnostics,
                     }
             except TimeoutError:
                 _record_failed_product(
@@ -381,6 +451,11 @@ async def async_main() -> int:
         local_candidates_only=args.local_candidates_only,
         **({"forced_keywords": forced_keywords} if forced_keywords else {}),
     )
+    diagnostics_by_product = [
+        item.get("seller_query_diagnostics", {})
+        for item in result["products"].values()
+        if isinstance(item, dict)
+    ]
     summary = {
         "output": str(args.output),
         "cdp_url": args.cdp_url,
@@ -394,6 +469,12 @@ async def async_main() -> int:
         "forced_keywords": forced_keywords,
         "product_timeout_seconds": args.product_timeout_seconds,
         "product_id": args.product_id,
+        "seller_api_forbidden_count": sum(
+            1 for diagnostics in diagnostics_by_product if diagnostics.get("seller_api_forbidden")
+        ),
+        "invalid_for_pricing_count": sum(
+            1 for diagnostics in diagnostics_by_product if diagnostics.get("invalid_for_pricing")
+        ),
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.offline_no_network:

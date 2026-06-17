@@ -735,6 +735,73 @@ async def test_export_marks_review_risk_gaps_when_seller_row_lacks_review_fields
 
 
 @pytest.mark.asyncio
+async def test_export_records_seller_api_403_diagnostics_when_fallback_has_no_rows(tmp_path, monkeypatch):
+    product = make_product(38, name="product 38 seller forbidden", keyword_ru="", title_ru_seo="")
+    output = tmp_path / "evidence.json"
+    forced_keywords = ["миска для медленного кормления"]
+
+    class FakeSessionManager:
+        cdp_url = ""
+
+        async def check_session(self):
+            return {
+                "has_page": True,
+                "is_logged_in": True,
+                "needs_login": False,
+                "message": "ok",
+            }
+
+    class FakeFallbackApi:
+        cdp_url = ""
+
+        async def get_search_queries(self, text, limit=5):
+            return []
+
+        async def close(self):
+            return None
+
+    async def fake_ws_url(cdp_url):
+        return "ws://seller"
+
+    async def fake_query(ws_url, keyword):
+        return {
+            "rows": [],
+            "diagnostics": {
+                "seller_api_forbidden": True,
+                "seller_api_status_code": 403,
+                "seller_api_endpoint_domain": "seller.ozon.ru",
+                "seller_query_transport": "python_http_cookie_api",
+            },
+        }
+
+    async def fail_topvisor(words):
+        pytest.fail("forced keywords must not call Topvisor lookup")
+
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSessionManager", FakeSessionManager)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence.OzonSellerInternalAPI", FakeFallbackApi)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._seller_page_ws_url", fake_ws_url)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._query_market_via_cookie_api", fake_query)
+    monkeypatch.setattr("tools.export_ozon_seller_market_evidence._topvisor_volume_lookup", fail_topvisor)
+
+    result = await export_market_evidence([product], output, forced_keywords=forced_keywords)
+
+    assert result["failed_product_ids"] == [38]
+    diagnostics = result["products"]["38"]["seller_query_diagnostics"]
+    assert diagnostics["seller_api_forbidden"] is True
+    assert diagnostics["seller_api_status_code"] == 403
+    assert diagnostics["seller_api_endpoint_domain"] == "seller.ozon.ru"
+    assert diagnostics["seller_query_transport"] == "python_http_cookie_api"
+    assert diagnostics["fallback_attempted"] is True
+    assert diagnostics["fallback_transport"] == "cdp_page_table"
+    assert diagnostics["fallback_rows_count"] == 0
+    assert diagnostics["invalid_for_pricing"] is True
+    assert diagnostics["invalid_reason"] == "seller_api_forbidden_and_no_fallback_rows"
+
+    saved = json.loads(output.read_text(encoding="utf-8"))
+    assert saved["products"]["38"]["seller_query_diagnostics"] == diagnostics
+
+
+@pytest.mark.asyncio
 async def test_export_writes_review_gap_when_seller_query_times_out(tmp_path, monkeypatch):
     product = make_product(6, name="猫窝", keyword_ru="", title_ru_seo="")
 
