@@ -359,6 +359,91 @@ def test_daily_workflow_blocks_product_when_latest_preflight_is_blocked(tmp_path
     assert "- no Ozon write operations were triggered" in markdown_report
 
 
+def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_blockers(tmp_path, monkeypatch):
+    output_dir = tmp_path / "data" / "daily_ops" / "PRODUCT-38"
+    preflight_dir = tmp_path / "data" / "listing_preflight" / "LP-38-20260614161816"
+    _write_json(
+        preflight_dir / "preflight_report.json",
+        {
+            "run_id": "LP-38-20260614161816",
+            "product_id": 38,
+            "quality_level": "BLOCKED",
+            "ready_for_dry_run": False,
+            "blockers": ["Ozon market evidence is incomplete."],
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+        },
+    )
+    _write_json(
+        preflight_dir / "operational_package.json",
+        {
+            "market_evidence": {
+                "market_avg_price": 300,
+                "core_missing_fields": ["market_avg_price"],
+            },
+            "pricing_readiness_evidence": {
+                "pricing_ready": False,
+                "existing_sell_price_rub": "needs_human_decision",
+            },
+            "draft_readiness": {
+                "product_id": 38,
+                "safe_for_preflight_draft_input": True,
+                "safe_for_pricing": False,
+                "safe_for_listing_package_update": False,
+                "market_avg_price_valid": False,
+                "sell_price_rub_ready": False,
+                "weight_needs_confirmation": True,
+            },
+        },
+    )
+
+    monkeypatch.setattr(
+        "tools.run_daily_ozon_workflow.build_product_38_ai_decision_proposal",
+        lambda *args, **kwargs: {
+            "ai_proposal_ready": True,
+            "user_approval_required": True,
+            "approval_required_for": ["pricing", "listing_package_update", "db_write", "publish"],
+            "pricing_recommendation": {
+                "status": "blocked_until_valid_market_evidence_or_user_price_policy",
+            },
+            "forbidden_reuse": ["market_avg_price=300"],
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+        },
+    )
+
+    report = build_daily_workflow(
+        project_root=tmp_path,
+        output_dir=output_dir,
+        product_id=38,
+        mode="dry-run",
+    )
+
+    saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
+    overview = saved_report["readiness_overview"]
+    proposal_status = overview["ai_decision_proposal_status"]
+
+    assert report["status"] == "blocked"
+    assert proposal_status["ai_proposal_ready"] is True
+    assert proposal_status["user_approval_required"] is True
+    assert proposal_status["approval_required_for"] == ["pricing", "listing_package_update", "db_write", "publish"]
+    assert proposal_status["pricing_recommendation_status"] == (
+        "blocked_until_valid_market_evidence_or_user_price_policy"
+    )
+    assert proposal_status["forbidden_reuse"] == ["market_avg_price=300"]
+    assert proposal_status["safe_to_write_db"] is False
+    assert proposal_status["safe_to_publish"] is False
+    assert overview["pricing_status"]["pricing_ready"] is False
+    assert overview["gate_status"]["can_continue"] is False
+    assert overview["market_evidence_status"]["market_avg_price_exists"] is False
+    assert "market_avg_price" in overview["pricing_status"]["pricing_input_missing"]
+    serialized_status = json.dumps(proposal_status, ensure_ascii=False)
+    assert "human_review" not in serialized_status
+    assert "needs_human_decision" not in serialized_status
+
+
 def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):
     try:
         build_daily_workflow(project_root=tmp_path, output_dir=tmp_path / "out", mode="real")

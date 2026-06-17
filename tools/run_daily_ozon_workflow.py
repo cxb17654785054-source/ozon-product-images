@@ -16,6 +16,7 @@ from app.services.ozon_table_upload_adapter import adapt_lp7_table_upload_row
 from tools.build_lp7_category_type_evidence_readiness_report import build_readiness_report
 from tools.build_ozon_category_type_resolution_batch_report import build_batch_report
 from tools.build_ozon_hermes_artifact_audit_report import build_report as build_hermes_audit_report
+from tools.build_product_38_ai_decision_proposal import build_proposal as _build_product_38_ai_proposal
 from tools.validate_lp7_online_table_evidence_intake import build_report as build_evidence_intake_report
 
 DEFAULT_OUTPUT_ROOT = Path("data/daily_ops")
@@ -113,6 +114,37 @@ def _build_draft_readiness_status(operational_package: dict[str, Any]) -> dict[s
     }
 
 
+def build_product_38_ai_decision_proposal(project_root: Path | str = ROOT_DIR) -> dict[str, Any]:
+    root = Path(project_root)
+    return _build_product_38_ai_proposal(
+        attribute_path=root / "data" / "product_38_attribute_draft_v3.md",
+        listing_fields_path=root / "data" / "product_38_listing_fields_draft.md",
+    )
+
+
+def _build_ai_decision_proposal_status(product_id: int, project_root: Path | str) -> dict[str, Any]:
+    if product_id != 38:
+        return {}
+
+    try:
+        proposal = build_product_38_ai_decision_proposal(project_root)
+    except FileNotFoundError:
+        proposal = {}
+    pricing_recommendation = proposal.get("pricing_recommendation")
+    if not isinstance(pricing_recommendation, dict):
+        pricing_recommendation = {}
+
+    return {
+        "ai_proposal_ready": bool(proposal.get("ai_proposal_ready")),
+        "user_approval_required": bool(proposal.get("user_approval_required")),
+        "approval_required_for": list(proposal.get("approval_required_for") or []),
+        "pricing_recommendation_status": pricing_recommendation.get("status"),
+        "forbidden_reuse": list(proposal.get("forbidden_reuse") or []),
+        "safe_to_write_db": bool(proposal.get("safe_to_write_db")),
+        "safe_to_publish": bool(proposal.get("safe_to_publish")),
+    }
+
+
 def _build_product_readiness_overview(
     product_id: int,
     report_data: dict[str, Any],
@@ -122,6 +154,7 @@ def _build_product_readiness_overview(
     human_review_ready: bool,
     dry_run_ready: bool,
     listing_continue_ready: bool,
+    project_root: Path | str,
 ) -> dict[str, Any]:
     supply = operational_package.get("supply_evidence") if isinstance(operational_package.get("supply_evidence"), dict) else {}
     logistics = (
@@ -242,6 +275,7 @@ def _build_product_readiness_overview(
             "reason": pricing.get("reason"),
         },
         "draft_readiness_status": draft_readiness_status,
+        "ai_decision_proposal_status": _build_ai_decision_proposal_status(product_id, project_root),
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -304,6 +338,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         human_review_ready,
         dry_run_ready,
         listing_continue_ready,
+        root,
     )
     candidate_queue = {
         "generated_at": _utc_now(),
