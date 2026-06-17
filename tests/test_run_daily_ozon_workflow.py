@@ -558,6 +558,16 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert saved_report["auto_approval_gate"] == auto_approval_gate
     assert saved_report["summary"]["auto_approval_gate"] == auto_approval_gate
     assert candidate_queue["candidate_queue"][0]["auto_approval_gate"] == auto_approval_gate
+    batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
+    assert batch_approval_overview["total_products"] == 1
+    assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
+    assert batch_approval_overview["status_counts"]["NEEDS_REVIEW"] == 1
+    assert batch_approval_overview["status_counts"]["BLOCKED"] == 0
+    assert batch_approval_overview["status_counts"]["UNKNOWN"] == 0
+    assert batch_approval_overview["batch_auto_listing_candidate_count"] == 0
+    assert batch_approval_overview["execution_allowed_count"] == 0
+    assert batch_approval_overview["execution_forced_disabled"] is True
+    assert saved_report["batch_approval_overview"] == batch_approval_overview
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False
@@ -570,6 +580,10 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert "needs_human_decision" not in serialized_overview
     assert "- auto_approval_status: `NEEDS_REVIEW`" in markdown_report
     assert "- auto_execution_allowed: `False`" in markdown_report
+    assert "## Batch Approval Overview" in markdown_report
+    assert "- AUTO_APPROVED: `0`" in markdown_report
+    assert "- NEEDS_REVIEW: `1`" in markdown_report
+    assert "- execution_allowed_count: `0`" in markdown_report
 
 
 def test_daily_workflow_rejects_non_dry_run_mode(tmp_path):

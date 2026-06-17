@@ -308,6 +308,46 @@ def _build_auto_approval_gate_status(proposal: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
+    allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
+    status_counts = {
+        "AUTO_APPROVED": 0,
+        "NEEDS_REVIEW": 0,
+        "BLOCKED": 0,
+        "UNKNOWN": 0,
+    }
+    total_products = 0
+    batch_auto_listing_candidate_count = 0
+    execution_allowed_count = 0
+
+    for item in candidate_items:
+        if not isinstance(item, dict):
+            continue
+        total_products += 1
+        gate = item.get("auto_approval_gate")
+        if not isinstance(gate, dict):
+            gate = {}
+        status = gate.get("approval_status")
+        if status not in allowed_statuses:
+            status = "UNKNOWN"
+        status_counts[status] += 1
+        if gate.get("batch_auto_listing_candidate") is True:
+            batch_auto_listing_candidate_count += 1
+        if gate.get("execution_allowed") is True:
+            execution_allowed_count += 1
+
+    return {
+        "total_products": total_products,
+        "status_counts": status_counts,
+        "batch_auto_listing_candidate_count": batch_auto_listing_candidate_count,
+        "execution_allowed_count": execution_allowed_count,
+        "execution_forced_disabled": True,
+        "notes": [
+            "execution_allowed is informational only and remains disabled for real execution",
+        ],
+    }
+
+
 def _build_product_readiness_overview(
     product_id: int,
     report_data: dict[str, Any],
@@ -530,25 +570,27 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     auto_approval_gate = readiness_overview.get("auto_approval_gate")
     if not isinstance(auto_approval_gate, dict):
         auto_approval_gate = {}
+    candidate_items = [
+        {
+            "product_id": product_id,
+            "preflight_run_id": preflight.get("run_id"),
+            "preflight_report_path": preflight.get("preflight_report_path"),
+            "manual_image_selection": manual_selection,
+            "preflight_quality_level": preflight_quality_level,
+            "ready_for_dry_run": ready_for_dry_run,
+            "human_review_ready": human_review_ready,
+            "dry_run_ready": dry_run_ready,
+            "listing_continue_ready": listing_continue_ready,
+            "readiness_overview": readiness_overview,
+            "auto_approval_gate": auto_approval_gate,
+            "blockers": blockers,
+        }
+    ]
+    batch_approval_overview = _build_batch_approval_overview(candidate_items)
     candidate_queue = {
         "generated_at": _utc_now(),
         "read_only": True,
-        "candidate_queue": [
-            {
-                "product_id": product_id,
-                "preflight_run_id": preflight.get("run_id"),
-                "preflight_report_path": preflight.get("preflight_report_path"),
-                "manual_image_selection": manual_selection,
-                "preflight_quality_level": preflight_quality_level,
-                "ready_for_dry_run": ready_for_dry_run,
-                "human_review_ready": human_review_ready,
-                "dry_run_ready": dry_run_ready,
-                "listing_continue_ready": listing_continue_ready,
-                "readiness_overview": readiness_overview,
-                "auto_approval_gate": auto_approval_gate,
-                "blockers": blockers,
-            }
-        ],
+        "candidate_queue": candidate_items,
         "safety_flags": dict(SAFETY_FLAGS),
     }
     blocked_reasons = {
@@ -592,10 +634,12 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "manual_image_selection": manual_selection,
             "readiness_overview": readiness_overview,
             "auto_approval_gate": auto_approval_gate,
+            "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
         "readiness_overview": readiness_overview,
         "auto_approval_gate": auto_approval_gate,
+        "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,
         "safety_flags": dict(SAFETY_FLAGS),
@@ -722,6 +766,15 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
         )
         if not isinstance(auto_approval_gate, dict):
             auto_approval_gate = {}
+        batch_approval_overview = report.get("batch_approval_overview")
+        if not isinstance(batch_approval_overview, dict):
+            summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+            batch_approval_overview = summary.get("batch_approval_overview")
+        if not isinstance(batch_approval_overview, dict):
+            batch_approval_overview = {}
+        status_counts = batch_approval_overview.get("status_counts")
+        if not isinstance(status_counts, dict):
+            status_counts = {}
         lines.extend(
             [
                 "",
@@ -746,6 +799,15 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
                 f"- auto_approval_status: `{auto_approval_gate.get('approval_status')}`",
                 f"- batch_auto_listing_candidate: `{bool(auto_approval_gate.get('batch_auto_listing_candidate'))}`",
                 f"- auto_execution_allowed: `{bool(auto_approval_gate.get('execution_allowed'))}`",
+                "",
+                "## Batch Approval Overview",
+                f"- AUTO_APPROVED: `{int(status_counts.get('AUTO_APPROVED') or 0)}`",
+                f"- NEEDS_REVIEW: `{int(status_counts.get('NEEDS_REVIEW') or 0)}`",
+                f"- BLOCKED: `{int(status_counts.get('BLOCKED') or 0)}`",
+                f"- UNKNOWN: `{int(status_counts.get('UNKNOWN') or 0)}`",
+                f"- batch_auto_listing_candidate_count: `{int(batch_approval_overview.get('batch_auto_listing_candidate_count') or 0)}`",
+                f"- execution_allowed_count: `{int(batch_approval_overview.get('execution_allowed_count') or 0)}`",
+                f"- execution_forced_disabled: `{bool(batch_approval_overview.get('execution_forced_disabled'))}`",
             ]
         )
     lines.extend(["", "## Blocked Reasons"])
