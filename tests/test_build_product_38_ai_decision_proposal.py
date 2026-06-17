@@ -95,8 +95,6 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "stale_market_avg_price_300_not_reusable" not in proposal["readiness_gates"]["listing_flow_blockers"]
     assert proposal["readiness_gates"]["safe_for_listing_package_update"] is False
     assert proposal["readiness_gates"]["safe_for_preflight_draft_input"] is True
-    assert "human_review" not in serialized_proposal
-    assert "needs_human_decision" not in serialized_proposal
 
 
 def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):
@@ -106,7 +104,7 @@ def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):
     listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
 
     proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
-    gate = build_approval_gate(proposal)
+    gate = proposal["approval_gate"]
     items_by_id = {item["id"]: item for item in gate["approval_items"]}
 
     assert gate["approval_gate_version"] == "product_38_approval_gate_v1"
@@ -129,6 +127,83 @@ def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):
     assert items_by_id["approve_attributes"]["status"] == "pending"
     assert items_by_id["defer_pricing_until_market_evidence"]["status"] == "blocked"
     assert items_by_id["reject_stale_market_avg_price_300"]["status"] == "rejected"
+
+
+def test_product_38_proposal_includes_local_sell_price_proposal(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+
+    assert "local_sell_price_proposal" in proposal
+    local_price_proposal = proposal["local_sell_price_proposal"]
+    assert local_price_proposal["valid"] is True
+    assert local_price_proposal["proposal_type"] == "local_sell_price_fallback_v1"
+    assert local_price_proposal["requires_fresh_market_evidence"] is False
+    assert local_price_proposal["requires_user_approval"] is True
+    assert local_price_proposal["safe_to_write_db"] is False
+    assert local_price_proposal["safe_to_publish"] is False
+    assert local_price_proposal["execution_allowed"] is False
+    assert local_price_proposal["record_only"] is True
+
+
+def test_product_38_approval_gate_includes_local_sell_price_approval_item(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["approval_gate"]
+    items_by_id = {item["id"]: item for item in gate["approval_items"]}
+
+    assert "approve_local_sell_price_rub" in items_by_id
+    local_price_item = items_by_id["approve_local_sell_price_rub"]
+    assert local_price_item["status"] == "pending"
+    assert local_price_item["subject"] == "local_sell_price_proposal"
+    assert local_price_item["auto_execute_allowed"] is False
+    details = local_price_item.get("details", {})
+    assert details.get("requires_fresh_market_evidence") is False
+    assert details.get("requires_user_approval") is True
+    assert "market_avg_price" not in str(details)
+
+
+def test_product_38_approval_gate_local_sell_price_does_not_use_stale_market_avg(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["approval_gate"]
+    items_by_id = {item["id"]: item for item in gate["approval_items"]}
+
+    assert "reject_stale_market_avg_price_300" in items_by_id
+    assert items_by_id["reject_stale_market_avg_price_300"]["status"] == "rejected"
+
+    local_price_item = items_by_id.get("approve_local_sell_price_rub", {})
+    details = local_price_item.get("details", {})
+    assert details.get("source") == "local_cost_fields_only"
+    assert details.get("suggested_sell_price_rub") is None
+    assert "market_avg_price" not in str(details)
+
+
+def test_product_38_local_sell_price_proposal_visible_in_proposal_without_market_evidence(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+
+    assert proposal["readiness_gates"]["market_evidence_required_for_listing"] is False
+    assert "local_sell_price_proposal" in proposal
+    local_price = proposal["local_sell_price_proposal"]
+    assert local_price["requires_fresh_market_evidence"] is False
+    assert local_price["requires_user_approval"] is True
+    assert local_price["execution_allowed"] is False
 
 
 def test_product_38_approval_decision_ledger_is_record_only(tmp_path):

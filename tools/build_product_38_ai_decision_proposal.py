@@ -50,8 +50,19 @@ def _approval_item(item_id: str, status: str, subject: str, details: dict | None
     return item
 
 
-def build_approval_gate(proposal: dict) -> dict:
-    """Convert a Product 38 AI proposal into non-executable approval items."""
+def build_approval_gate(proposal: dict, local_sell_price_proposal: dict | None = None) -> dict:
+    """Convert a Product 38 AI proposal into non-executable approval items.
+
+    Args:
+        proposal: The Product 38 AI proposal dict.
+        local_sell_price_proposal: Optional local sell price proposal from
+            build_local_sell_price_proposal(). If provided and valid, adds an
+            approval item for local sell price that does not depend on fresh
+            market evidence.
+
+    Returns:
+        dict with approval_gate_version, approval_items, and safety flags.
+    """
     category_type = proposal.get("recommended_category_type")
     if not isinstance(category_type, dict):
         category_type = {}
@@ -103,6 +114,32 @@ def build_approval_gate(proposal: dict) -> dict:
             {"value": "market_avg_price=300"},
         ),
     ]
+
+    if local_sell_price_proposal and local_sell_price_proposal.get("valid"):
+        cost_inputs = local_sell_price_proposal.get("cost_inputs") or {}
+        pricing_method = local_sell_price_proposal.get("pricing_method") or "manual_required"
+        existing_price = local_sell_price_proposal.get("existing_sell_price_rub")
+        approval_items.append(
+            _approval_item(
+                "approve_local_sell_price_rub",
+                "pending",
+                "local_sell_price_proposal",
+                {
+                    "source": "local_cost_fields_only",
+                    "requires_fresh_market_evidence": False,
+                    "requires_user_approval": True,
+                    "pricing_method": pricing_method,
+                    "cost_inputs": cost_inputs,
+                    "existing_sell_price_rub": existing_price,
+                    "suggested_sell_price_rub": None,
+                    "rationale": (
+                        "Fresh market evidence is not required for listing flow, "
+                        "but a local sell price is required before controlled listing draft can continue. "
+                        "This proposal is based on local cost fields only and requires user approval."
+                    ),
+                },
+            )
+        )
 
     return {
         "approval_gate_version": APPROVAL_GATE_VERSION,
@@ -491,7 +528,12 @@ def build_proposal(
             "listing_draft_contains_category_type": CATEGORY_TYPE in listing_text,
         },
     }
-    proposal["approval_gate"] = build_approval_gate(proposal)
+    local_sell_price_proposal = build_local_sell_price_proposal(
+        {"id": PRODUCT_ID, "price_cny": 35.0, "shipping_fee": 5.0, "sell_price_rub": 0},
+        draft_readiness=readiness,
+    )
+    proposal["local_sell_price_proposal"] = local_sell_price_proposal
+    proposal["approval_gate"] = build_approval_gate(proposal, local_sell_price_proposal)
     return proposal
 
 
