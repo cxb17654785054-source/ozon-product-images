@@ -1,12 +1,77 @@
 # AI_HANDOFF_CURRENT.md - ozon-platform current handoff
 
-Last updated: 2026-06-17
+Last updated: 2026-06-18
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
 Latest strategic roadmap: `docs/OZON_SEMI_AUTO_LISTING_AND_OPERATIONS_ROADMAP.md`. Phase 1 is semi-automatic safe listing, not proving in advance that a product will sell; market evidence is soft evidence by default.
 
-Product 38 is currently positioned as `high_risk_listing`（高风险测试上架）/链路跑通样品, not as a market-proven product. `market_avg_price` / `search_count` / `seller_count` / `conversion_rate` are soft evidence（软证据/风险提醒）and should not block dry-run（模拟运行）as hard blocker（硬阻断）by default.
+---
+
+## 图片模块战略方向（2026-06-18）
+
+Product 38 已进入 guarded dry-run / operator review export 阶段，但图片模块需要升级。
+
+### Image Localization（图片本土化模块）v1
+
+**目标**：把 1688 中文商品图处理成适合 Ozon 的俄文化商品图。
+
+**功能边界**：
+- 图片类型分流：主图候选、详情图、尺寸图、参数图、包装图；
+- 检测中文/CJK；
+- OCR 提取图中文字；
+- 中文文案翻译/改写成俄文；
+- 擦除原中文文字；
+- 重新渲染俄文文本；
+- 检查是否仍残留 CJK、俄文是否溢出、文字是否可读。
+
+**可借鉴方案**：
+- PaddleOCR（OCR/text detection）；
+- DeepL 或同类翻译 API（文本翻译与术语表）；
+- Canva image translator / Adobe Express Translate（产品形态借鉴）；
+- IOPaint/lama-cleaner（擦字、inpainting/outpainting）。
+
+### Ozon Main Image Generator（Ozon 主图生成模块）v1
+
+**目标**：每个商品生成一张更适合 Ozon 点击率的主图。
+
+**功能边界**：
+- 从已选图片中选择主图候选；
+- 商品主体抠图；
+- 背景清理/白底化/轻场景化；
+- 套用 Ozon 类目主图模板；
+- 添加俄文卖点标签；
+- 导出 `main_image_v1.png` 和 `main_image_meta.json`；
+- 保持商品主体真实，不生成虚假细节。
+
+**可借鉴方案**：
+- rembg（背景移除）；
+- Canva / Adobe Express（电商图模板和设计工作流）；
+- IOPaint/lama-cleaner（局部修补、扩图、擦除干扰元素）。
+
+### 实施顺序
+
+1. 第一阶段：文档和接口设计，不执行真实 OCR/vision/AI/provider；
+2. 第二阶段：image localization v1 本地接口（输入图片路径/metadata，输出 localization plan，不真实处理图片，record-only）；
+3. 第三阶段：main image generator v1 模板规划（输入商品图、标题、卖点、类目，输出 main image generation plan，不真实生成图片，record-only）；
+4. 第四阶段：用户明确授权后，接入实际 OCR/translation/inpainting/background removal 工具。
+
+### 图片模块安全边界
+
+- 未经用户明确授权，不调用 OCR；
+- 未经用户明确授权，不调用 vision；
+- 未经用户明确授权，不调用 AI/provider；
+- 未经用户明确授权，不调用外部 API；
+- 不读取 `.env`、tokens、cookies、browser profile、`chrome_cdp_profile`、localStorage；
+- 不写 DB；
+- 不发布 Ozon；
+- 不上传图片到 Ozon；
+- 不批量处理真实商品图片；
+- 不做全项目大审计。
+
+---
+
+## Product 38 当前定位
 
 Product 38 latest commercial decision (2026-06-16): latest daily_ops is `data\daily_ops\PRODUCT-38-CODEX-20260616T1421Z`, latest preflight `run_id` is `LP-38-20260616141440`, and `blockers_count=7`. Market blockers have been downgraded to warnings / `market_risk`. Pricing review shows `sell_price_rub=0`, cost-plus suggested price about `1570-1613 RUB`, current `market_avg_price=300 RUB`, and `1613 RUB` is about `5.38x` the market average. Do not automatically write `sell_price_rub=1613`; pause Product 38 as a real priority sales SKU and keep it as `high_risk_listing` / preflight-daily chain test sample. Before any real sales attempt, recalibrate the market price band with identical or highly similar Ozon competitor samples.
 

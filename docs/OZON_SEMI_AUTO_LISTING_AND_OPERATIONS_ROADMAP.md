@@ -186,3 +186,91 @@ Product 38 的价值在于帮助跑通 1688 采集到 Ozon 本地 dry-run 的完
 - 先本地 dry-run，后真实 Ozon 动作。
 - 市场数据先作为参考，不先卡死上架。
 - 成功和失败商品都要沉淀进知识库。
+
+---
+
+## 图片模块战略方向（2026-06-18）
+
+### 背景
+
+Product 38 已进入 guarded dry-run / operator review export 阶段，但图片模块需要升级：
+
+1. 不能只判断图片是否存在；
+2. 1688 采集来的商品图大量含中文，需要图片本土化；
+3. Ozon 主图是流量点击入口，每个产品都应生成/重构一张更适合 Ozon 的主图；
+4. 不要闭门造车，要借鉴市面已有方案和开源项目；
+5. 先做 v1 可控模块，不要一开始做大而全的图片 AI 中台。
+
+### Image Localization（图片本土化模块）v1
+
+**目标**：把 1688 中文商品图处理成适合 Ozon 的俄文化商品图。
+
+**功能边界**：
+
+- 图片类型分流：主图候选、详情图、尺寸图、参数图、包装图；
+- 检测中文/CJK；
+- OCR 提取图中文字；
+- 中文文案翻译/改写成俄文；
+- 擦除原中文文字；
+- 重新渲染俄文文本；
+- 检查是否仍残留 CJK、俄文是否溢出、文字是否可读。
+
+**可借鉴方案**：
+
+- **PaddleOCR**：OCR/text detection；
+- **DeepL 或同类翻译 API**：文本翻译与术语表；
+- **Canva image translator / Adobe Express Translate**：图片翻译产品形态借鉴；
+- **IOPaint/lama-cleaner**：擦字、inpainting/outpainting。
+
+### Ozon Main Image Generator（Ozon 主图生成模块）v1
+
+**目标**：每个商品生成一张更适合 Ozon 点击率的主图，而不是直接使用 1688 原图。
+
+**功能边界**：
+
+- 从已选图片中选择主图候选；
+- 商品主体抠图；
+- 背景清理/白底化/轻场景化；
+- 套用 Ozon 类目主图模板；
+- 添加俄文卖点标签；
+- 导出 `main_image_v1.png` 和 `main_image_meta.json`；
+- 保持商品主体真实，不生成虚假细节。
+
+**可借鉴方案**：
+
+- **rembg**：背景移除；
+- **Canva / Adobe Express**：电商图模板和设计工作流；
+- **IOPaint/lama-cleaner**：局部修补、扩图、擦除干扰元素。
+
+### 实施顺序
+
+**第一阶段**：先做文档和接口设计，不执行真实 OCR/vision/AI/provider。
+
+**第二阶段**：做 image localization v1 的本地接口和测试：
+
+- 输入图片路径/metadata；
+- 输出 localization plan；
+- 不真实处理图片；
+- record-only。
+
+**第三阶段**：做 main image generator v1 的模板规划：
+
+- 输入商品图、标题、卖点、类目；
+- 输出 main image generation plan；
+- 不真实生成图片；
+- record-only。
+
+**第四阶段**：在用户明确授权后，再接入实际 OCR/translation/inpainting/background removal 工具。
+
+### 安全边界
+
+- 未经用户明确授权，不调用 OCR；
+- 未经用户明确授权，不调用 vision；
+- 未经用户明确授权，不调用 AI/provider；
+- 未经用户明确授权，不调用外部 API；
+- 不读取 `.env`、tokens、cookies、browser profile、`chrome_cdp_profile`、localStorage；
+- 不写 DB；
+- 不发布 Ozon；
+- 不上传图片到 Ozon；
+- 不批量处理真实商品图片；
+- 不做全项目大审计。

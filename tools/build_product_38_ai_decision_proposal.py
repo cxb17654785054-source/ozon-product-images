@@ -1610,27 +1610,62 @@ def main(argv: list[str] | None = None) -> int:
         export = build_product_38_operator_review_export(proposal)
 
         # Add images summary (safe read-only check)
+        # Try to read local image selector result files
         images_summary = {
             "images_ready_for_review": False,
-            "reason": "image_status_not_checked_in_this_export",
+            "manual_selection_recognized": False,
+            "selected_count": 0,
+            "reason": "no_local_image_files_found",
         }
-        # Try to read local image selector result if available
-        image_selector_path = Path("data/collection_images/38/image_selector_result.json")
-        if image_selector_path.exists():
+
+        manual_selection_path = Path("data/collection_images/38/manual_selection.json")
+        manifest_path = Path("data/collection_images/38/manifest.json")
+
+        # Read manual_selection.json first (primary source for selected images)
+        if manual_selection_path.exists():
             try:
-                image_selector_data = json.loads(image_selector_path.read_text(encoding="utf-8"))
-                if isinstance(image_selector_data, dict):
-                    selected_count = image_selector_data.get("selected_count", 0)
+                manual_selection_data = json.loads(manual_selection_path.read_text(encoding="utf-8"))
+                if isinstance(manual_selection_data, dict):
+                    selected_urls = manual_selection_data.get("selected_urls", [])
+                    selected_count = len(selected_urls) if isinstance(selected_urls, list) else 0
                     images_summary = {
                         "images_ready_for_review": selected_count > 0,
                         "manual_selection_recognized": True,
                         "selected_count": selected_count,
-                        "reason": "Local image selector result found",
+                        "selected_urls_sample": selected_urls[:3] if selected_urls else [],
+                        "reason": "Manual selection file found with {0} images".format(selected_count),
                     }
             except Exception:
                 pass  # Keep default images_summary
 
+        # Also read manifest.json for additional context (non-blocking)
+        manifest_counts = {}
+        if manifest_path.exists():
+            try:
+                manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(manifest_data, dict):
+                    counts = manifest_data.get("counts", {})
+                    manifest_counts = {
+                        "total_images": counts.get("total", 0),
+                        "main_images": counts.get("main", 0),
+                        "gallery_images": counts.get("gallery", 0),
+                        "detail_images": counts.get("detail", 0),
+                        "selected_ai_images": len(manifest_data.get("selected_ai_images", [])),
+                    }
+                    images_summary["manifest_info"] = manifest_counts
+            except Exception:
+                pass  # Non-blocking, keep existing images_summary
+
         export["images_summary"] = images_summary
+
+        # Update operator_checklist: if local images are ready, change review_images status
+        for item in export.get("operator_checklist", []):
+            if item.get("item") == "review_images":
+                if images_summary.get("manual_selection_recognized") and images_summary.get("images_ready_for_review"):
+                    item["status"] = "ready_for_review"
+                    item["value"] = images_summary.get("selected_count", 0)
+                    item["description"] = "本地图片已准备好（{0}张已选择）".format(images_summary.get("selected_count", 0))
+                break
 
         # Determine output path
         if args.output:

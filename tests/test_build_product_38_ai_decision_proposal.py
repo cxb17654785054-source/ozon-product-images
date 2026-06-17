@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
@@ -1351,3 +1352,150 @@ def test_product_38_operator_review_export_forbidden_actions(tmp_path):
     assert "price_update" in forbidden
     assert "stock_update" in forbidden
     assert "warehouse_update" in forbidden
+
+
+def test_product_38_operator_review_export_cli_with_local_images(tmp_path, monkeypatch):
+    """Test that CLI reads local manual_selection.json and manifest.json."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    # Create mock local image files
+    images_dir = tmp_path / "data" / "collection_images" / "38"
+    images_dir.mkdir(parents=True)
+
+    manual_selection = {
+        "product_id": 38,
+        "selected_urls": [
+            "https://cbu01.alicdn.com/img/ibank/O1CN01uGglvR1Zzsgzvk3Iq_!!2217608093266-0-cib.jpg",
+            "https://cbu01.alicdn.com/img/ibank/O1CN01QBylwH1ZzsgzT8ldi_!!2217608093266-0-cib.jpg",
+        ],
+        "updated_at": "2026-06-14T16:18:10.123659Z",
+    }
+    manual_selection_path = images_dir / "manual_selection.json"
+    manual_selection_path.write_text(json.dumps(manual_selection), encoding="utf-8")
+
+    manifest = {
+        "product_id": 38,
+        "counts": {"total": 88, "main": 1, "gallery": 1, "detail": 50},
+        "selected_ai_images": [
+            {"url": "https://cbu01.alicdn.com/img/ibank/O1CN01uGglvR1Zzsgzvk3Iq_!!2217608093266-0-cib.jpg"},
+        ],
+    }
+    manifest_path = images_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    output_path = tmp_path / "operator_review.json"
+
+    # Monkeypatch the Path constructor to use tmp_path for image files
+    original_path_init = Path.__init__
+
+    def patched_init(self, *args):
+        if len(args) == 1 and isinstance(args[0], str):
+            arg = args[0]
+            if arg == "data/collection_images/38/manual_selection.json":
+                args = (str(manual_selection_path),)
+            elif arg == "data/collection_images/38/manifest.json":
+                args = (str(manifest_path),)
+        original_path_init(self, *args)
+
+    monkeypatch.setattr(Path, "__init__", patched_init)
+
+    exit_code = main(
+        [
+            "--attribute-path",
+            str(attribute_path),
+            "--listing-fields-path",
+            str(listing_path),
+            "--export-operator-review",
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    assert exit_code == 0
+    assert output_path.exists()
+
+    export_data = json.loads(output_path.read_text(encoding="utf-8"))
+    assert "images_summary" in export_data
+    images_summary = export_data["images_summary"]
+
+    # Should recognize manual selection
+    assert images_summary["manual_selection_recognized"] is True
+    assert images_summary["selected_count"] == 2
+    assert images_summary["images_ready_for_review"] is True
+
+    # Should have manifest info
+    assert "manifest_info" in images_summary
+    manifest_info = images_summary["manifest_info"]
+    assert manifest_info["total_images"] == 88
+    assert manifest_info["main_images"] == 1
+    assert manifest_info["selected_ai_images"] == 1
+
+    # Should have updated checklist item for review_images
+    checklist = export_data["operator_checklist"]
+    review_images_item = None
+    for item in checklist:
+        if item["item"] == "review_images":
+            review_images_item = item
+            break
+
+    assert review_images_item is not None
+    assert review_images_item["status"] == "ready_for_review"
+    assert review_images_item["value"] == 2
+
+
+def test_product_38_operator_review_export_cli_without_local_images(tmp_path, monkeypatch):
+    """Test that CLI handles missing manual_selection.json gracefully."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    output_path = tmp_path / "operator_review_no_images.json"
+
+    # Monkeypatch to ensure no image files are found
+    original_path_exists = Path.exists
+
+    def patched_exists(self):
+        path_str = str(self)
+        if "collection_images" in path_str and "manual_selection.json" in path_str:
+            return False
+        if "collection_images" in path_str and "manifest.json" in path_str:
+            return False
+        return original_path_exists(self)
+
+    monkeypatch.setattr(Path, "exists", patched_exists)
+
+    exit_code = main(
+        [
+            "--attribute-path",
+            str(attribute_path),
+            "--listing-fields-path",
+            str(listing_path),
+            "--export-operator-review",
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    assert exit_code == 0
+    assert output_path.exists()
+
+    export_data = json.loads(output_path.read_text(encoding="utf-8"))
+    images_summary = export_data["images_summary"]
+
+    # Should have conservative default
+    assert images_summary["manual_selection_recognized"] is False
+    assert images_summary["images_ready_for_review"] is False
+
+    # Checklist item should remain pending_external_check
+    checklist = export_data["operator_checklist"]
+    review_images_item = None
+    for item in checklist:
+        if item["item"] == "review_images":
+            review_images_item = item
+            break
+
+    assert review_images_item["status"] == "pending_external_check"
