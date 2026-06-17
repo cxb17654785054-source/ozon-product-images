@@ -2,6 +2,7 @@ import json
 
 from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
+    build_approval_decision_input_template,
     build_approval_gate,
     build_proposal,
     main,
@@ -292,6 +293,80 @@ def test_product_38_approval_decision_input_validator_rejects_invalid_inputs(tmp
         assert expected_error in result["errors"]
         assert expected_error in result["reason"]
         assert result["normalized_decision"] is None
+
+
+def test_product_38_approval_decision_input_template_defaults_to_record_only_defer(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+
+    result = build_approval_decision_input_template(gate)
+    templates_by_item_id = {item["approval_item_id"]: item for item in result["templates"]}
+
+    assert result["valid"] is True
+    assert result["errors"] == []
+    assert result["safe_to_write_db"] is False
+    assert result["safe_to_publish"] is False
+    assert result["can_continue"] is False
+    assert result["record_only"] is True
+    assert set(templates_by_item_id) >= {
+        "approve_weight_g_660",
+        "approve_category_type_17028673_95189",
+        "approve_title_ru",
+        "approve_attributes",
+        "defer_pricing_until_market_evidence",
+        "reject_stale_market_avg_price_300",
+    }
+    assert all(item["product_id"] == 38 for item in result["templates"])
+    assert all(item["decision"] == "defer" for item in result["templates"])
+    assert all(item["decided_by"] == "user" for item in result["templates"])
+    assert all(item["rationale"] == "" for item in result["templates"])
+    assert all(item["execution_allowed"] is False for item in result["templates"])
+
+
+def test_product_38_approval_decision_input_template_allows_approve_without_execution(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+
+    result = build_approval_decision_input_template(gate, decision="approve")
+
+    assert result["valid"] is True
+    assert all(item["decision"] == "approve" for item in result["templates"])
+    assert all(item["execution_allowed"] is False for item in result["templates"])
+    assert result["safe_to_write_db"] is False
+    assert result["safe_to_publish"] is False
+    assert result["can_continue"] is False
+    assert result["record_only"] is True
+
+
+def test_product_38_approval_decision_input_template_rejects_invalid_inputs():
+    invalid_decision = build_approval_decision_input_template(
+        {"approval_items": [{"id": "approve_weight_g_660"}]},
+        decision="execute",
+    )
+    missing_items = build_approval_decision_input_template(
+        {"approval_gate_version": "product_38_approval_gate_v1"}
+    )
+
+    for result, expected_error in [
+        (invalid_decision, "invalid_decision"),
+        (missing_items, "missing_approval_items"),
+    ]:
+        assert result["valid"] is False
+        assert expected_error in result["errors"]
+        assert expected_error in result["reason"]
+        assert result["templates"] == []
+        assert result["safe_to_write_db"] is False
+        assert result["safe_to_publish"] is False
+        assert result["can_continue"] is False
+        assert result["record_only"] is True
 
 
 def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):

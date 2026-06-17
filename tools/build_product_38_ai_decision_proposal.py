@@ -202,6 +202,69 @@ def validate_approval_decision_input(payload: dict, gate: dict) -> dict:
     }
 
 
+def build_approval_decision_input_template(gate: dict, decision: str = "defer") -> dict:
+    """Build record-only approval decision input templates from an approval gate."""
+    errors: list[str] = []
+    if decision not in APPROVAL_DECISIONS:
+        errors.append("invalid_decision")
+
+    approval_items = gate.get("approval_items")
+    if not isinstance(approval_items, list) or not approval_items:
+        errors.append("missing_approval_items")
+
+    if errors:
+        return {
+            "valid": False,
+            "errors": errors,
+            "reason": "; ".join(errors),
+            "templates": [],
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "can_continue": False,
+            "record_only": True,
+        }
+
+    templates = []
+    for item in approval_items:
+        if not isinstance(item, dict):
+            continue
+        approval_item_id = item.get("approval_item_id") or item.get("id")
+        if approval_item_id is None:
+            continue
+        templates.append(
+            {
+                "product_id": PRODUCT_ID,
+                "approval_item_id": str(approval_item_id),
+                "decision": decision,
+                "decided_by": "user",
+                "rationale": "",
+                "execution_allowed": False,
+            }
+        )
+
+    if not templates:
+        return {
+            "valid": False,
+            "errors": ["missing_approval_items"],
+            "reason": "missing_approval_items",
+            "templates": [],
+            "safe_to_write_db": False,
+            "safe_to_publish": False,
+            "can_continue": False,
+            "record_only": True,
+        }
+
+    return {
+        "valid": True,
+        "errors": [],
+        "templates": templates,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "can_continue": False,
+        "record_only": True,
+    }
+
+
 def build_proposal(
     attribute_path: Path | str = DEFAULT_ATTRIBUTE_DRAFT_PATH,
     listing_fields_path: Path | str = DEFAULT_LISTING_FIELDS_PATH,
