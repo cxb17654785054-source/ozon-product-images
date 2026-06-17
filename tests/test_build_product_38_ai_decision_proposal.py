@@ -687,8 +687,8 @@ def test_ai_auto_approves_type_and_brand(tmp_path):
     assert brand_decision["requires_human_review"] is False
 
 
-def test_ai_defers_model_name_to_human_review(tmp_path):
-    """Test that 9048 Название модели is deferred to human review (free text)."""
+def test_ai_generates_local_rule_model_name(tmp_path):
+    """Test that 9048 Название модели uses local rule (no AI/provider)."""
     attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
     attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
 
@@ -702,13 +702,11 @@ def test_ai_defers_model_name_to_human_review(tmp_path):
 
     assert 9048 in decisions_by_id
     model_decision = decisions_by_id[9048]
-    assert model_decision["ai_decision"] == "deferred"
-    assert model_decision["requires_human_review"] is True
-    assert "free text" in model_decision["reason"].lower() or "model name" in model_decision["reason"].lower()
-
-    # 9048 should also be in human_review_items
-    human_review_ids = [d["attribute_id"] for d in package["human_review_items"]]
-    assert 9048 in human_review_ids
+    assert model_decision["ai_decision"] == "approved"  # 本地规则自动批准
+    assert model_decision["requires_human_review"] is False
+    assert model_decision["decision_source"] == "local_rule_product_38_model_name"
+    assert "Миска для медленного кормления" in model_decision["value"]
+    assert model_decision["confidence"] == 0.82
 
 
 def test_ai_defers_optional_attributes_to_human_review(tmp_path):
