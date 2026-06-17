@@ -230,6 +230,57 @@ async def test_cli_keywords_are_parsed_and_passed_to_export(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_cli_keywords_file_reads_utf8_russian_without_mojibake(tmp_path, monkeypatch):
+    captured = {}
+    output = tmp_path / "forced-keywords-file.json"
+    keywords_file = tmp_path / "keywords-ru.txt"
+    keywords = [
+        "миска для медленного кормления",
+        "интерактивная кормушка для кошек и собак",
+        "медленная кормушка для собак и кошек",
+    ]
+    keywords_file.write_text("\n".join(keywords + ["", keywords[0].upper()]), encoding="utf-8")
+
+    def fake_load_acceptance_products(db_path, json_paths, limit, include_json_fallback=False, **kwargs):
+        return [make_product(38)]
+
+    async def fake_export_market_evidence(
+        products,
+        output_path,
+        cdp_url,
+        product_timeout_seconds,
+        offline_no_network=False,
+        local_candidates_only=False,
+        forced_keywords=None,
+    ):
+        captured["forced_keywords"] = forced_keywords
+        return {
+            "session": {"has_page": True, "is_logged_in": True},
+            "products": {str(product.id): {} for product in products},
+            "failed_product_ids": [],
+        }
+
+    monkeypatch.setattr(sys, "argv", [
+        "export_ozon_seller_market_evidence.py",
+        "--product-id",
+        "38",
+        "--output",
+        str(output),
+        "--keywords",
+        "  миска для медленного кормления  ",
+        "--keywords-file",
+        str(keywords_file),
+    ])
+    monkeypatch.setattr(exporter, "load_acceptance_products", fake_load_acceptance_products)
+    monkeypatch.setattr(exporter, "export_market_evidence", fake_export_market_evidence)
+
+    exit_code = await exporter.async_main()
+
+    assert exit_code == 0
+    assert captured["forced_keywords"] == keywords
+
+
+@pytest.mark.asyncio
 async def test_product_38_export_builds_offline_market_evidence_payload_shape(tmp_path, monkeypatch):
     product = make_product(38, name="product 38 mocked pet toy", keyword_ru="", title_ru_seo="")
     output = tmp_path / "product-38-market-evidence.json"

@@ -43,10 +43,27 @@ REQUIRED_REVIEW_RISK_FIELDS = ("avg_review_count", "avg_rating")
 DEFAULT_PRODUCT_TIMEOUT_SECONDS = 30.0
 
 
-def parse_forced_keywords(values: list[list[str]] | None) -> list[str]:
+def _keyword_items_from_file(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    stripped = text.strip()
+    if stripped.startswith("["):
+        payload = json.loads(stripped)
+        if not isinstance(payload, list):
+            raise ValueError(f"--keywords-file must contain a JSON list or newline-delimited text: {path}")
+        return [str(item) for item in payload]
+    return text.splitlines()
+
+
+def parse_forced_keywords(
+    values: list[list[str]] | None,
+    keyword_files: list[Path] | None = None,
+) -> list[str]:
     keywords: list[str] = []
     seen: set[str] = set()
-    for group in values or []:
+    groups: list[list[str]] = list(values or [])
+    for path in keyword_files or []:
+        groups.append(_keyword_items_from_file(path))
+    for group in groups:
         for raw in group:
             for item in str(raw or "").replace("\n", ",").replace(";", ",").split(","):
                 keyword = item.strip()
@@ -323,6 +340,13 @@ async def async_main() -> int:
         ),
     )
     parser.add_argument(
+        "--keywords-file",
+        type=Path,
+        action="append",
+        default=[],
+        help="Read forced search keywords from a UTF-8 text file, one keyword per line. May be repeated.",
+    )
+    parser.add_argument(
         "--include-json-fallback",
         action="store_true",
         help="Include legacy JSON samples when DB rows are insufficient. These samples cannot be persisted.",
@@ -339,7 +363,7 @@ async def async_main() -> int:
         "Still requires CDP and Ozon Seller session for market evidence queries.",
     )
     args = parser.parse_args()
-    forced_keywords = parse_forced_keywords(args.keywords)
+    forced_keywords = parse_forced_keywords(args.keywords, args.keywords_file)
 
     products = load_acceptance_products(
         args.products_db,
