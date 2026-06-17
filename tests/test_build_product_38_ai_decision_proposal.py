@@ -6,6 +6,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_gate,
     build_ai_category_attribute_decision_package,
     build_ai_russian_listing_text_decision_package,
+    build_controlled_listing_draft_input,
     build_local_sell_price_proposal,
     build_proposal,
     main,
@@ -958,3 +959,119 @@ def test_ai_russian_listing_text_error_when_listing_missing(tmp_path):
     assert package["safe_to_publish"] is False
     assert package["execution_allowed"] is False
     assert package["record_only"] is True
+
+
+# Tests for build_controlled_listing_draft_input
+
+def test_controlled_listing_draft_input_exists(tmp_path):
+    """Test that build_controlled_listing_draft_input exists and returns valid structure."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    assert draft_input["record_only"] is True
+    assert draft_input["safe_to_write_db"] is False
+    assert draft_input["safe_to_publish"] is False
+    assert draft_input["execution_allowed"] is False
+
+
+def test_controlled_listing_draft_input_has_source_packages(tmp_path):
+    """Test that source_packages contains all three decision packages."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    source_packages = draft_input["source_packages"]
+    assert "local_sell_price_proposal" in source_packages
+    assert "ai_category_attribute_decision_package" in source_packages
+    assert "ai_russian_listing_text_decision_package" in source_packages
+
+
+def test_controlled_listing_draft_input_approved_fields_in_draft(tmp_path):
+    """Test that AI-approved fields are included in draft_fields."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    draft_fields = draft_input["draft_fields"]
+    # category_type should be approved
+    assert draft_fields.get("description_category_id") == 17028673
+    assert draft_fields.get("type_id") == 95189
+    # title_ru/description_ru may be approved if pure Russian
+    # required_attributes should have approved attributes
+
+
+def test_controlled_listing_draft_input_deferred_fields_in_review(tmp_path):
+    """Test that deferred fields are in fields_requiring_human_review."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    # local_sell_price_rub should require human review (not approved)
+    review_fields = draft_input["fields_requiring_human_review"]
+    review_field_names = [f["field"] for f in review_fields]
+
+    # local_sell_price_rub should be in review
+    assert "local_sell_price_rub" in review_field_names
+
+
+def test_controlled_listing_draft_input_sell_price_null_if_not_approved(tmp_path):
+    """Test that local_sell_price_rub is null if not yet approved."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    # sell_price_rub should be null (requires approval)
+    assert draft_input["draft_fields"].get("local_sell_price_rub") is None
+
+
+def test_controlled_listing_draft_input_no_fresh_market_evidence(tmp_path):
+    """Test that it does not require fresh market evidence."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    market_policy = draft_input["market_evidence_policy"]
+    assert market_policy["requires_fresh_market_evidence"] is False
+    assert market_policy["stale_market_avg_price_allowed_for_pricing"] is False
+    assert market_policy["stale_market_avg_price_allowed_for_listing_draft"] is False
+
+
+def test_controlled_listing_draft_input_no_stale_market_avg_price(tmp_path):
+    """Test that stale market_avg_price=300 is not used."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    draft_input = build_controlled_listing_draft_input(proposal)
+
+    # Should not have stale_market_avg_price_300 in blocked reasons (only in source packages errors)
+    serialized = json.dumps(draft_input, ensure_ascii=False)
+    # market_avg_price should not be used for any value
+    assert "market_avg_price" not in str(draft_input.get("draft_fields", {}))

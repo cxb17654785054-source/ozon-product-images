@@ -1138,6 +1138,181 @@ def build_proposal(
     return proposal
 
 
+def build_controlled_listing_draft_input(proposal: dict) -> dict:
+    """Build a controlled listing draft input from the Product 38 AI proposal.
+
+    This function consumes the existing proposal packages and generates a controlled
+    listing draft input. It does NOT write to DB, does NOT call external services,
+    does NOT call AI/provider, and does NOT refresh market evidence.
+
+    Rules:
+    - AI approved fields can enter draft_fields
+    - Deferred or requires_human_review fields cannot be used as final executable values
+    - local_sell_price_rub must be null if not yet human-approved
+
+    Args:
+        proposal: The Product 38 AI proposal dict with all packages.
+
+    Returns:
+        dict with controlled listing draft input fields and safety flags.
+    """
+    source_packages: dict = {}
+    draft_fields: dict = {}
+    fields_requiring_human_review: list[dict] = []
+    blocked_execution_reasons: list[str] = []
+
+    # Block execution: record-only mode
+    blocked_execution_reasons.append("record_only_mode_no_execution_allowed")
+
+    # Check local_sell_price_proposal
+    local_sell_price = proposal.get("local_sell_price_proposal") or {}
+    if local_sell_price.get("valid"):
+        source_packages["local_sell_price_proposal"] = {
+            "proposal_type": local_sell_price.get("proposal_type"),
+            "pricing_method": local_sell_price.get("pricing_method"),
+            "suggested_sell_price_rub": local_sell_price.get("suggested_sell_price_rub"),
+            "requires_user_approval": local_sell_price.get("requires_user_approval"),
+        }
+
+        # Only include sell_price_rub if user has approved it
+        # Currently, it requires approval, so not included in draft_fields
+        if local_sell_price.get("suggested_sell_price_rub") and not local_sell_price.get("requires_user_approval"):
+            draft_fields["local_sell_price_rub"] = local_sell_price.get("suggested_sell_price_rub")
+        else:
+            draft_fields["local_sell_price_rub"] = None
+            fields_requiring_human_review.append({
+                "field": "local_sell_price_rub",
+                "reason": "requires_user_approval",
+                "status": "pending_human_decision",
+            })
+    else:
+        draft_fields["local_sell_price_rub"] = None
+
+    # Check ai_category_attribute_decision_package
+    category_package = proposal.get("ai_category_attribute_decision_package") or {}
+    if category_package.get("valid"):
+        source_packages["ai_category_attribute_decision_package"] = {
+            "package_type": category_package.get("package_type"),
+            "ai_autonomy_mode": category_package.get("ai_autonomy_mode"),
+        }
+
+        category_decision = category_package.get("category_type_decision") or {}
+        if category_decision.get("ai_decision") == "approved" and not category_decision.get("requires_human_review"):
+            draft_fields["description_category_id"] = category_decision.get("description_category_id")
+            draft_fields["type_id"] = category_decision.get("type_id")
+            draft_fields["category_name"] = category_decision.get("name")
+        else:
+            fields_requiring_human_review.append({
+                "field": "category_type",
+                "reason": category_decision.get("reason", "deferred_or_requires_human_review"),
+                "status": category_decision.get("ai_decision", "deferred"),
+            })
+
+        # Process attribute decisions
+        attribute_decisions = category_package.get("attribute_decisions") or []
+        approved_attributes: list[dict] = []
+        for attr in attribute_decisions:
+            if attr.get("ai_decision") == "approved" and not attr.get("requires_human_review"):
+                approved_attributes.append({
+                    "attribute_id": attr.get("attribute_id"),
+                    "name": attr.get("name"),
+                    "value": attr.get("value"),
+                    "value_id": attr.get("value_id"),
+                })
+            elif attr.get("requires_human_review"):
+                fields_requiring_human_review.append({
+                    "field": f"attribute_{attr.get('attribute_id')}",
+                    "name": attr.get("name"),
+                    "reason": attr.get("reason", "requires_human_review"),
+                    "status": attr.get("ai_decision", "deferred"),
+                })
+
+        draft_fields["required_attributes"] = approved_attributes
+
+    # Check ai_russian_listing_text_decision_package
+    text_package = proposal.get("ai_russian_listing_text_decision_package") or {}
+    if text_package.get("valid"):
+        source_packages["ai_russian_listing_text_decision_package"] = {
+            "package_type": text_package.get("package_type"),
+            "ai_autonomy_mode": text_package.get("ai_autonomy_mode"),
+        }
+
+        # Title decision
+        title_decision = text_package.get("title_decision") or {}
+        if title_decision.get("ai_decision") == "approved" and not title_decision.get("requires_human_review"):
+            draft_fields["title_ru"] = title_decision.get("value")
+        else:
+            fields_requiring_human_review.append({
+                "field": "title_ru",
+                "reason": title_decision.get("reason", "deferred_or_requires_human_review"),
+                "status": title_decision.get("ai_decision", "deferred"),
+            })
+
+        # Description decision
+        desc_decision = text_package.get("description_decision") or {}
+        if desc_decision.get("ai_decision") == "approved" and not desc_decision.get("requires_human_review"):
+            draft_fields["description_ru"] = desc_decision.get("value")
+        else:
+            fields_requiring_human_review.append({
+                "field": "description_ru",
+                "reason": desc_decision.get("reason", "deferred_or_requires_human_review"),
+                "status": desc_decision.get("ai_decision", "deferred"),
+            })
+
+        # Keyword decision
+        kw_decision = text_package.get("keyword_decision") or {}
+        if kw_decision.get("ai_decision") == "approved" and not kw_decision.get("requires_human_review"):
+            draft_fields["keywords_ru"] = kw_decision.get("value")
+        else:
+            fields_requiring_human_review.append({
+                "field": "keywords_ru",
+                "reason": kw_decision.get("reason", "deferred_or_requires_human_review"),
+                "status": kw_decision.get("ai_decision", "deferred"),
+            })
+
+    # Market evidence policy
+    market_evidence_policy = {
+        "requires_fresh_market_evidence": False,
+        "stale_market_avg_price_allowed_for_pricing": False,
+        "stale_market_avg_price_allowed_for_listing_draft": False,
+    }
+
+    # Check if any source uses stale market_avg_price
+    all_errors = []
+    if local_sell_price.get("errors"):
+        all_errors.extend(local_sell_price.get("errors", []))
+    if category_package.get("errors"):
+        all_errors.extend(category_package.get("errors", []))
+    if text_package.get("errors"):
+        all_errors.extend(text_package.get("errors", []))
+
+    stale_price_error = any("stale_market_avg_price_300" in err for err in all_errors)
+    if stale_price_error:
+        blocked_execution_reasons.append("stale_market_avg_price_300_detected_in_source_packages")
+
+    # Notes
+    notes = [
+        "This is a controlled listing draft input, not an executable listing.",
+        "All fields require human review before actual listing execution.",
+        "No external AI/provider calls are made in this function.",
+        "No market evidence is refreshed in this function.",
+        "No DB writes are performed.",
+    ]
+
+    return {
+        "record_only": True,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "execution_allowed": False,
+        "source_packages": source_packages,
+        "draft_fields": draft_fields,
+        "fields_requiring_human_review": fields_requiring_human_review,
+        "blocked_execution_reasons": blocked_execution_reasons,
+        "market_evidence_policy": market_evidence_policy,
+        "notes": notes,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--attribute-path", type=Path, default=DEFAULT_ATTRIBUTE_DRAFT_PATH)
