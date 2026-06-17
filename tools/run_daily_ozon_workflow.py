@@ -16,7 +16,10 @@ from app.services.ozon_table_upload_adapter import adapt_lp7_table_upload_row
 from tools.build_lp7_category_type_evidence_readiness_report import build_readiness_report
 from tools.build_ozon_category_type_resolution_batch_report import build_batch_report
 from tools.build_ozon_hermes_artifact_audit_report import build_report as build_hermes_audit_report
-from tools.build_product_38_ai_decision_proposal import build_proposal as _build_product_38_ai_proposal
+from tools.build_product_38_ai_decision_proposal import (
+    build_approval_gate as _build_product_38_approval_gate,
+    build_proposal as _build_product_38_ai_proposal,
+)
 from tools.validate_lp7_online_table_evidence_intake import build_report as build_evidence_intake_report
 
 DEFAULT_OUTPUT_ROOT = Path("data/daily_ops")
@@ -132,14 +135,24 @@ def build_product_38_ai_decision_proposal(project_root: Path | str = ROOT_DIR) -
     )
 
 
-def _build_ai_decision_proposal_status(product_id: int, project_root: Path | str) -> dict[str, Any]:
+def _load_product_38_ai_decision_proposal(product_id: int, project_root: Path | str) -> dict[str, Any]:
     if product_id != 38:
         return {}
-
     try:
-        proposal = build_product_38_ai_decision_proposal(project_root)
+        return build_product_38_ai_decision_proposal(project_root)
     except FileNotFoundError:
-        proposal = {}
+        return {}
+
+
+def _build_ai_decision_proposal_status(
+    product_id: int,
+    project_root: Path | str,
+    proposal: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if product_id != 38:
+        return {}
+    if proposal is None:
+        proposal = _load_product_38_ai_decision_proposal(product_id, project_root)
     pricing_recommendation = proposal.get("pricing_recommendation")
     if not isinstance(pricing_recommendation, dict):
         pricing_recommendation = {}
@@ -152,6 +165,29 @@ def _build_ai_decision_proposal_status(product_id: int, project_root: Path | str
         "forbidden_reuse": list(proposal.get("forbidden_reuse") or []),
         "safe_to_write_db": bool(proposal.get("safe_to_write_db")),
         "safe_to_publish": bool(proposal.get("safe_to_publish")),
+    }
+
+
+def _build_approval_gate_status(proposal_status: dict[str, Any], proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    gate = proposal.get("approval_gate")
+    if not isinstance(gate, dict):
+        gate = _build_product_38_approval_gate(proposal)
+    approval_items = gate.get("approval_items") if isinstance(gate.get("approval_items"), list) else []
+
+    def _count_status(status: str) -> int:
+        return sum(1 for item in approval_items if isinstance(item, dict) and item.get("status") == status)
+
+    return {
+        "approval_required": bool(gate.get("approval_required")),
+        "pending_count": _count_status("pending"),
+        "blocked_count": _count_status("blocked"),
+        "rejected_count": _count_status("rejected"),
+        "safe_to_write_db": bool(gate.get("safe_to_write_db")),
+        "safe_to_publish": bool(gate.get("safe_to_publish")),
+        "can_continue": bool(gate.get("can_continue")),
+        "ai_proposal_ready": bool(proposal_status.get("ai_proposal_ready")),
     }
 
 
@@ -202,7 +238,13 @@ def _build_product_readiness_overview(
         manual_competitors = []
     has_draft_readiness = isinstance(operational_package.get("draft_readiness"), dict)
     draft_readiness_status = _build_draft_readiness_status(operational_package)
-    ai_decision_proposal_status = _build_ai_decision_proposal_status(product_id, project_root)
+    ai_decision_proposal = _load_product_38_ai_decision_proposal(product_id, project_root)
+    ai_decision_proposal_status = _build_ai_decision_proposal_status(
+        product_id,
+        project_root,
+        ai_decision_proposal,
+    )
+    approval_gate_status = _build_approval_gate_status(ai_decision_proposal_status, ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -297,6 +339,7 @@ def _build_product_readiness_overview(
         },
         "draft_readiness_status": draft_readiness_status,
         "ai_decision_proposal_status": ai_decision_proposal_status,
+        "approval_gate_status": approval_gate_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,

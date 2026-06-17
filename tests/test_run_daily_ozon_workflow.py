@@ -403,6 +403,45 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
             "forbidden_reuse": ["market_avg_price=300"],
             "safe_to_write_db": False,
             "safe_to_publish": False,
+            "approval_gate": {
+                "approval_gate_version": "product_38_approval_gate_v1",
+                "approval_required": True,
+                "safe_to_write_db": False,
+                "safe_to_publish": False,
+                "can_continue": False,
+                "approval_items": [
+                    {
+                        "id": "approve_weight_g_660",
+                        "status": "pending",
+                        "auto_execute_allowed": False,
+                    },
+                    {
+                        "id": "approve_category_type_17028673_95189",
+                        "status": "pending",
+                        "auto_execute_allowed": False,
+                    },
+                    {
+                        "id": "approve_title_ru",
+                        "status": "pending",
+                        "auto_execute_allowed": False,
+                    },
+                    {
+                        "id": "approve_attributes",
+                        "status": "pending",
+                        "auto_execute_allowed": False,
+                    },
+                    {
+                        "id": "defer_pricing_until_market_evidence",
+                        "status": "blocked",
+                        "auto_execute_allowed": False,
+                    },
+                    {
+                        "id": "reject_stale_market_avg_price_300",
+                        "status": "rejected",
+                        "auto_execute_allowed": False,
+                    },
+                ],
+            },
         },
     )
 
@@ -416,6 +455,7 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     saved_report = json.loads((output_dir / "daily_ops_report.json").read_text(encoding="utf-8"))
     overview = saved_report["readiness_overview"]
     proposal_status = overview["ai_decision_proposal_status"]
+    approval_gate_status = overview["approval_gate_status"]
 
     assert report["status"] == "blocked"
     assert proposal_status["ai_proposal_ready"] is True
@@ -427,6 +467,12 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert proposal_status["forbidden_reuse"] == ["market_avg_price=300"]
     assert proposal_status["safe_to_write_db"] is False
     assert proposal_status["safe_to_publish"] is False
+    assert approval_gate_status["approval_required"] is True
+    assert approval_gate_status["pending_count"] == 4
+    assert approval_gate_status["blocked_count"] == 1
+    assert approval_gate_status["rejected_count"] == 1
+    assert approval_gate_status["safe_to_write_db"] is False
+    assert approval_gate_status["safe_to_publish"] is False
     assert overview["pricing_status"]["pricing_ready"] is False
     assert overview["gate_status"]["can_continue"] is False
     assert overview["market_evidence_status"]["market_avg_price_exists"] is False

@@ -1,6 +1,6 @@
 import json
 
-from tools.build_product_38_ai_decision_proposal import build_proposal, main
+from tools.build_product_38_ai_decision_proposal import build_approval_gate, build_proposal, main
 
 
 ATTRIBUTE_DRAFT = """
@@ -83,6 +83,38 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["readiness_gates"]["safe_for_preflight_draft_input"] is True
     assert "human_review" not in serialized_proposal
     assert "needs_human_decision" not in serialized_proposal
+
+
+def test_product_38_approval_gate_items_are_safe_and_non_executable(tmp_path):
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = build_approval_gate(proposal)
+    items_by_id = {item["id"]: item for item in gate["approval_items"]}
+
+    assert gate["approval_gate_version"] == "product_38_approval_gate_v1"
+    assert gate["approval_required"] is True
+    assert gate["safe_to_write_db"] is False
+    assert gate["safe_to_publish"] is False
+    assert gate["can_continue"] is False
+    assert set(items_by_id) >= {
+        "approve_weight_g_660",
+        "approve_category_type_17028673_95189",
+        "approve_title_ru",
+        "approve_attributes",
+        "defer_pricing_until_market_evidence",
+        "reject_stale_market_avg_price_300",
+    }
+    assert all(item["auto_execute_allowed"] is False for item in gate["approval_items"])
+    assert items_by_id["approve_weight_g_660"]["status"] == "pending"
+    assert items_by_id["approve_category_type_17028673_95189"]["status"] == "pending"
+    assert items_by_id["approve_title_ru"]["status"] == "pending"
+    assert items_by_id["approve_attributes"]["status"] == "pending"
+    assert items_by_id["defer_pricing_until_market_evidence"]["status"] == "blocked"
+    assert items_by_id["reject_stale_market_avg_price_300"]["status"] == "rejected"
 
 
 def test_product_38_ai_decision_proposal_cli_prints_json(tmp_path, capsys):

@@ -20,6 +20,7 @@ from tools.build_product_38_draft_readiness import (
 CATEGORY_NAME_RU = "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u0438\u0432\u043e\u0442\u043d\u044b\u0445"
 DECISION_MODE = "ai_proposal_requires_user_approval"
 PRICING_BLOCKED_STATUS = "blocked_until_valid_market_evidence_or_user_price_policy"
+APPROVAL_GATE_VERSION = "product_38_approval_gate_v1"
 
 
 def _read_text(path: Path) -> str:
@@ -32,6 +33,82 @@ def _recommended_title(listing_text: str) -> str:
         if candidate and "bowl" in candidate.lower():
             return candidate
     return "\u041c\u0438\u0441\u043a\u0430-\u043b\u0430\u0431\u0438\u0440\u0438\u043d\u0442 \u0434\u043b\u044f \u0441\u043e\u0431\u0430\u043a \u0438 \u043a\u043e\u0448\u0435\u043a"
+
+
+def _approval_item(item_id: str, status: str, subject: str, details: dict | None = None) -> dict:
+    item = {
+        "id": item_id,
+        "status": status,
+        "subject": subject,
+        "auto_execute_allowed": False,
+    }
+    if details:
+        item["details"] = details
+    return item
+
+
+def build_approval_gate(proposal: dict) -> dict:
+    """Convert a Product 38 AI proposal into non-executable approval items."""
+    category_type = proposal.get("recommended_category_type")
+    if not isinstance(category_type, dict):
+        category_type = {}
+    title = proposal.get("recommended_title_ru")
+    if not isinstance(title, dict):
+        title = {}
+    weight = proposal.get("recommended_weight_g")
+    if not isinstance(weight, dict):
+        weight = {}
+
+    approval_items = [
+        _approval_item(
+            "approve_weight_g_660",
+            "pending",
+            "recommended_weight_g",
+            {"value": weight.get("value", 660), "unit": "g"},
+        ),
+        _approval_item(
+            "approve_category_type_17028673_95189",
+            "pending",
+            "recommended_category_type",
+            {
+                "description_category_id": category_type.get("description_category_id", 17028673),
+                "type_id": category_type.get("type_id", 95189),
+            },
+        ),
+        _approval_item(
+            "approve_title_ru",
+            "pending",
+            "recommended_title_ru",
+            {"value": title.get("value")},
+        ),
+        _approval_item(
+            "approve_attributes",
+            "pending",
+            "recommended_attributes",
+            {"count": len(proposal.get("recommended_attributes") or [])},
+        ),
+        _approval_item(
+            "defer_pricing_until_market_evidence",
+            "blocked",
+            "pricing_recommendation",
+            {"reason": "valid_market_evidence_or_user_price_policy_required"},
+        ),
+        _approval_item(
+            "reject_stale_market_avg_price_300",
+            "rejected",
+            "forbidden_reuse",
+            {"value": "market_avg_price=300"},
+        ),
+    ]
+
+    return {
+        "approval_gate_version": APPROVAL_GATE_VERSION,
+        "approval_required": True,
+        "approval_items": approval_items,
+        "safe_to_write_db": False,
+        "safe_to_publish": False,
+        "can_continue": False,
+    }
 
 
 def build_proposal(
@@ -49,7 +126,7 @@ def build_proposal(
     )
     description_category_id, type_id = (int(part) for part in CATEGORY_TYPE.split("/", 1))
 
-    return {
+    proposal = {
         "product_id": PRODUCT_ID,
         "decision_mode": DECISION_MODE,
         "ai_proposal_ready": True,
@@ -139,6 +216,8 @@ def build_proposal(
             "listing_draft_contains_category_type": CATEGORY_TYPE in listing_text,
         },
     }
+    proposal["approval_gate"] = build_approval_gate(proposal)
+    return proposal
 
 
 def main(argv: list[str] | None = None) -> int:
