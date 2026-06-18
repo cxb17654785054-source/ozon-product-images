@@ -26,6 +26,7 @@ from app.services.image_tool_adapters import (
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
     build_guarded_listing_image_payload_preview,
+    build_image_mvp_autonomous_readiness_summary,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
     build_image_preflight_compatibility_summary,
@@ -1242,6 +1243,9 @@ def build_proposal(
     proposal["image_preflight_compatibility_summary"] = (
         build_product_38_image_preflight_compatibility_summary(proposal)
     )
+    proposal["image_mvp_autonomous_readiness_summary"] = (
+        build_product_38_image_mvp_autonomous_readiness_summary(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -2034,6 +2038,48 @@ def build_product_38_image_preflight_compatibility_summary(
         payload_preview,
         bridge,
         integration_check,
+    )
+
+
+def build_product_38_image_mvp_autonomous_readiness_summary(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 image MVP autonomous readiness summary without execution."""
+    image_execution_plan = proposal_or_payload.get("image_execution_plan_v2")
+    if not isinstance(image_execution_plan, dict):
+        image_execution_plan = None
+    dry_run_package = proposal_or_payload.get("image_real_execution_dry_run_package")
+    if not isinstance(dry_run_package, dict):
+        dry_run_package = None
+    policy = proposal_or_payload.get("image_autonomous_execution_policy")
+    if not isinstance(policy, dict):
+        policy = None
+    simulation = proposal_or_payload.get("autonomous_image_execution_simulation")
+    if not isinstance(simulation, dict):
+        simulation = None
+    artifact_contracts = proposal_or_payload.get("image_output_artifact_contracts")
+    if not isinstance(artifact_contracts, dict):
+        artifact_contracts = None
+    manifest_schema = proposal_or_payload.get("image_output_manifest_schema")
+    if not isinstance(manifest_schema, dict):
+        manifest_schema = None
+    listing_schema = proposal_or_payload.get("listing_image_payload_schema")
+    if not isinstance(listing_schema, dict):
+        listing_schema = None
+    compatibility_summary = proposal_or_payload.get(
+        "image_preflight_compatibility_summary"
+    )
+    if not isinstance(compatibility_summary, dict):
+        compatibility_summary = None
+    return build_image_mvp_autonomous_readiness_summary(
+        image_execution_plan,
+        dry_run_package,
+        policy,
+        simulation,
+        artifact_contracts,
+        manifest_schema,
+        listing_schema,
+        compatibility_summary,
     )
 
 

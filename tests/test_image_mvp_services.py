@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_mvp_autonomous_readiness_summary,
     build_image_preflight_compatibility_summary,
     build_image_preflight_integration_check,
     build_image_payload_to_preflight_bridge,
@@ -1908,5 +1909,107 @@ def test_build_image_preflight_compatibility_summary_blocks_missing_component():
     )
     assert (
         "missing_component:image_preflight_integration_check"
+        in summary["blocked_reasons"]
+    )
+
+
+def test_build_image_mvp_autonomous_readiness_summary_passes_ready_components():
+    image_plan = build_image_execution_plan_v2()
+    dry_run_package = build_image_real_execution_dry_run_package(image_plan)
+    policy = build_image_autonomous_execution_policy(dry_run_package, image_plan)
+    simulation = build_autonomous_image_execution_simulation(
+        image_plan,
+        dry_run_package,
+        policy,
+    )
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "BLOCKED_BY_IMAGE_EXCEPTION",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+    integration_check = build_image_preflight_integration_check(bridge)
+    compatibility_summary = build_image_preflight_compatibility_summary(
+        listing_payload_schema,
+        preflight_check,
+        preview,
+        bridge,
+        integration_check,
+    )
+
+    summary = build_image_mvp_autonomous_readiness_summary(
+        image_plan,
+        dry_run_package,
+        policy,
+        simulation,
+        artifact_contracts,
+        manifest_schema,
+        listing_payload_schema,
+        compatibility_summary,
+    )
+    serialized = json.dumps(summary, ensure_ascii=False)
+
+    assert summary["version"] == "image_mvp_autonomous_readiness_summary_v1"
+    assert summary["status"] == "AUTONOMOUS_SCHEMA_READY"
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["autonomous_mode"] is True
+    assert summary["human_intervention_required"] is False
+    assert summary["schema_ready"] is True
+    assert summary["planning_ready"] is True
+    assert summary["preflight_compatibility_ready"] is True
+    assert summary["blocked_reasons"] == []
+    assert set(summary["component_statuses"]) == {
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "image_output_artifact_contracts",
+        "image_output_manifest_schema",
+        "listing_image_payload_schema",
+        "image_preflight_compatibility_summary",
+    }
+    assert all(
+        component["component_ready"] is True
+        for component in summary["component_statuses"].values()
+    )
+    assert summary["next_machine_action"] == "prepare_image_mvp_completion_report"
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_image_mvp_autonomous_readiness_summary_blocks_missing_component():
+    compatibility_summary = build_image_preflight_compatibility_summary()
+
+    summary = build_image_mvp_autonomous_readiness_summary(
+        image_preflight_compatibility_summary=compatibility_summary,
+    )
+
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["human_intervention_required"] is False
+    assert summary["schema_ready"] is False
+    assert summary["planning_ready"] is False
+    assert summary["preflight_compatibility_ready"] is False
+    assert (
+        "missing_component:image_execution_plan_v2"
+        in summary["blocked_reasons"]
+    )
+    assert (
+        "blocked_component:image_preflight_compatibility_summary"
         in summary["blocked_reasons"]
     )

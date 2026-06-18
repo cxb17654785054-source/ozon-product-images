@@ -24,6 +24,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_execution_plan_v2,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
+    build_product_38_image_mvp_autonomous_readiness_summary,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
     build_product_38_image_preflight_compatibility_summary,
@@ -2736,5 +2737,66 @@ def test_product_38_image_preflight_compatibility_summary_blocks_missing_compone
     assert summary["compatibility_ready"] is False
     assert (
         "missing_component:image_preflight_integration_check"
+        in summary["blocked_reasons"]
+    )
+
+
+def test_product_38_proposal_surfaces_image_mvp_autonomous_readiness_summary(tmp_path):
+    """Surface autonomous image MVP readiness summary without execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    summary = proposal["image_mvp_autonomous_readiness_summary"]
+    serialized = json.dumps(summary, ensure_ascii=False)
+
+    assert summary["version"] == "image_mvp_autonomous_readiness_summary_v1"
+    assert summary["status"] == "AUTONOMOUS_SCHEMA_READY"
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["autonomous_mode"] is True
+    assert summary["human_intervention_required"] is False
+    assert summary["schema_ready"] is True
+    assert summary["planning_ready"] is True
+    assert summary["preflight_compatibility_ready"] is True
+    assert summary["blocked_reasons"] == []
+    assert set(summary["component_statuses"]) == {
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "image_output_artifact_contracts",
+        "image_output_manifest_schema",
+        "listing_image_payload_schema",
+        "image_preflight_compatibility_summary",
+    }
+    assert summary["next_machine_action"] == "prepare_image_mvp_completion_report"
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_image_mvp_autonomous_readiness_summary_blocks_missing_component():
+    compatibility_summary = build_product_38_image_preflight_compatibility_summary({})
+
+    summary = build_product_38_image_mvp_autonomous_readiness_summary(
+        {"image_preflight_compatibility_summary": compatibility_summary}
+    )
+
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["human_intervention_required"] is False
+    assert summary["schema_ready"] is False
+    assert summary["planning_ready"] is False
+    assert summary["preflight_compatibility_ready"] is False
+    assert (
+        "missing_component:image_execution_plan_v2"
         in summary["blocked_reasons"]
     )

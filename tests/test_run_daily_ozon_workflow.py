@@ -1229,6 +1229,53 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocked_reasons": [],
                 "next_machine_action": "prepare_image_mvp_autonomous_readiness_summary",
             },
+            "image_mvp_autonomous_readiness_summary": {
+                "version": "image_mvp_autonomous_readiness_summary_v1",
+                "status": "AUTONOMOUS_SCHEMA_READY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "autonomous_mode": True,
+                "human_intervention_required": False,
+                "schema_ready": True,
+                "planning_ready": True,
+                "preflight_compatibility_ready": True,
+                "component_statuses": {
+                    "image_execution_plan_v2": {
+                        "status": "PLAN_READY",
+                        "component_ready": True,
+                    },
+                    "image_real_execution_dry_run_package": {
+                        "status": "DRY_RUN_PACKAGE_READY",
+                        "component_ready": True,
+                    },
+                    "image_autonomous_execution_policy": {
+                        "status": "AUTONOMOUS_POLICY_READY",
+                        "component_ready": True,
+                    },
+                    "autonomous_image_execution_simulation": {
+                        "status": "SIMULATION_READY",
+                        "component_ready": True,
+                    },
+                    "image_output_artifact_contracts": {
+                        "status": "CONTRACTS_READY",
+                        "component_ready": True,
+                    },
+                    "image_output_manifest_schema": {
+                        "status": "SCHEMA_ONLY",
+                        "component_ready": True,
+                    },
+                    "listing_image_payload_schema": {
+                        "status": "SCHEMA_ONLY",
+                        "component_ready": True,
+                    },
+                    "image_preflight_compatibility_summary": {
+                        "status": "COMPATIBILITY_SUMMARY_ONLY",
+                        "component_ready": True,
+                    },
+                },
+                "blocked_reasons": [],
+                "next_machine_action": "prepare_image_mvp_completion_report",
+            },
         },
     )
 
@@ -2012,6 +2059,91 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["image_preflight_compatibility_summary"]
         == image_preflight_compatibility_summary
+    )
+    image_mvp_autonomous_readiness_summary = saved_report["summary"][
+        "image_mvp_autonomous_readiness_summary"
+    ]
+    serialized_image_mvp_autonomous_readiness_summary = json.dumps(
+        image_mvp_autonomous_readiness_summary, ensure_ascii=False
+    )
+    assert (
+        image_mvp_autonomous_readiness_summary
+        == overview["image_mvp_autonomous_readiness_summary"]
+    )
+    assert (
+        image_mvp_autonomous_readiness_summary["version"]
+        == "image_mvp_autonomous_readiness_summary_v1"
+    )
+    assert (
+        image_mvp_autonomous_readiness_summary["status"]
+        == "AUTONOMOUS_SCHEMA_READY"
+    )
+    assert image_mvp_autonomous_readiness_summary["execution_allowed"] is False
+    assert image_mvp_autonomous_readiness_summary["real_execution_allowed"] is False
+    assert image_mvp_autonomous_readiness_summary["autonomous_mode"] is True
+    assert (
+        image_mvp_autonomous_readiness_summary["human_intervention_required"]
+        is False
+    )
+    assert image_mvp_autonomous_readiness_summary["schema_ready"] is True
+    assert image_mvp_autonomous_readiness_summary["planning_ready"] is True
+    assert (
+        image_mvp_autonomous_readiness_summary["preflight_compatibility_ready"]
+        is True
+    )
+    assert image_mvp_autonomous_readiness_summary["blocked_reasons"] == []
+    assert set(image_mvp_autonomous_readiness_summary["component_statuses"]) == {
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "image_output_artifact_contracts",
+        "image_output_manifest_schema",
+        "listing_image_payload_schema",
+        "image_preflight_compatibility_summary",
+    }
+    assert (
+        image_mvp_autonomous_readiness_summary["next_machine_action"]
+        == "prepare_image_mvp_completion_report"
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        '"human_intervention_required": true'
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        "operator_authorization_required"
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        "operator_review_required"
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        "requires_human_review"
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert "human_review" not in serialized_image_mvp_autonomous_readiness_summary
+    assert (
+        "needs_human_decision"
+        not in serialized_image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "image_mvp_autonomous_readiness_summary"
+        ]
+        == image_mvp_autonomous_readiness_summary
+    )
+    assert (
+        saved_report["image_mvp_autonomous_readiness_summary"]
+        == image_mvp_autonomous_readiness_summary
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

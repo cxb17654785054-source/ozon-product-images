@@ -1287,3 +1287,132 @@ def build_image_preflight_compatibility_summary(
         "blocked_reasons": list(dict.fromkeys(blocked_reasons)),
         "next_machine_action": "prepare_image_mvp_autonomous_readiness_summary",
     }
+
+
+def build_image_mvp_autonomous_readiness_summary(
+    image_execution_plan_v2: dict | None = None,
+    image_real_execution_dry_run_package: dict | None = None,
+    image_autonomous_execution_policy: dict | None = None,
+    autonomous_image_execution_simulation: dict | None = None,
+    image_output_artifact_contracts: dict | None = None,
+    image_output_manifest_schema: dict | None = None,
+    listing_image_payload_schema: dict | None = None,
+    image_preflight_compatibility_summary: dict | None = None,
+) -> dict:
+    """Summarize autonomous image MVP schema, planning, and preflight readiness."""
+    components = {
+        "image_execution_plan_v2": {
+            "payload": image_execution_plan_v2,
+            "category": "planning",
+            "ready_field": None,
+            "expected_statuses": {"PLANNED_ONLY"},
+        },
+        "image_real_execution_dry_run_package": {
+            "payload": image_real_execution_dry_run_package,
+            "category": "planning",
+            "ready_field": None,
+            "expected_statuses": {"DRY_RUN_ONLY"},
+        },
+        "image_autonomous_execution_policy": {
+            "payload": image_autonomous_execution_policy,
+            "category": "planning",
+            "ready_field": "autonomous_mode",
+            "expected_statuses": {"AUTONOMOUS_PLANNING_ONLY"},
+        },
+        "autonomous_image_execution_simulation": {
+            "payload": autonomous_image_execution_simulation,
+            "category": "planning",
+            "ready_field": None,
+            "expected_statuses": {"SIMULATED_ONLY"},
+        },
+        "image_output_artifact_contracts": {
+            "payload": image_output_artifact_contracts,
+            "category": "schema",
+            "ready_field": None,
+            "expected_statuses": {"CONTRACT_ONLY"},
+        },
+        "image_output_manifest_schema": {
+            "payload": image_output_manifest_schema,
+            "category": "schema",
+            "ready_field": None,
+            "expected_statuses": {"SCHEMA_ONLY"},
+        },
+        "listing_image_payload_schema": {
+            "payload": listing_image_payload_schema,
+            "category": "schema",
+            "ready_field": None,
+            "expected_statuses": {"SCHEMA_ONLY"},
+        },
+        "image_preflight_compatibility_summary": {
+            "payload": image_preflight_compatibility_summary,
+            "category": "preflight",
+            "ready_field": "compatibility_ready",
+            "expected_statuses": {"COMPATIBILITY_SUMMARY_ONLY"},
+        },
+    }
+
+    component_statuses: dict[str, dict] = {}
+    blocked_reasons: list[str] = []
+    ready_by_category = {
+        "schema": True,
+        "planning": True,
+        "preflight": True,
+    }
+    for component_name, component_config in components.items():
+        component_payload = component_config["payload"]
+        category = component_config["category"]
+        if not isinstance(component_payload, dict):
+            component_statuses[component_name] = {
+                "status": "MISSING",
+                "category": category,
+                "component_ready": False,
+                "blocked_reasons": [f"missing_component:{component_name}"],
+            }
+            blocked_reasons.append(f"missing_component:{component_name}")
+            ready_by_category[category] = False
+            continue
+
+        component_blocked_reasons = [
+            reason
+            for reason in component_payload.get("blocked_reasons") or []
+            if isinstance(reason, str)
+        ]
+        status = component_payload.get("status")
+        status_ready = status in component_config["expected_statuses"]
+        ready_field = component_config["ready_field"]
+        field_ready = (
+            True if ready_field is None else component_payload.get(ready_field) is True
+        )
+        status_blocked = isinstance(status, str) and status.startswith("BLOCKED")
+        component_ready = (
+            bool(status_ready)
+            and bool(field_ready)
+            and not status_blocked
+            and not component_blocked_reasons
+        )
+        if not component_ready:
+            blocked_reasons.append(f"blocked_component:{component_name}")
+            ready_by_category[category] = False
+        blocked_reasons.extend(component_blocked_reasons)
+        component_statuses[component_name] = {
+            "version": component_payload.get("version"),
+            "status": status,
+            "category": category,
+            "component_ready": component_ready,
+            "blocked_reasons": component_blocked_reasons,
+        }
+
+    return {
+        "version": "image_mvp_autonomous_readiness_summary_v1",
+        "status": "AUTONOMOUS_SCHEMA_READY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "autonomous_mode": True,
+        "human_intervention_required": False,
+        "schema_ready": ready_by_category["schema"],
+        "planning_ready": ready_by_category["planning"],
+        "preflight_compatibility_ready": ready_by_category["preflight"],
+        "component_statuses": component_statuses,
+        "blocked_reasons": list(dict.fromkeys(blocked_reasons)),
+        "next_machine_action": "prepare_image_mvp_completion_report",
+    }
