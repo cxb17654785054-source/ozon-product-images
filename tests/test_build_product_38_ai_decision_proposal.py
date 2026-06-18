@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from app.services.image_tool_adapters import build_image_tool_adapter_contracts
 from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
@@ -1556,6 +1557,49 @@ def test_image_mvp_automation_readiness_summary_detects_schema_chain_without_hum
         "ozon_main_image_generation_plan_missing_or_not_planned",
         "image_execution_readiness_gate_missing_or_not_blocking",
     }
+
+
+def test_image_mvp_adapter_preparation_tasks_align_with_contract_only_adapters(tmp_path):
+    """Lock routing tasks to existing contract-only adapters and planning structures."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    routing = proposal["image_mvp_automation_readiness_summary"]["automation_gap_routing"]
+    task_map = routing["image_adapter_preparation_task_map"]
+    contracts = build_image_tool_adapter_contracts()
+    localization_plan = proposal["image_localization_plan"]
+    main_image_plan = proposal["ozon_main_image_generation_plan"]
+
+    assert task_map["ocr_adapter_missing"] == "prepare_ocr_adapter_contract"
+    assert task_map["translation_adapter_missing"] == "prepare_translation_adapter_contract"
+    assert task_map["replacement_adapter_missing"] == "prepare_inpainting_or_overlay_adapter_contract"
+    assert task_map["main_image_generation_adapter_missing"] == "prepare_main_image_generation_contract"
+
+    for adapter_name in ["ocr", "translation", "inpainting", "background_removal", "template_renderer"]:
+        assert contracts[adapter_name]["status"] == "CONTRACT_ONLY"
+        assert contracts[adapter_name]["execution_allowed"] is False
+
+    assert localization_plan["tool_contracts"]["ocr"] == contracts["ocr"]
+    assert localization_plan["tool_contracts"]["translation"] == contracts["translation"]
+    assert localization_plan["tool_contracts"]["inpainting"] == contracts["inpainting"]
+    assert main_image_plan["tool_contracts"]["background_removal"] == contracts["background_removal"]
+    assert main_image_plan["tool_contracts"]["template_renderer"] == contracts["template_renderer"]
+
+    for task in task_map.values():
+        assert task.startswith("prepare_") or task == "keep_real_execution_blocked"
+        assert "execute" not in task
+        assert "run_ocr" not in task
+        assert "read_image" not in task
+        assert "call_provider" not in task
+        assert "generate_image" not in task
+
+    assert routing["execution_allowed"] is False
+    assert routing["routine_human_review_required"] is False
+    assert "operator_review_required" not in routing
+    assert "requires_human_review" not in routing
 
 
 # Tests for build_product_38_operator_review_export
