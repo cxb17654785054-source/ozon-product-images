@@ -168,3 +168,66 @@ def build_image_adapter_readiness_manifest() -> dict:
         "ready_contract_count": ready_contract_count,
         "blocked_contract_count": len(expected_adapter_names) - ready_contract_count,
     }
+
+
+def build_image_adapter_readiness_check(task_map: dict, manifest: dict | None = None) -> dict:
+    if manifest is None:
+        manifest = build_image_adapter_readiness_manifest()
+
+    adapter_backed_tasks = {
+        "prepare_ocr_adapter_contract": ["ocr"],
+        "prepare_translation_adapter_contract": ["translation"],
+        "prepare_inpainting_or_overlay_adapter_contract": ["inpainting"],
+        "prepare_main_image_generation_contract": ["background_removal", "template_renderer"],
+    }
+    planning_supported_tasks = {
+        "prepare_image_input_adapter",
+        "prepare_image_asset_path_resolver",
+        "prepare_localized_image_quality_check_contract",
+        "prepare_localized_image_output_contract",
+        "prepare_main_image_output_contract",
+        "prepare_ozon_image_rule_check_contract",
+        "keep_real_execution_blocked",
+    }
+
+    adapter_contract_status = {
+        adapter["adapter_name"]: adapter["readiness_status"]
+        for adapter in manifest.get("adapters", [])
+    }
+    task_to_adapter_mapping = {}
+    unsupported_tasks = []
+    supported_task_count = 0
+
+    for task in task_map.values():
+        if task in adapter_backed_tasks:
+            required_adapters = adapter_backed_tasks[task]
+            task_to_adapter_mapping[task] = required_adapters
+            if all(
+                adapter_contract_status.get(adapter_name) == "ready_for_planning"
+                for adapter_name in required_adapters
+            ):
+                supported_task_count += 1
+            else:
+                unsupported_tasks.append(task)
+            continue
+
+        if task in planning_supported_tasks:
+            task_to_adapter_mapping[task] = []
+            supported_task_count += 1
+            continue
+
+        task_to_adapter_mapping[task] = []
+        unsupported_tasks.append(task)
+
+    return {
+        "version": "image_adapter_readiness_check_v1",
+        "status": CONTRACT_ONLY_STATUS,
+        "execution_allowed": False,
+        "checked_task_count": len(task_map),
+        "supported_task_count": supported_task_count,
+        "unsupported_tasks": unsupported_tasks,
+        "adapter_contract_status": adapter_contract_status,
+        "task_to_adapter_mapping": task_to_adapter_mapping,
+        "safe_to_proceed_with_planning": len(unsupported_tasks) == 0,
+        "real_execution_allowed": False,
+    }

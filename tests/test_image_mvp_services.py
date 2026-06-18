@@ -13,6 +13,7 @@ from app.services.image_tool_adapters import (
     OCRAdapterContract,
     TemplateRendererContract,
     TranslationAdapterContract,
+    build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
     build_image_tool_adapter_contracts,
 )
@@ -154,6 +155,106 @@ def test_build_image_adapter_readiness_manifest_reports_all_contracts_ready():
         assert adapter["execution_allowed"] is False
         assert adapter["readiness_status"] == "ready_for_planning"
         assert "forbidden_actions" not in adapter
+
+
+def make_image_adapter_preparation_task_map() -> dict:
+    return {
+        "image_input_missing": "prepare_image_input_adapter",
+        "ocr_adapter_missing": "prepare_ocr_adapter_contract",
+        "image_asset_path_resolver_missing": "prepare_image_asset_path_resolver",
+        "translation_adapter_missing": "prepare_translation_adapter_contract",
+        "replacement_adapter_missing": "prepare_inpainting_or_overlay_adapter_contract",
+        "quality_check_adapter_missing": "prepare_localized_image_quality_check_contract",
+        "main_image_generation_adapter_missing": "prepare_main_image_generation_contract",
+        "localized_image_output_contract_missing": "prepare_localized_image_output_contract",
+        "main_image_output_contract_missing": "prepare_main_image_output_contract",
+        "ozon_rule_check_adapter_missing": "prepare_ozon_image_rule_check_contract",
+        "real_execution_still_forbidden": "keep_real_execution_blocked",
+    }
+
+
+def assert_image_adapter_readiness_check_core_fields(check: dict, task_map: dict) -> None:
+    assert check["version"] == "image_adapter_readiness_check_v1"
+    assert check["status"] == "CONTRACT_ONLY"
+    assert check["execution_allowed"] is False
+    assert check["real_execution_allowed"] is False
+    assert check["checked_task_count"] == len(task_map)
+    assert check["supported_task_count"] <= check["checked_task_count"]
+    assert len(check["unsupported_tasks"]) + check["supported_task_count"] == check["checked_task_count"]
+
+
+def test_build_image_adapter_readiness_check_supports_current_task_map():
+    task_map = make_image_adapter_preparation_task_map()
+
+    check = build_image_adapter_readiness_check(task_map)
+
+    assert_image_adapter_readiness_check_core_fields(check, task_map)
+    assert check["supported_task_count"] == len(task_map)
+    assert check["unsupported_tasks"] == []
+    assert check["safe_to_proceed_with_planning"] is True
+    assert check["task_to_adapter_mapping"]["prepare_ocr_adapter_contract"] == ["ocr"]
+    assert check["task_to_adapter_mapping"]["prepare_translation_adapter_contract"] == ["translation"]
+    assert check["task_to_adapter_mapping"]["prepare_inpainting_or_overlay_adapter_contract"] == ["inpainting"]
+    assert check["task_to_adapter_mapping"]["prepare_main_image_generation_contract"] == [
+        "background_removal",
+        "template_renderer",
+    ]
+    for adapter_name in (
+        "ocr",
+        "translation",
+        "inpainting",
+        "background_removal",
+        "template_renderer",
+    ):
+        assert check["adapter_contract_status"][adapter_name] == "ready_for_planning"
+
+
+def test_build_image_adapter_readiness_check_reports_unknown_task_as_unsupported():
+    task_map = {
+        "ocr_adapter_missing": "prepare_ocr_adapter_contract",
+        "unknown_gap": "execute_real_image_generation",
+    }
+
+    check = build_image_adapter_readiness_check(task_map)
+
+    assert_image_adapter_readiness_check_core_fields(check, task_map)
+    assert check["supported_task_count"] == 1
+    assert check["unsupported_tasks"] == ["execute_real_image_generation"]
+    assert check["safe_to_proceed_with_planning"] is False
+    assert check["adapter_contract_status"]["ocr"] == "ready_for_planning"
+
+
+def test_build_image_adapter_readiness_check_allows_empty_task_map():
+    task_map = {}
+
+    check = build_image_adapter_readiness_check(task_map)
+
+    assert_image_adapter_readiness_check_core_fields(check, task_map)
+    assert check["supported_task_count"] == 0
+    assert check["unsupported_tasks"] == []
+    assert check["task_to_adapter_mapping"] == {}
+    assert check["safe_to_proceed_with_planning"] is True
+    assert check["adapter_contract_status"]["template_renderer"] == "ready_for_planning"
+
+
+def test_build_image_adapter_readiness_check_uses_custom_manifest():
+    task_map = {
+        "ocr_adapter_missing": "prepare_ocr_adapter_contract",
+        "translation_adapter_missing": "prepare_translation_adapter_contract",
+    }
+    manifest = build_image_adapter_readiness_manifest()
+    for adapter in manifest["adapters"]:
+        if adapter["adapter_name"] == "translation":
+            adapter["readiness_status"] = "blocked"
+
+    check = build_image_adapter_readiness_check(task_map, manifest=manifest)
+
+    assert_image_adapter_readiness_check_core_fields(check, task_map)
+    assert check["supported_task_count"] == 1
+    assert check["unsupported_tasks"] == ["prepare_translation_adapter_contract"]
+    assert check["adapter_contract_status"]["ocr"] == "ready_for_planning"
+    assert check["adapter_contract_status"]["translation"] == "blocked"
+    assert check["safe_to_proceed_with_planning"] is False
 
 
 def test_contract_classes_are_independently_callable():
