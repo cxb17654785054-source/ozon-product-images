@@ -1,6 +1,6 @@
 # AI_HANDOFF_CURRENT.md - ozon-platform current handoff
 
-Last updated: 2026-06-18
+Last updated: 2026-06-19
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
@@ -68,6 +68,26 @@ Product 38 已进入 guarded dry-run / operator review export 阶段，但图片
 - 不上传图片到 Ozon；
 - 不批量处理真实商品图片；
 - 不做全项目大审计。
+
+### GOAL-IMAGE-MVP 阶段边界（2026-06-19）
+
+Commit `98d851e feat: add goal image mvp phase boundary report` 已落地 `goal_image_mvp_phase_boundary_report_v1`。
+
+当前状态：
+- schema / planning / preflight / passthrough 阶段已完成；
+- 当前状态是 `SCHEMA_READY_EXECUTION_BLOCKED`；
+- `real_adapter_implementation` 仍是 `AUTHORIZATION_REQUIRED`；
+- 这不表示真实 adapter 已完成，也不表示可执行。
+
+强制保持 false：
+- `execution_allowed=False`；
+- `real_execution_allowed=False`；
+- `implementation_allowed=False`；
+- `human_intervention_required=False`。
+
+下一阶段是 `real_adapter_implementation_phase`，进入前需要用户明确授权；任何真实 provider/image execution 之前还需要第二道安全 gate。
+
+Daily workflow 只 passthrough/sanitize Product 38 proposal 中的 `goal_image_mvp_phase_boundary_report`，不 recompute、不运行 real preflight、不读/处理真实图片、不调用 OCR/vision/provider/API、不写 DB、不执行 Ozon 操作。
 
 ---
 
