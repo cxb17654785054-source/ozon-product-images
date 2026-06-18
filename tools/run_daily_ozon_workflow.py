@@ -1041,6 +1041,63 @@ def _build_mock_adapter_contract_readiness_closure_report(
     }
 
 
+def _build_real_adapter_implementation_authorization_plan(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough real adapter implementation authorization plan with sanitize."""
+    if not proposal:
+        return {}
+    plan_input = proposal.get("real_adapter_implementation_authorization_plan")
+    if not isinstance(plan_input, dict):
+        return {}
+    sanitized_candidates: list[dict[str, Any]] = []
+    for candidate in plan_input.get("adapter_implementation_candidates") or []:
+        if not isinstance(candidate, dict):
+            continue
+        sanitized_candidates.append(
+            {
+                "adapter_name": candidate.get("adapter_name"),
+                "contract_status": candidate.get("contract_status"),
+                "implementation_status": "NOT_STARTED",
+                "implementation_allowed": False,
+                "execution_allowed": False,
+            }
+        )
+    return {
+        "version": plan_input.get("version"),
+        "status": plan_input.get("status"),
+        "mock_contract_chain_closed": (
+            plan_input.get("mock_contract_chain_closed") is True
+        ),
+        "mock_validation_passed": plan_input.get("mock_validation_passed") is True,
+        "ready_for_real_adapter_implementation_planning": (
+            plan_input.get("ready_for_real_adapter_implementation_planning") is True
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "real_adapter_implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "authorization_required_before_implementation": list(
+            plan_input.get("authorization_required_before_implementation") or []
+        ),
+        "adapter_implementation_candidates": sanitized_candidates,
+        "blocked_until_authorized": list(
+            plan_input.get("blocked_until_authorized") or []
+        ),
+        "next_required_authorization": plan_input.get("next_required_authorization"),
+        "planning_only": True,
+        "implementation_started": False,
+        "real_adapter_code_created": False,
+        "authorization_gate_blocks_implementation": (
+            plan_input.get("authorization_gate_blocks_implementation") is True
+        ),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1190,6 +1247,9 @@ def _build_product_readiness_overview(
     mock_adapter_contract_readiness_closure_report = (
         _build_mock_adapter_contract_readiness_closure_report(ai_decision_proposal)
     )
+    real_adapter_implementation_authorization_plan = (
+        _build_real_adapter_implementation_authorization_plan(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1319,6 +1379,9 @@ def _build_product_readiness_overview(
         "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
         "mock_adapter_contract_readiness_closure_report": (
             mock_adapter_contract_readiness_closure_report
+        ),
+        "real_adapter_implementation_authorization_plan": (
+            real_adapter_implementation_authorization_plan
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1480,6 +1543,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(mock_adapter_contract_readiness_closure_report, dict):
         mock_adapter_contract_readiness_closure_report = {}
+    real_adapter_implementation_authorization_plan = readiness_overview.get(
+        "real_adapter_implementation_authorization_plan"
+    )
+    if not isinstance(real_adapter_implementation_authorization_plan, dict):
+        real_adapter_implementation_authorization_plan = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1527,6 +1595,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "mock_adapter_contract_readiness_closure_report": (
                 mock_adapter_contract_readiness_closure_report
+            ),
+            "real_adapter_implementation_authorization_plan": (
+                real_adapter_implementation_authorization_plan
             ),
             "blockers": blockers,
         }
@@ -1614,6 +1685,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "mock_adapter_contract_readiness_closure_report": (
                 mock_adapter_contract_readiness_closure_report
             ),
+            "real_adapter_implementation_authorization_plan": (
+                real_adapter_implementation_authorization_plan
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1649,6 +1723,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
         "mock_adapter_contract_readiness_closure_report": (
             mock_adapter_contract_readiness_closure_report
+        ),
+        "real_adapter_implementation_authorization_plan": (
+            real_adapter_implementation_authorization_plan
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,

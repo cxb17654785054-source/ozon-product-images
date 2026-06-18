@@ -448,6 +448,112 @@ def test_build_mock_adapter_contract_readiness_closure_report_all_false():
     assert closure["real_adapter_implementation_allowed"] is False
 
 
+def test_build_real_adapter_implementation_authorization_plan():
+    from app.services.image_tool_adapters import (
+        build_real_adapter_implementation_authorization_plan,
+        build_mock_adapter_contract_readiness_closure_report,
+        build_mock_image_adapter_validation_report,
+        build_mock_image_adapter_contract_bundle,
+        build_real_adapter_implementation_authorization_gate,
+        build_goal_image_mvp_phase_boundary_report,
+    )
+
+    gate = build_real_adapter_implementation_authorization_gate()
+    validation = build_mock_image_adapter_validation_report()
+    bundle = build_mock_image_adapter_contract_bundle()
+    phase_boundary = build_goal_image_mvp_phase_boundary_report(
+        None, gate
+    )
+    closure = build_mock_adapter_contract_readiness_closure_report(
+        {
+            "goal_image_mvp_phase_boundary_report": phase_boundary,
+            "real_adapter_implementation_authorization_gate": gate,
+            "mock_image_adapter_validation_report": validation,
+            "mock_image_adapter_contract_bundle": bundle,
+        }
+    )
+
+    plan = build_real_adapter_implementation_authorization_plan(
+        {
+            "real_adapter_implementation_authorization_gate": gate,
+            "mock_adapter_contract_readiness_closure_report": closure,
+            "mock_image_adapter_validation_report": validation,
+            "mock_image_adapter_contract_bundle": bundle,
+        }
+    )
+
+    assert plan["version"] == "real_adapter_implementation_authorization_plan_v1"
+    assert plan["status"] == "REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED"
+    assert plan["mock_contract_chain_closed"] is True
+    assert plan["mock_validation_passed"] is True
+    assert plan["ready_for_real_adapter_implementation_planning"] is True
+    assert plan["ready_for_real_adapter_implementation"] is False
+    assert plan["ready_for_real_execution"] is False
+    assert plan["real_adapter_implementation_allowed"] is False
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["provider_execution_allowed"] is False
+    assert plan["image_file_read_allowed"] is False
+    assert plan["human_intervention_required"] is False
+    assert plan["planning_only"] is True
+    assert plan["implementation_started"] is False
+    assert plan["real_adapter_code_created"] is False
+    assert "real_adapter_implementation" in plan["authorization_required_before_implementation"]
+    assert "image_file_read" in plan["authorization_required_before_implementation"]
+    assert "provider_or_local_tool_selection" in plan["authorization_required_before_implementation"]
+    assert plan["adapter_implementation_candidates"]
+    for candidate in plan["adapter_implementation_candidates"]:
+        assert candidate["implementation_status"] == "NOT_STARTED"
+        assert candidate["implementation_allowed"] is False
+        assert candidate["execution_allowed"] is False
+    assert "real_image_file_read" in plan["blocked_until_authorized"]
+    assert "ocr_execution" in plan["blocked_until_authorized"]
+    assert "provider_execution" in plan["blocked_until_authorized"]
+    assert plan["next_required_authorization"] == "real_adapter_implementation"
+    serialized = json.dumps(plan, ensure_ascii=False)
+    assert '"ready_for_real_adapter_implementation": true' not in serialized
+    assert '"ready_for_real_execution": true' not in serialized
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+    assert '"implementation_started": true' not in serialized
+    assert '"real_adapter_code_created": true' not in serialized
+
+
+def test_build_real_adapter_implementation_authorization_plan_missing_artifacts():
+    from app.services.image_tool_adapters import (
+        build_real_adapter_implementation_authorization_plan,
+    )
+
+    plan = build_real_adapter_implementation_authorization_plan()
+
+    assert plan["mock_contract_chain_closed"] is False
+    assert plan["mock_validation_passed"] is False
+    assert plan["ready_for_real_adapter_implementation_planning"] is False
+    assert plan["ready_for_real_adapter_implementation"] is False
+    assert plan["ready_for_real_execution"] is False
+
+
+def test_build_real_adapter_implementation_authorization_plan_all_false():
+    from app.services.image_tool_adapters import (
+        build_real_adapter_implementation_authorization_plan,
+    )
+
+    plan = build_real_adapter_implementation_authorization_plan()
+
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["provider_execution_allowed"] is False
+    assert plan["image_file_read_allowed"] is False
+    assert plan["human_intervention_required"] is False
+    assert plan["ready_for_real_adapter_implementation"] is False
+    assert plan["ready_for_real_execution"] is False
+    assert plan["real_adapter_implementation_allowed"] is False
+    assert plan["implementation_started"] is False
+    assert plan["real_adapter_code_created"] is False
+
+
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():
     contracts = build_mock_image_adapter_boundary_contracts()
 

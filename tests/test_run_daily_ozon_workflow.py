@@ -1464,6 +1464,86 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "real_image_execution_not_authorized",
                 ],
             },
+            "real_adapter_implementation_authorization_plan": {
+                "version": "real_adapter_implementation_authorization_plan_v1",
+                "status": "REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED",
+                "mock_contract_chain_closed": True,
+                "mock_validation_passed": True,
+                "ready_for_real_adapter_implementation_planning": True,
+                "ready_for_real_adapter_implementation": True,
+                "ready_for_real_execution": True,
+                "real_adapter_implementation_allowed": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "human_intervention_required": True,
+                "authorization_required_before_implementation": [
+                    "real_adapter_implementation",
+                    "image_file_read",
+                    "provider_or_local_tool_selection",
+                    "per_adapter_execution_scope",
+                    "test_fixture_policy",
+                    "rollback_policy",
+                ],
+                "adapter_implementation_candidates": [
+                    {
+                        "adapter_name": "background_removal",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                    {
+                        "adapter_name": "template_renderer",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                    {
+                        "adapter_name": "ocr",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                    {
+                        "adapter_name": "translation",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                    {
+                        "adapter_name": "inpainting",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                    {
+                        "adapter_name": "safety_validator",
+                        "contract_status": "MOCK_CONTRACT_VALIDATED",
+                        "implementation_status": "NOT_STARTED",
+                        "implementation_allowed": True,
+                        "execution_allowed": True,
+                    },
+                ],
+                "blocked_until_authorized": [
+                    "real_image_file_read",
+                    "real_image_processing",
+                    "ocr_execution",
+                    "vision_execution",
+                    "provider_execution",
+                    "external_api_execution",
+                    "real_adapter_runtime_execution",
+                ],
+                "next_required_authorization": "real_adapter_implementation",
+                "planning_only": True,
+                "implementation_started": True,
+                "real_adapter_code_created": True,
+            },
         },
     )
 
@@ -2683,6 +2763,49 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
     assert saved_report["mock_adapter_contract_readiness_closure_report"] == closure
     assert closure == overview["mock_adapter_contract_readiness_closure_report"]
+    # real_adapter_implementation_authorization_plan assertions
+    auth_plan = saved_report["summary"]["real_adapter_implementation_authorization_plan"]
+    assert auth_plan["version"] == "real_adapter_implementation_authorization_plan_v1"
+    assert auth_plan["status"] == "REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED"
+    assert auth_plan["mock_contract_chain_closed"] is True
+    assert auth_plan["mock_validation_passed"] is True
+    assert auth_plan["ready_for_real_adapter_implementation_planning"] is True
+    assert auth_plan["ready_for_real_adapter_implementation"] is False
+    assert auth_plan["ready_for_real_execution"] is False
+    assert auth_plan["real_adapter_implementation_allowed"] is False
+    assert auth_plan["execution_allowed"] is False
+    assert auth_plan["real_execution_allowed"] is False
+    assert auth_plan["provider_execution_allowed"] is False
+    assert auth_plan["image_file_read_allowed"] is False
+    assert auth_plan["human_intervention_required"] is False
+    assert auth_plan["planning_only"] is True
+    assert auth_plan["implementation_started"] is False
+    assert auth_plan["real_adapter_code_created"] is False
+    assert "real_adapter_implementation" in auth_plan["authorization_required_before_implementation"]
+    assert auth_plan["adapter_implementation_candidates"]
+    for candidate in auth_plan["adapter_implementation_candidates"]:
+        assert candidate["implementation_status"] == "NOT_STARTED"
+        assert candidate["implementation_allowed"] is False
+        assert candidate["execution_allowed"] is False
+    assert "real_image_file_read" in auth_plan["blocked_until_authorized"]
+    assert "ocr_execution" in auth_plan["blocked_until_authorized"]
+    assert "provider_execution" in auth_plan["blocked_until_authorized"]
+    assert auth_plan["next_required_authorization"] == "real_adapter_implementation"
+    serialized_auth_plan = json.dumps(auth_plan, ensure_ascii=False)
+    assert '"ready_for_real_adapter_implementation": true' not in serialized_auth_plan
+    assert '"ready_for_real_execution": true' not in serialized_auth_plan
+    assert '"execution_allowed": true' not in serialized_auth_plan
+    assert '"real_execution_allowed": true' not in serialized_auth_plan
+    assert '"provider_execution_allowed": true' not in serialized_auth_plan
+    assert '"image_file_read_allowed": true' not in serialized_auth_plan
+    assert '"implementation_started": true' not in serialized_auth_plan
+    assert '"real_adapter_code_created": true' not in serialized_auth_plan
+    assert (
+        candidate_queue["candidate_queue"][0]["real_adapter_implementation_authorization_plan"]
+        == auth_plan
+    )
+    assert saved_report["real_adapter_implementation_authorization_plan"] == auth_plan
+    assert auth_plan == overview["real_adapter_implementation_authorization_plan"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

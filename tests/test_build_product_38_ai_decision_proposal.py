@@ -189,6 +189,36 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert '"real_adapter_implementation_allowed": true' not in serialized_proposal
     assert '"ready_for_real_execution": true' not in serialized_proposal
     assert '"ready_for_real_adapter_implementation": true' not in serialized_proposal
+    auth_plan = proposal["real_adapter_implementation_authorization_plan"]
+    assert auth_plan["version"] == "real_adapter_implementation_authorization_plan_v1"
+    assert auth_plan["status"] == "REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED"
+    assert auth_plan["mock_contract_chain_closed"] is True
+    assert auth_plan["mock_validation_passed"] is True
+    assert auth_plan["ready_for_real_adapter_implementation_planning"] is True
+    assert auth_plan["ready_for_real_adapter_implementation"] is False
+    assert auth_plan["ready_for_real_execution"] is False
+    assert auth_plan["real_adapter_implementation_allowed"] is False
+    assert auth_plan["execution_allowed"] is False
+    assert auth_plan["real_execution_allowed"] is False
+    assert auth_plan["provider_execution_allowed"] is False
+    assert auth_plan["image_file_read_allowed"] is False
+    assert auth_plan["human_intervention_required"] is False
+    assert auth_plan["planning_only"] is True
+    assert auth_plan["implementation_started"] is False
+    assert auth_plan["real_adapter_code_created"] is False
+    assert "real_adapter_implementation" in auth_plan["authorization_required_before_implementation"]
+    assert auth_plan["adapter_implementation_candidates"]
+    for candidate in auth_plan["adapter_implementation_candidates"]:
+        assert candidate["implementation_status"] == "NOT_STARTED"
+        assert candidate["implementation_allowed"] is False
+        assert candidate["execution_allowed"] is False
+    assert "real_image_file_read" in auth_plan["blocked_until_authorized"]
+    assert "ocr_execution" in auth_plan["blocked_until_authorized"]
+    assert "provider_execution" in auth_plan["blocked_until_authorized"]
+    assert auth_plan["next_required_authorization"] == "real_adapter_implementation"
+    assert '"ready_for_real_adapter_implementation": true' not in serialized_proposal
+    assert '"implementation_started": true' not in serialized_proposal
+    assert '"real_adapter_code_created": true' not in serialized_proposal
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

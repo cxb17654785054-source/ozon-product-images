@@ -40,6 +40,7 @@ from app.services.image_tool_adapters import (
     build_mock_image_adapter_contract_bundle,
     build_mock_image_adapter_validation_report,
     build_real_adapter_implementation_authorization_gate,
+    build_real_adapter_implementation_authorization_plan,
     build_listing_image_payload_schema,
 )
 from app.services.main_image_generator import build_template_main_image_generation_plan
@@ -1281,6 +1282,24 @@ def build_proposal(
                 ),
                 "real_adapter_implementation_authorization_gate": proposal.get(
                     "real_adapter_implementation_authorization_gate"
+                ),
+            }
+        )
+    )
+    proposal["real_adapter_implementation_authorization_plan"] = (
+        build_real_adapter_implementation_authorization_plan(
+            {
+                "real_adapter_implementation_authorization_gate": proposal.get(
+                    "real_adapter_implementation_authorization_gate"
+                ),
+                "mock_adapter_contract_readiness_closure_report": proposal.get(
+                    "mock_adapter_contract_readiness_closure_report"
+                ),
+                "mock_image_adapter_validation_report": proposal.get(
+                    "mock_image_adapter_validation_report"
+                ),
+                "mock_image_adapter_contract_bundle": proposal.get(
+                    "mock_image_adapter_contract_bundle"
                 ),
             }
         )

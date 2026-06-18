@@ -553,6 +553,115 @@ def build_mock_adapter_contract_readiness_closure_report(
     }
 
 
+def build_real_adapter_implementation_authorization_plan(
+    artifacts: dict | None = None,
+) -> dict:
+    """Build a planning-only report for the next real adapter implementation phase."""
+    if artifacts is None:
+        artifacts = {}
+
+    authorization_gate = artifacts.get("real_adapter_implementation_authorization_gate")
+    if not isinstance(authorization_gate, dict):
+        authorization_gate = {}
+
+    closure_report = artifacts.get("mock_adapter_contract_readiness_closure_report")
+    if not isinstance(closure_report, dict):
+        closure_report = {}
+
+    validation_report = artifacts.get("mock_image_adapter_validation_report")
+    if not isinstance(validation_report, dict):
+        validation_report = {}
+
+    contract_bundle = artifacts.get("mock_image_adapter_contract_bundle")
+    if not isinstance(contract_bundle, dict):
+        contract_bundle = {}
+
+    matrix = contract_bundle.get("adapter_contract_matrix")
+    if not isinstance(matrix, dict):
+        matrix = {}
+
+    candidate_names = [
+        "background_removal",
+        "template_renderer",
+        "ocr",
+        "translation",
+        "inpainting",
+        "safety_validator",
+    ]
+    validated_adapters = set(validation_report.get("validated_adapters") or [])
+    adapter_implementation_candidates = []
+    for adapter_name in candidate_names:
+        matrix_entry = matrix.get(adapter_name)
+        contract_validated = adapter_name in validated_adapters or (
+            isinstance(matrix_entry, dict)
+            and matrix_entry.get("ready_for_mock_validation") is True
+        )
+        adapter_implementation_candidates.append(
+            {
+                "adapter_name": adapter_name,
+                "contract_status": (
+                    "MOCK_CONTRACT_VALIDATED"
+                    if contract_validated
+                    else "MOCK_CONTRACT_NOT_VALIDATED"
+                ),
+                "implementation_status": "NOT_STARTED",
+                "implementation_allowed": False,
+                "execution_allowed": False,
+            }
+        )
+
+    mock_contract_chain_closed = closure_report.get("contract_chain_complete") is True
+    mock_validation_passed = (
+        validation_report.get("status") == "MOCK_ADAPTER_CONTRACTS_VALIDATED"
+        and int(validation_report.get("failed_adapter_count") or 0) == 0
+    )
+    gate_blocks_implementation = (
+        authorization_gate.get("implementation_allowed") is False
+        or authorization_gate.get("authorization_required") is True
+    )
+
+    return {
+        "version": "real_adapter_implementation_authorization_plan_v1",
+        "status": "REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED",
+        "mock_contract_chain_closed": mock_contract_chain_closed,
+        "mock_validation_passed": mock_validation_passed,
+        "ready_for_real_adapter_implementation_planning": (
+            mock_contract_chain_closed and mock_validation_passed
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "real_adapter_implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "authorization_required_before_implementation": [
+            "real_adapter_implementation",
+            "image_file_read",
+            "provider_or_local_tool_selection",
+            "per_adapter_execution_scope",
+            "test_fixture_policy",
+            "rollback_policy",
+        ],
+        "adapter_implementation_candidates": adapter_implementation_candidates,
+        "blocked_until_authorized": [
+            "real_image_file_read",
+            "real_image_processing",
+            "ocr_execution",
+            "vision_execution",
+            "provider_execution",
+            "external_api_execution",
+            "real_adapter_runtime_execution",
+        ],
+        "next_required_authorization": "real_adapter_implementation",
+        "planning_only": True,
+        "implementation_started": False,
+        "real_adapter_code_created": False,
+        "authorization_gate_blocks_implementation": gate_blocks_implementation,
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",
