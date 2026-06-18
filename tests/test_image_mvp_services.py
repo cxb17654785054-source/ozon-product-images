@@ -16,6 +16,7 @@ from app.services.image_tool_adapters import (
     build_image_tool_adapter_contracts,
 )
 from app.services.main_image_generator import (
+    build_main_image_meta_schema,
     build_main_image_template_plan,
     build_template_main_image_generation_plan,
     select_main_image_candidates,
@@ -399,6 +400,57 @@ def test_build_main_image_template_plan_is_non_executable_schema():
     assert template_plan["safety_guards"]["artifact_write_blocked"] is True
 
 
+def test_build_main_image_meta_schema_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "title_ru": "slow feeder bowl",
+    }
+
+    meta_plan = build_main_image_meta_schema(product_context)
+
+    assert meta_plan["version"] == "main_image_meta_schema_v1"
+    assert meta_plan["status"] == "PLANNED_ONLY"
+    assert meta_plan["execution_allowed"] is False
+    assert set(meta_plan["main_image_meta_schema"]) >= {
+        "product_id",
+        "source_candidate_image_id",
+        "selected_template_id",
+        "generated_asset_id",
+        "generated_asset_path",
+        "generation_status",
+        "background_strategy",
+        "subject_positioning",
+        "text_overlay_ru",
+        "badge_text_ru",
+        "size_or_usage_context_ru",
+        "template_version",
+        "created_at",
+    }
+    assert set(meta_plan["generation_trace_schema"]) >= {
+        "candidate_selection_version",
+        "template_plan_version",
+        "adapters_required",
+        "external_execution_allowed",
+        "image_processing_performed",
+        "generation_steps_planned",
+        "generation_steps_completed",
+    }
+    assert set(meta_plan["review_schema"]) >= {
+        "needs_human_review",
+        "review_status",
+        "review_reasons",
+        "approved_for_ozon_upload",
+        "rejection_reasons",
+    }
+    assert meta_plan["safety_guards"]["image_file_read_blocked"] is True
+    assert meta_plan["safety_guards"]["ocr_execution_blocked"] is True
+    assert meta_plan["safety_guards"]["vision_blocked"] is True
+    assert meta_plan["safety_guards"]["external_api_blocked"] is True
+    assert meta_plan["safety_guards"]["image_processing_blocked"] is True
+    assert meta_plan["safety_guards"]["image_generation_blocked"] is True
+    assert meta_plan["safety_guards"]["artifact_write_blocked"] is True
+
+
 def test_template_main_image_generation_plan_is_pure_planning_schema():
     product_context = {
         "product_id": 38,
@@ -431,6 +483,8 @@ def test_template_main_image_generation_plan_is_pure_planning_schema():
     assert plan["main_image_candidate_selection"]["execution_allowed"] is False
     assert plan["main_image_template_plan"]["status"] == "PLANNED_ONLY"
     assert plan["main_image_template_plan"]["execution_allowed"] is False
+    assert plan["main_image_meta_schema"]["status"] == "PLANNED_ONLY"
+    assert plan["main_image_meta_schema"]["execution_allowed"] is False
     assert plan["tool_contracts"]["background_removal"]["execution_allowed"] is False
     assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan

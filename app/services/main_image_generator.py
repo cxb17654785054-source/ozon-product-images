@@ -96,6 +96,40 @@ MAIN_IMAGE_TEMPLATE_OPTIONS = [
     },
 ]
 
+MAIN_IMAGE_META_SCHEMA_FIELDS = [
+    "product_id",
+    "source_candidate_image_id",
+    "selected_template_id",
+    "generated_asset_id",
+    "generated_asset_path",
+    "generation_status",
+    "background_strategy",
+    "subject_positioning",
+    "text_overlay_ru",
+    "badge_text_ru",
+    "size_or_usage_context_ru",
+    "template_version",
+    "created_at",
+]
+
+MAIN_IMAGE_GENERATION_TRACE_SCHEMA_FIELDS = [
+    "candidate_selection_version",
+    "template_plan_version",
+    "adapters_required",
+    "external_execution_allowed",
+    "image_processing_performed",
+    "generation_steps_planned",
+    "generation_steps_completed",
+]
+
+MAIN_IMAGE_REVIEW_SCHEMA_FIELDS = [
+    "needs_human_review",
+    "review_status",
+    "review_reasons",
+    "approved_for_ozon_upload",
+    "rejection_reasons",
+]
+
 
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
@@ -177,6 +211,41 @@ def build_main_image_template_plan(product_context: dict) -> dict:
     }
 
 
+def build_main_image_meta_schema(product_context: dict) -> dict:
+    """Return a non-executable metadata schema for future main image artifacts."""
+    return {
+        "version": "main_image_meta_schema_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "product_id": product_context.get("product_id"),
+        "source_image_summary": _source_image_summary(product_context),
+        "main_image_meta_schema": MAIN_IMAGE_META_SCHEMA_FIELDS,
+        "generation_trace_schema": MAIN_IMAGE_GENERATION_TRACE_SCHEMA_FIELDS,
+        "review_schema": MAIN_IMAGE_REVIEW_SCHEMA_FIELDS,
+        "planned_inputs": [
+            "main_image_candidate_selection",
+            "main_image_template_plan",
+            "planned_generation_steps",
+            "human_review_decision",
+        ],
+        "planned_outputs": [
+            "main_image_meta.json",
+            "generation_trace",
+            "review_status",
+        ],
+        "safety_guards": {
+            "image_file_read_blocked": True,
+            "ocr_execution_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+        },
+    }
+
+
 def build_template_main_image_generation_plan(product_context: dict) -> dict:
     """Return a Template Main Image Generator v1 plan without rendering."""
     contracts = build_image_tool_adapter_contracts()
@@ -195,6 +264,7 @@ def build_template_main_image_generation_plan(product_context: dict) -> dict:
         "future_outputs": ["main_image_v1.png", "main_image_meta.json"],
         "main_image_candidate_selection": select_main_image_candidates(product_context),
         "main_image_template_plan": build_main_image_template_plan(product_context),
+        "main_image_meta_schema": build_main_image_meta_schema(product_context),
         "templates": [
             {
                 "template_id": "template_a_white_background",
