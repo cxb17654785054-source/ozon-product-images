@@ -25,6 +25,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
     build_product_38_image_output_artifact_contracts,
+    build_product_38_image_output_manifest_schema,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_ozon_main_image_generation_plan,
     build_product_38_operator_review_export,
@@ -2041,6 +2042,53 @@ def test_product_38_image_output_artifact_contracts_handles_missing_manifest_saf
     assert "operator_authorization_required" not in contracts
     assert "operator_review_required" not in contracts
     assert "requires_human_review" not in contracts
+
+
+def test_product_38_proposal_surfaces_image_output_manifest_schema(tmp_path):
+    """Surface future final image manifest schema without enabling writes."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    manifest_schema = proposal["image_output_manifest_schema"]
+    serialized_schema = json.dumps(manifest_schema, ensure_ascii=False)
+
+    assert manifest_schema["version"] == "image_output_manifest_schema_v1"
+    assert manifest_schema["status"] == "SCHEMA_ONLY"
+    assert manifest_schema["execution_allowed"] is False
+    assert manifest_schema["real_execution_allowed"] is False
+    assert manifest_schema["write_allowed"] is False
+    assert manifest_schema["source_contract_version"] == "image_output_artifact_contracts_v1"
+    assert manifest_schema["source_contract_status"] == proposal["image_output_artifact_contracts"]["status"]
+    assert manifest_schema["required_sections"] == [
+        "localized_images",
+        "main_images",
+        "quality_reports",
+        "ozon_rule_check_results",
+        "upload_ready_images",
+    ]
+    assert set(manifest_schema["manifest_schema"]) >= set(manifest_schema["required_sections"])
+    assert manifest_schema["next_machine_action"] == "prepare_listing_image_payload_schema"
+    assert '"execution_allowed": true' not in serialized_schema
+    assert '"real_execution_allowed": true' not in serialized_schema
+    assert '"write_allowed": true' not in serialized_schema
+    assert "operator_authorization_required" not in serialized_schema
+    assert "operator_review_required" not in serialized_schema
+    assert "requires_human_review" not in serialized_schema
+
+
+def test_product_38_image_output_manifest_schema_handles_missing_contracts_safely():
+    manifest_schema = build_product_38_image_output_manifest_schema({})
+
+    assert manifest_schema["version"] == "image_output_manifest_schema_v1"
+    assert manifest_schema["status"] == "SCHEMA_ONLY"
+    assert manifest_schema["execution_allowed"] is False
+    assert manifest_schema["real_execution_allowed"] is False
+    assert manifest_schema["write_allowed"] is False
+    assert manifest_schema["source_contract_version"] is None
+    assert manifest_schema["source_contract_status"] is None
 
 
 # Tests for build_product_38_operator_review_export

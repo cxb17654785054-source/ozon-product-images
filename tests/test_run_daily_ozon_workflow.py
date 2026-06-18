@@ -859,6 +859,51 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "contract_count": 5,
                 "next_machine_action": "prepare_image_output_manifest_schema",
             },
+            "image_output_manifest_schema": {
+                "version": "image_output_manifest_schema_v1",
+                "status": "SCHEMA_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "write_allowed": False,
+                "source_contract_version": "image_output_artifact_contracts_v1",
+                "source_contract_status": "CONTRACT_ONLY",
+                "required_sections": [
+                    "localized_images",
+                    "main_images",
+                    "quality_reports",
+                    "ozon_rule_check_results",
+                    "upload_ready_images",
+                ],
+                "manifest_schema": {
+                    "localized_images": {
+                        "source_contract": "localized_images_manifest",
+                        "write_allowed": False,
+                        "required_fields": ["product_id", "localized_image_items"],
+                    },
+                    "main_images": {
+                        "source_contract": "main_image_generation_result",
+                        "write_allowed": False,
+                        "required_fields": ["product_id", "generated_main_image_id"],
+                    },
+                    "quality_reports": {
+                        "source_contract": "localized_image_quality_report",
+                        "write_allowed": False,
+                        "required_fields": ["product_id", "quality_checks"],
+                    },
+                    "ozon_rule_check_results": {
+                        "source_contract": "ozon_main_image_rule_check_result",
+                        "write_allowed": False,
+                        "required_fields": ["product_id", "rule_checks"],
+                    },
+                    "upload_ready_images": {
+                        "source_contract": "final_upload_ready_images_manifest",
+                        "write_allowed": False,
+                        "required_fields": ["product_id", "upload_ready_images"],
+                    },
+                },
+                "downstream_consumers": ["daily_ozon_workflow"],
+                "next_machine_action": "prepare_listing_image_payload_schema",
+            },
         },
     )
 
@@ -1221,6 +1266,40 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["image_output_artifact_contracts"]
         == image_output_artifact_contracts
+    )
+    image_output_manifest_schema = saved_report["summary"][
+        "image_output_manifest_schema"
+    ]
+    serialized_manifest_schema = json.dumps(image_output_manifest_schema, ensure_ascii=False)
+    assert image_output_manifest_schema == overview["image_output_manifest_schema"]
+    assert image_output_manifest_schema["version"] == "image_output_manifest_schema_v1"
+    assert image_output_manifest_schema["status"] == "SCHEMA_ONLY"
+    assert image_output_manifest_schema["execution_allowed"] is False
+    assert image_output_manifest_schema["real_execution_allowed"] is False
+    assert image_output_manifest_schema["write_allowed"] is False
+    assert image_output_manifest_schema["required_sections"] == [
+        "localized_images",
+        "main_images",
+        "quality_reports",
+        "ozon_rule_check_results",
+        "upload_ready_images",
+    ]
+    assert set(image_output_manifest_schema["manifest_schema"]) >= set(
+        image_output_manifest_schema["required_sections"]
+    )
+    assert image_output_manifest_schema["next_machine_action"] == (
+        "prepare_listing_image_payload_schema"
+    )
+    assert '"execution_allowed": true' not in serialized_manifest_schema
+    assert '"real_execution_allowed": true' not in serialized_manifest_schema
+    assert '"write_allowed": true' not in serialized_manifest_schema
+    assert (
+        candidate_queue["candidate_queue"][0]["image_output_manifest_schema"]
+        == image_output_manifest_schema
+    )
+    assert (
+        saved_report["image_output_manifest_schema"]
+        == image_output_manifest_schema
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

@@ -802,3 +802,57 @@ def build_image_output_artifact_contracts(
         "contract_count": len(artifact_contracts),
         "next_machine_action": "prepare_image_output_manifest_schema",
     }
+
+
+def build_image_output_manifest_schema(
+    image_output_artifact_contracts: dict | None = None,
+) -> dict:
+    """Define the future final image output manifest without allowing writes."""
+    contracts = (
+        image_output_artifact_contracts
+        if isinstance(image_output_artifact_contracts, dict)
+        else {}
+    )
+    contract_by_name = {
+        contract.get("artifact_name"): contract
+        for contract in contracts.get("artifact_contracts") or []
+        if isinstance(contract, dict)
+    }
+    section_contract_names = {
+        "localized_images": "localized_images_manifest",
+        "main_images": "main_image_generation_result",
+        "quality_reports": "localized_image_quality_report",
+        "ozon_rule_check_results": "ozon_main_image_rule_check_result",
+        "upload_ready_images": "final_upload_ready_images_manifest",
+    }
+    manifest_schema = {}
+    downstream_consumers: list[str] = []
+    for section_name, contract_name in section_contract_names.items():
+        contract = contract_by_name.get(contract_name, {})
+        consumers = [
+            consumer
+            for consumer in contract.get("downstream_consumers") or []
+            if isinstance(consumer, str)
+        ]
+        downstream_consumers.extend(consumers)
+        manifest_schema[section_name] = {
+            "source_contract": contract_name,
+            "status": "SCHEMA_ONLY",
+            "write_allowed": False,
+            "required_fields": list(contract.get("required_fields") or []),
+            "expected_path_pattern": contract.get("expected_path_pattern"),
+            "downstream_consumers": consumers,
+        }
+    return {
+        "version": "image_output_manifest_schema_v1",
+        "status": "SCHEMA_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "write_allowed": False,
+        "source_contract_version": contracts.get("version"),
+        "source_contract_status": contracts.get("status"),
+        "manifest_schema": manifest_schema,
+        "required_sections": list(section_contract_names),
+        "downstream_consumers": sorted(set(downstream_consumers)),
+        "next_machine_action": "prepare_listing_image_payload_schema",
+    }

@@ -580,6 +580,34 @@ def _build_image_output_artifact_contracts(proposal: dict[str, Any]) -> dict[str
     }
 
 
+def _build_image_output_manifest_schema(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    manifest_schema = proposal.get("image_output_manifest_schema")
+    if not isinstance(manifest_schema, dict):
+        return {}
+    schema_sections = {}
+    for section_name, section_schema in (manifest_schema.get("manifest_schema") or {}).items():
+        if not isinstance(section_name, str) or not isinstance(section_schema, dict):
+            continue
+        sanitized_section = dict(section_schema)
+        sanitized_section["write_allowed"] = False
+        schema_sections[section_name] = sanitized_section
+    return {
+        "version": manifest_schema.get("version"),
+        "status": manifest_schema.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "write_allowed": False,
+        "source_contract_version": manifest_schema.get("source_contract_version"),
+        "source_contract_status": manifest_schema.get("source_contract_status"),
+        "manifest_schema": schema_sections,
+        "required_sections": list(manifest_schema.get("required_sections") or []),
+        "downstream_consumers": list(manifest_schema.get("downstream_consumers") or []),
+        "next_machine_action": manifest_schema.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -696,6 +724,7 @@ def _build_product_readiness_overview(
     autonomous_image_exception_gate = _build_autonomous_image_exception_gate(ai_decision_proposal)
     autonomous_image_execution_manifest = _build_autonomous_image_execution_manifest(ai_decision_proposal)
     image_output_artifact_contracts = _build_image_output_artifact_contracts(ai_decision_proposal)
+    image_output_manifest_schema = _build_image_output_manifest_schema(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -807,6 +836,7 @@ def _build_product_readiness_overview(
         "autonomous_image_exception_gate": autonomous_image_exception_gate,
         "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "image_output_artifact_contracts": image_output_artifact_contracts,
+        "image_output_manifest_schema": image_output_manifest_schema,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -910,6 +940,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_output_artifact_contracts = readiness_overview.get("image_output_artifact_contracts")
     if not isinstance(image_output_artifact_contracts, dict):
         image_output_artifact_contracts = {}
+    image_output_manifest_schema = readiness_overview.get("image_output_manifest_schema")
+    if not isinstance(image_output_manifest_schema, dict):
+        image_output_manifest_schema = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -935,6 +968,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "autonomous_image_exception_gate": autonomous_image_exception_gate,
             "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "image_output_artifact_contracts": image_output_artifact_contracts,
+            "image_output_manifest_schema": image_output_manifest_schema,
             "blockers": blockers,
         }
     ]
@@ -998,6 +1032,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "autonomous_image_exception_gate": autonomous_image_exception_gate,
             "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "image_output_artifact_contracts": image_output_artifact_contracts,
+            "image_output_manifest_schema": image_output_manifest_schema,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1015,6 +1050,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "autonomous_image_exception_gate": autonomous_image_exception_gate,
         "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "image_output_artifact_contracts": image_output_artifact_contracts,
+        "image_output_manifest_schema": image_output_manifest_schema,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

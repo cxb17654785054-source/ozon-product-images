@@ -21,6 +21,7 @@ from app.services.image_tool_adapters import (
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
+    build_image_output_manifest_schema,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
 )
@@ -1324,3 +1325,72 @@ def test_build_image_output_artifact_contracts_handles_missing_input_safely():
     assert "operator_authorization_required" not in serialized_contracts
     assert "operator_review_required" not in serialized_contracts
     assert "requires_human_review" not in serialized_contracts
+
+
+def test_build_image_output_manifest_schema_defines_schema_only_manifest():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    serialized_schema = json.dumps(manifest_schema, ensure_ascii=False)
+
+    assert manifest_schema["version"] == "image_output_manifest_schema_v1"
+    assert manifest_schema["status"] == "SCHEMA_ONLY"
+    assert manifest_schema["execution_allowed"] is False
+    assert manifest_schema["real_execution_allowed"] is False
+    assert manifest_schema["write_allowed"] is False
+    assert manifest_schema["source_contract_version"] == "image_output_artifact_contracts_v1"
+    assert manifest_schema["required_sections"] == [
+        "localized_images",
+        "main_images",
+        "quality_reports",
+        "ozon_rule_check_results",
+        "upload_ready_images",
+    ]
+    assert set(manifest_schema["manifest_schema"]) >= set(manifest_schema["required_sections"])
+    assert manifest_schema["manifest_schema"]["localized_images"]["source_contract"] == "localized_images_manifest"
+    assert manifest_schema["manifest_schema"]["main_images"]["source_contract"] == "main_image_generation_result"
+    assert manifest_schema["manifest_schema"]["quality_reports"]["source_contract"] == "localized_image_quality_report"
+    assert (
+        manifest_schema["manifest_schema"]["ozon_rule_check_results"]["source_contract"]
+        == "ozon_main_image_rule_check_result"
+    )
+    assert (
+        manifest_schema["manifest_schema"]["upload_ready_images"]["source_contract"]
+        == "final_upload_ready_images_manifest"
+    )
+    assert manifest_schema["downstream_consumers"]
+    assert manifest_schema["next_machine_action"] == "prepare_listing_image_payload_schema"
+    assert '"execution_allowed": true' not in serialized_schema
+    assert '"real_execution_allowed": true' not in serialized_schema
+    assert '"write_allowed": true' not in serialized_schema
+    assert "operator_authorization_required" not in serialized_schema
+    assert "operator_review_required" not in serialized_schema
+    assert "requires_human_review" not in serialized_schema
+
+
+def test_build_image_output_manifest_schema_handles_missing_contracts_safely():
+    manifest_schema = build_image_output_manifest_schema()
+
+    assert manifest_schema["version"] == "image_output_manifest_schema_v1"
+    assert manifest_schema["status"] == "SCHEMA_ONLY"
+    assert manifest_schema["execution_allowed"] is False
+    assert manifest_schema["real_execution_allowed"] is False
+    assert manifest_schema["write_allowed"] is False
+    assert manifest_schema["source_contract_version"] is None
+    assert manifest_schema["source_contract_status"] is None
+    assert manifest_schema["required_sections"] == [
+        "localized_images",
+        "main_images",
+        "quality_reports",
+        "ozon_rule_check_results",
+        "upload_ready_images",
+    ]
+    assert all(
+        section_schema["write_allowed"] is False
+        for section_schema in manifest_schema["manifest_schema"].values()
+    )
