@@ -689,6 +689,27 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 ],
                 "next_machine_action": "await_operator_authorization_for_real_image_execution",
             },
+            "image_autonomous_execution_policy": {
+                "version": "image_autonomous_execution_policy_v1",
+                "status": "AUTONOMOUS_PLANNING_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "human_intervention_required": False,
+                "human_intervention_mode": "exception_only",
+                "autonomous_mode": True,
+                "machine_can_continue_planning": True,
+                "blocked_execution_reasons": ["image_execution_not_authorized"],
+                "exception_triggers": [
+                    "unsupported_adapter_task",
+                    "missing_contract",
+                    "missing_output_contract",
+                    "provider_not_configured",
+                    "image_rule_check_failed",
+                    "unsafe_or_ambiguous_image_content",
+                    "real_execution_attempted_without_machine_gate",
+                ],
+                "next_machine_action": "prepare_autonomous_image_execution_simulation",
+            },
         },
     )
 
@@ -865,6 +886,37 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         == image_real_execution_dry_run_package
     )
     assert saved_report["image_real_execution_dry_run_package"] == image_real_execution_dry_run_package
+    image_autonomous_execution_policy = saved_report["summary"]["image_autonomous_execution_policy"]
+    assert image_autonomous_execution_policy == overview["image_autonomous_execution_policy"]
+    assert image_autonomous_execution_policy["version"] == "image_autonomous_execution_policy_v1"
+    assert image_autonomous_execution_policy["status"] == "AUTONOMOUS_PLANNING_ONLY"
+    assert image_autonomous_execution_policy["execution_allowed"] is False
+    assert image_autonomous_execution_policy["real_execution_allowed"] is False
+    assert image_autonomous_execution_policy["human_intervention_required"] is False
+    assert image_autonomous_execution_policy["human_intervention_mode"] == "exception_only"
+    assert image_autonomous_execution_policy["autonomous_mode"] is True
+    assert image_autonomous_execution_policy["machine_can_continue_planning"] is True
+    assert set(image_autonomous_execution_policy["exception_triggers"]) >= {
+        "unsupported_adapter_task",
+        "missing_contract",
+        "missing_output_contract",
+        "provider_not_configured",
+        "image_rule_check_failed",
+        "unsafe_or_ambiguous_image_content",
+        "real_execution_attempted_without_machine_gate",
+    }
+    assert (
+        image_autonomous_execution_policy["next_machine_action"]
+        == "prepare_autonomous_image_execution_simulation"
+    )
+    assert "operator_authorization_required" not in image_autonomous_execution_policy
+    assert "operator_review_required" not in image_autonomous_execution_policy
+    assert "requires_human_review" not in image_autonomous_execution_policy
+    assert (
+        candidate_queue["candidate_queue"][0]["image_autonomous_execution_policy"]
+        == image_autonomous_execution_policy
+    )
+    assert saved_report["image_autonomous_execution_policy"] == image_autonomous_execution_policy
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

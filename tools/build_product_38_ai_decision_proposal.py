@@ -20,6 +20,7 @@ from tools.build_product_38_draft_readiness import (
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
+    build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
     build_image_real_execution_dry_run_package,
 )
@@ -1196,6 +1197,9 @@ def build_proposal(
     proposal["image_real_execution_dry_run_package"] = (
         build_product_38_image_real_execution_dry_run_package(proposal)
     )
+    proposal["image_autonomous_execution_policy"] = (
+        build_product_38_image_autonomous_execution_policy(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1823,6 +1827,24 @@ def build_product_38_image_real_execution_dry_run_package(proposal_or_payload: d
     if not isinstance(image_execution_plan, dict):
         image_execution_plan = {}
     return build_image_real_execution_dry_run_package(image_execution_plan)
+
+
+def build_product_38_image_autonomous_execution_policy(proposal_or_payload: dict) -> dict:
+    """Build Product 38 autonomous image planning policy without unlocking execution."""
+    dry_run_package = proposal_or_payload.get("image_real_execution_dry_run_package")
+    if not isinstance(dry_run_package, dict):
+        dry_run_package = {}
+    execution_plan = proposal_or_payload.get("image_execution_plan_v2")
+    if not isinstance(execution_plan, dict):
+        execution_plan = {}
+    adapter_readiness_check = proposal_or_payload.get("image_adapter_readiness_check")
+    if not isinstance(adapter_readiness_check, dict):
+        adapter_readiness_check = {}
+    return build_image_autonomous_execution_policy(
+        dry_run_package=dry_run_package,
+        execution_plan_v2=execution_plan,
+        adapter_readiness_check=adapter_readiness_check,
+    )
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

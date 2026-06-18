@@ -15,6 +15,7 @@ from app.services.image_tool_adapters import (
     TranslationAdapterContract,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
+    build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
@@ -385,6 +386,78 @@ def test_build_image_real_execution_dry_run_package_keeps_all_steps_blocked():
     assert '"execution_allowed": true' not in serialized_package
     assert '"real_execution_allowed": true' not in serialized_package
     assert '"safe_to_execute": true' not in serialized_package
+
+
+def test_build_image_autonomous_execution_policy_reports_exception_only_autonomy():
+    task_map = {
+        "image_input_missing": "prepare_image_input_adapter",
+        "ocr_adapter_missing": "prepare_ocr_adapter_contract",
+        "translation_adapter_missing": "prepare_translation_adapter_contract",
+        "replacement_adapter_missing": "prepare_inpainting_or_overlay_adapter_contract",
+        "main_image_generation_adapter_missing": "prepare_main_image_generation_contract",
+        "real_execution_still_forbidden": "keep_real_execution_blocked",
+    }
+    readiness_check = build_image_adapter_readiness_check(task_map)
+    execution_plan = build_image_execution_plan_v2(
+        image_adapter_readiness_check=readiness_check,
+    )
+    dry_run_package = build_image_real_execution_dry_run_package(execution_plan)
+
+    policy = build_image_autonomous_execution_policy(
+        dry_run_package=dry_run_package,
+        execution_plan_v2=execution_plan,
+        adapter_readiness_check=readiness_check,
+    )
+
+    assert policy["version"] == "image_autonomous_execution_policy_v1"
+    assert policy["status"] == "AUTONOMOUS_PLANNING_ONLY"
+    assert policy["execution_allowed"] is False
+    assert policy["real_execution_allowed"] is False
+    assert policy["human_intervention_required"] is False
+    assert policy["human_intervention_mode"] == "exception_only"
+    assert policy["autonomous_mode"] is True
+    assert policy["machine_can_continue_planning"] is True
+    assert policy["blocked_execution_reasons"]
+    assert set(policy["exception_triggers"]) >= {
+        "unsupported_adapter_task",
+        "missing_contract",
+        "missing_output_contract",
+        "provider_not_configured",
+        "image_rule_check_failed",
+        "unsafe_or_ambiguous_image_content",
+        "real_execution_attempted_without_machine_gate",
+    }
+    assert policy["next_machine_action"] == "prepare_autonomous_image_execution_simulation"
+    assert "operator_authorization_required" not in policy
+    assert "operator_review_required" not in policy
+    assert "requires_human_review" not in policy
+
+
+def test_build_image_autonomous_execution_policy_blocks_planning_on_unsupported_adapter_task():
+    policy = build_image_autonomous_execution_policy(
+        adapter_readiness_check={
+            "safe_to_proceed_with_planning": False,
+            "unsupported_tasks": ["execute_real_image_provider"],
+        }
+    )
+
+    assert policy["execution_allowed"] is False
+    assert policy["real_execution_allowed"] is False
+    assert policy["human_intervention_required"] is False
+    assert policy["human_intervention_mode"] == "exception_only"
+    assert policy["machine_can_continue_planning"] is False
+    assert "unsupported_adapter_task" in policy["blocked_execution_reasons"]
+
+
+def test_build_image_autonomous_execution_policy_has_no_true_execution_or_routine_human_flags():
+    policy = build_image_autonomous_execution_policy()
+    serialized_policy = json.dumps(policy)
+
+    assert '"execution_allowed": true' not in serialized_policy
+    assert '"real_execution_allowed": true' not in serialized_policy
+    assert "operator_authorization_required" not in serialized_policy
+    assert "operator_review_required" not in serialized_policy
+    assert "requires_human_review" not in serialized_policy
 
 
 def test_contract_classes_are_independently_callable():

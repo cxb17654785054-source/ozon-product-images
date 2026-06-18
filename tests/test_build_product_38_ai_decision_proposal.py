@@ -17,6 +17,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
     build_product_38_image_adapter_readiness_check,
+    build_product_38_image_autonomous_execution_policy,
     build_product_38_image_execution_plan_v2,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
@@ -1767,6 +1768,58 @@ def test_product_38_image_real_execution_dry_run_package_handles_missing_plan_sa
     assert package["planned_execution_steps"] == []
     assert package["required_operator_authorizations"]
     assert package["blocked_execution_reasons"]
+
+
+def test_product_38_proposal_surfaces_image_autonomous_execution_policy(tmp_path):
+    """Surface autonomous image planning policy without routine human authorization."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    policy = proposal["image_autonomous_execution_policy"]
+
+    assert policy["version"] == "image_autonomous_execution_policy_v1"
+    assert policy["status"] == "AUTONOMOUS_PLANNING_ONLY"
+    assert policy["execution_allowed"] is False
+    assert policy["real_execution_allowed"] is False
+    assert policy["human_intervention_required"] is False
+    assert policy["human_intervention_mode"] == "exception_only"
+    assert policy["autonomous_mode"] is True
+    assert policy["machine_can_continue_planning"] is True
+    assert policy["blocked_execution_reasons"]
+    assert set(policy["exception_triggers"]) >= {
+        "unsupported_adapter_task",
+        "missing_contract",
+        "missing_output_contract",
+        "provider_not_configured",
+        "image_rule_check_failed",
+        "unsafe_or_ambiguous_image_content",
+        "real_execution_attempted_without_machine_gate",
+    }
+    assert policy["next_machine_action"] == "prepare_autonomous_image_execution_simulation"
+    assert "operator_authorization_required" not in policy
+    assert "operator_review_required" not in policy
+    assert "requires_human_review" not in policy
+
+
+def test_product_38_image_autonomous_execution_policy_handles_missing_inputs_safely():
+    """Missing Product 38 image planning inputs keep autonomous policy blocked and safe."""
+    policy = build_product_38_image_autonomous_execution_policy({})
+
+    assert policy["version"] == "image_autonomous_execution_policy_v1"
+    assert policy["status"] == "AUTONOMOUS_PLANNING_ONLY"
+    assert policy["execution_allowed"] is False
+    assert policy["real_execution_allowed"] is False
+    assert policy["human_intervention_required"] is False
+    assert policy["human_intervention_mode"] == "exception_only"
+    assert policy["autonomous_mode"] is True
+    assert policy["machine_can_continue_planning"] is True
+    assert policy["blocked_execution_reasons"]
+    assert "operator_authorization_required" not in policy
+    assert "operator_review_required" not in policy
+    assert "requires_human_review" not in policy
 
 
 # Tests for build_product_38_operator_review_export

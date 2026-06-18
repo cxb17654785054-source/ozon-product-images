@@ -400,3 +400,52 @@ def build_image_real_execution_dry_run_package(
         "expected_artifact_contracts": expected_artifact_contracts,
         "next_machine_action": "await_operator_authorization_for_real_image_execution",
     }
+
+
+def build_image_autonomous_execution_policy(
+    dry_run_package: dict | None = None,
+    execution_plan_v2: dict | None = None,
+    adapter_readiness_check: dict | None = None,
+) -> dict:
+    """Build an exception-only autonomous planning policy without enabling execution."""
+    dry_run_package = dry_run_package or {}
+    execution_plan_v2 = execution_plan_v2 or {}
+    adapter_readiness_check = adapter_readiness_check or {}
+
+    exception_triggers = [
+        "unsupported_adapter_task",
+        "missing_contract",
+        "missing_output_contract",
+        "provider_not_configured",
+        "image_rule_check_failed",
+        "unsafe_or_ambiguous_image_content",
+        "real_execution_attempted_without_machine_gate",
+    ]
+
+    blocked_execution_reasons = []
+    blocked_execution_reasons.extend(dry_run_package.get("blocked_execution_reasons") or [])
+    blocked_execution_reasons.extend(execution_plan_v2.get("blocked_execution_reasons") or [])
+    if adapter_readiness_check.get("unsupported_tasks"):
+        blocked_execution_reasons.append("unsupported_adapter_task")
+    blocked_execution_reasons = list(dict.fromkeys(blocked_execution_reasons))
+    if not blocked_execution_reasons:
+        blocked_execution_reasons = ["real_execution_disabled_in_policy"]
+
+    machine_can_continue_planning = (
+        adapter_readiness_check.get("safe_to_proceed_with_planning", True) is True
+        and not adapter_readiness_check.get("unsupported_tasks")
+    )
+
+    return {
+        "version": "image_autonomous_execution_policy_v1",
+        "status": "AUTONOMOUS_PLANNING_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "human_intervention_required": False,
+        "human_intervention_mode": "exception_only",
+        "autonomous_mode": True,
+        "machine_can_continue_planning": bool(machine_can_continue_planning),
+        "blocked_execution_reasons": blocked_execution_reasons,
+        "exception_triggers": exception_triggers,
+        "next_machine_action": "prepare_autonomous_image_execution_simulation",
+    }
