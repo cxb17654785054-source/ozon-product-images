@@ -642,6 +642,35 @@ def _build_listing_image_payload_schema(proposal: dict[str, Any]) -> dict[str, A
     }
 
 
+def _build_image_payload_preflight_check(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    preflight_check = proposal.get("image_payload_preflight_check")
+    if not isinstance(preflight_check, dict):
+        return {}
+    section_checks = {}
+    for section_name, section_check in (
+        preflight_check.get("section_checks") or {}
+    ).items():
+        if not isinstance(section_name, str) or not isinstance(section_check, dict):
+            continue
+        sanitized_check = dict(section_check)
+        sanitized_check["payload_write_allowed"] = False
+        section_checks[section_name] = sanitized_check
+    return {
+        "version": preflight_check.get("version"),
+        "status": preflight_check.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "preflight_passed": preflight_check.get("preflight_passed") is True,
+        "missing_sections": list(preflight_check.get("missing_sections") or []),
+        "section_checks": section_checks,
+        "blocked_reasons": list(preflight_check.get("blocked_reasons") or []),
+        "next_machine_action": preflight_check.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -760,6 +789,7 @@ def _build_product_readiness_overview(
     image_output_artifact_contracts = _build_image_output_artifact_contracts(ai_decision_proposal)
     image_output_manifest_schema = _build_image_output_manifest_schema(ai_decision_proposal)
     listing_image_payload_schema = _build_listing_image_payload_schema(ai_decision_proposal)
+    image_payload_preflight_check = _build_image_payload_preflight_check(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -873,6 +903,7 @@ def _build_product_readiness_overview(
         "image_output_artifact_contracts": image_output_artifact_contracts,
         "image_output_manifest_schema": image_output_manifest_schema,
         "listing_image_payload_schema": listing_image_payload_schema,
+        "image_payload_preflight_check": image_payload_preflight_check,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -982,6 +1013,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     listing_image_payload_schema = readiness_overview.get("listing_image_payload_schema")
     if not isinstance(listing_image_payload_schema, dict):
         listing_image_payload_schema = {}
+    image_payload_preflight_check = readiness_overview.get("image_payload_preflight_check")
+    if not isinstance(image_payload_preflight_check, dict):
+        image_payload_preflight_check = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1009,6 +1043,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_output_artifact_contracts": image_output_artifact_contracts,
             "image_output_manifest_schema": image_output_manifest_schema,
             "listing_image_payload_schema": listing_image_payload_schema,
+            "image_payload_preflight_check": image_payload_preflight_check,
             "blockers": blockers,
         }
     ]
@@ -1074,6 +1109,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_output_artifact_contracts": image_output_artifact_contracts,
             "image_output_manifest_schema": image_output_manifest_schema,
             "listing_image_payload_schema": listing_image_payload_schema,
+            "image_payload_preflight_check": image_payload_preflight_check,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1093,6 +1129,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "image_output_artifact_contracts": image_output_artifact_contracts,
         "image_output_manifest_schema": image_output_manifest_schema,
         "listing_image_payload_schema": listing_image_payload_schema,
+        "image_payload_preflight_check": image_payload_preflight_check,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

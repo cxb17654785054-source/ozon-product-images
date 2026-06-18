@@ -26,6 +26,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_localization_plan,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
+    build_product_38_image_payload_preflight_check,
     build_product_38_listing_image_payload_schema,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_ozon_main_image_generation_plan,
@@ -2412,3 +2413,55 @@ def test_product_38_listing_image_payload_schema_handles_missing_manifest_safely
         section_schema["payload_write_allowed"] is False
         for section_schema in listing_payload_schema["payload_schema"].values()
     )
+
+
+def test_product_38_proposal_surfaces_image_payload_preflight_check(tmp_path):
+    """Surface schema-only image payload preflight without enabling writes."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    preflight_check = proposal["image_payload_preflight_check"]
+    serialized = json.dumps(preflight_check, ensure_ascii=False)
+
+    assert preflight_check["version"] == "image_payload_preflight_check_v1"
+    assert preflight_check["status"] == "SCHEMA_CHECK_ONLY"
+    assert preflight_check["execution_allowed"] is False
+    assert preflight_check["real_execution_allowed"] is False
+    assert preflight_check["payload_write_allowed"] is False
+    assert preflight_check["preflight_passed"] is True
+    assert preflight_check["missing_sections"] == []
+    assert preflight_check["blocked_reasons"] == []
+    assert set(preflight_check["section_checks"]) == set(
+        proposal["listing_image_payload_schema"]["required_payload_sections"]
+    )
+    assert all(
+        section_check["payload_write_allowed"] is False
+        for section_check in preflight_check["section_checks"].values()
+    )
+    assert (
+        preflight_check["next_machine_action"]
+        == "prepare_guarded_listing_image_payload_preview"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_image_payload_preflight_check_handles_missing_schema_safely():
+    preflight_check = build_product_38_image_payload_preflight_check({})
+
+    assert preflight_check["version"] == "image_payload_preflight_check_v1"
+    assert preflight_check["status"] == "SCHEMA_CHECK_ONLY"
+    assert preflight_check["execution_allowed"] is False
+    assert preflight_check["real_execution_allowed"] is False
+    assert preflight_check["payload_write_allowed"] is False
+    assert preflight_check["preflight_passed"] is True
+    assert preflight_check["missing_sections"] == []

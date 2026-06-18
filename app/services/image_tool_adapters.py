@@ -926,3 +926,62 @@ def build_listing_image_payload_schema(
         ],
         "next_machine_action": "prepare_image_payload_preflight_check",
     }
+
+
+def build_image_payload_preflight_check(
+    listing_image_payload_schema: dict | None = None,
+) -> dict:
+    """Check future listing image payload schema completeness without execution."""
+    payload_schema_input = (
+        listing_image_payload_schema
+        if isinstance(listing_image_payload_schema, dict)
+        else build_listing_image_payload_schema()
+    )
+    payload_sections = payload_schema_input.get("payload_schema")
+    if not isinstance(payload_sections, dict):
+        payload_sections = {}
+    required_sections = [
+        section
+        for section in payload_schema_input.get("required_payload_sections") or []
+        if isinstance(section, str)
+    ]
+
+    section_checks: dict[str, dict] = {}
+    missing_sections: list[str] = []
+    blocked_reasons: list[str] = []
+    for section_name in required_sections:
+        section_schema = payload_sections.get(section_name)
+        section_present = isinstance(section_schema, dict)
+        if not section_present:
+            missing_sections.append(section_name)
+            blocked_reasons.append(f"missing_payload_section:{section_name}")
+            section_schema = {}
+        required_fields = [
+            field
+            for field in section_schema.get("required_fields") or []
+            if isinstance(field, str)
+        ]
+        section_checks[section_name] = {
+            "section_present": section_present,
+            "status": "PASS" if section_present else "MISSING",
+            "payload_write_allowed": False,
+            "required_fields_present": bool(required_fields),
+            "source_section": section_schema.get("source_section"),
+            "source_contract": section_schema.get("source_contract"),
+            "expected_path_pattern_present": bool(
+                section_schema.get("expected_path_pattern")
+            ),
+        }
+
+    return {
+        "version": "image_payload_preflight_check_v1",
+        "status": "SCHEMA_CHECK_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "preflight_passed": not missing_sections,
+        "missing_sections": missing_sections,
+        "section_checks": section_checks,
+        "blocked_reasons": blocked_reasons,
+        "next_machine_action": "prepare_guarded_listing_image_payload_preview",
+    }

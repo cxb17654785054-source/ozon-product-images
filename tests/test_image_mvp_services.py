@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
     build_listing_image_payload_schema,
@@ -1492,3 +1493,83 @@ def test_build_listing_image_payload_schema_handles_missing_manifest_safely():
         section_schema["payload_write_allowed"] is False
         for section_schema in listing_payload_schema["payload_schema"].values()
     )
+
+
+def test_build_image_payload_preflight_check_passes_complete_schema():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    serialized = json.dumps(preflight_check, ensure_ascii=False)
+
+    assert preflight_check["version"] == "image_payload_preflight_check_v1"
+    assert preflight_check["status"] == "SCHEMA_CHECK_ONLY"
+    assert preflight_check["execution_allowed"] is False
+    assert preflight_check["real_execution_allowed"] is False
+    assert preflight_check["payload_write_allowed"] is False
+    assert preflight_check["preflight_passed"] is True
+    assert preflight_check["missing_sections"] == []
+    assert preflight_check["blocked_reasons"] == []
+    assert set(preflight_check["section_checks"]) == set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert all(
+        section_check["section_present"] is True
+        for section_check in preflight_check["section_checks"].values()
+    )
+    assert all(
+        section_check["payload_write_allowed"] is False
+        for section_check in preflight_check["section_checks"].values()
+    )
+    assert (
+        preflight_check["next_machine_action"]
+        == "prepare_guarded_listing_image_payload_preview"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_image_payload_preflight_check_fails_when_section_missing():
+    listing_payload_schema = build_listing_image_payload_schema()
+    del listing_payload_schema["payload_schema"]["gallery_images"]
+
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    serialized = json.dumps(preflight_check, ensure_ascii=False)
+
+    assert preflight_check["execution_allowed"] is False
+    assert preflight_check["real_execution_allowed"] is False
+    assert preflight_check["payload_write_allowed"] is False
+    assert preflight_check["preflight_passed"] is False
+    assert preflight_check["missing_sections"] == ["gallery_images"]
+    assert "missing_payload_section:gallery_images" in preflight_check[
+        "blocked_reasons"
+    ]
+    assert preflight_check["section_checks"]["gallery_images"] == {
+        "section_present": False,
+        "status": "MISSING",
+        "payload_write_allowed": False,
+        "required_fields_present": False,
+        "source_section": None,
+        "source_contract": None,
+        "expected_path_pattern_present": False,
+    }
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
