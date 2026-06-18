@@ -17,6 +17,8 @@ from tools.build_product_38_draft_readiness import (
     PRODUCT_ID,
     build_readiness,
 )
+from app.services.image_localization import build_image_localization_plan
+from app.services.main_image_generator import build_template_main_image_generation_plan
 
 CATEGORY_NAME_RU = "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u0438\u0432\u043e\u0442\u043d\u044b\u0445"
 DECISION_MODE = "ai_proposal_requires_user_approval"
@@ -1567,55 +1569,13 @@ def build_product_38_image_localization_plan(proposal: dict) -> dict:
     images_summary = next((item for item in image_summary_sources if isinstance(item, dict)), {})
     selected_count = int(images_summary.get("selected_count") or 0)
 
-    return {
-        "version": "image_localization_v1",
-        "status": "PLANNED_ONLY",
-        "execution_allowed": False,
-        "source_image_summary": {
-            "selected_count": selected_count,
-            "has_manual_selection": selected_count > 0,
-        },
-        "localization_tasks": [
-            {
-                "task": "detect_cjk_text",
-                "status": "PLANNED_ONLY",
-                "requires_ocr": True,
-                "execution_allowed": False,
-            },
-            {
-                "task": "translate_text_to_russian",
-                "status": "PLANNED_ONLY",
-                "requires_translation_api": True,
-                "execution_allowed": False,
-            },
-            {
-                "task": "remove_or_repaint_source_text",
-                "status": "PLANNED_ONLY",
-                "requires_image_editing": True,
-                "execution_allowed": False,
-            },
-            {
-                "task": "render_russian_text_overlay",
-                "status": "PLANNED_ONLY",
-                "requires_design_generation": True,
-                "execution_allowed": False,
-            },
-            {
-                "task": "quality_check_ozon_image_rules",
-                "status": "PLANNED_ONLY",
-                "requires_vision_review": True,
-                "execution_allowed": False,
-            },
-        ],
-        "safety_guards": {
-            "ocr_blocked": True,
-            "vision_blocked": True,
-            "ai_provider_blocked": True,
-            "external_api_blocked": True,
-            "image_generation_blocked": True,
-            "artifact_write_blocked": True,
-        },
+    product_context = dict(proposal)
+    product_context["product_id"] = PRODUCT_ID
+    product_context["images_summary"] = {
+        "selected_count": selected_count,
+        "has_manual_selection": selected_count > 0,
     }
+    return build_image_localization_plan(product_context)
 
 
 def build_product_38_ozon_main_image_generation_plan(proposal: dict) -> dict:
@@ -1635,54 +1595,22 @@ def build_product_38_ozon_main_image_generation_plan(proposal: dict) -> dict:
     images_summary = next((item for item in image_summary_sources if isinstance(item, dict)), {})
     selected_count = int(images_summary.get("selected_count") or 0)
 
+    product_context = dict(proposal)
+    product_context["product_id"] = PRODUCT_ID
+    product_context["images_summary"] = {
+        "selected_count": selected_count,
+        "has_manual_selection": selected_count > 0,
+    }
+    plan = build_template_main_image_generation_plan(product_context)
     return {
+        **plan,
         "version": "ozon_main_image_generator_v1",
-        "status": "PLANNED_ONLY",
-        "execution_allowed": False,
-        "source_image_summary": {
-            "selected_count": selected_count,
-            "has_manual_selection": selected_count > 0,
-        },
         "main_image_strategy": {
             "strategy": "plan_ozon_ready_primary_image",
             "status": "PLANNED_ONLY",
             "execution_allowed": False,
         },
-        "generation_tasks": [
-            {
-                "task": "select_best_primary_image_candidate",
-                "status": "PLANNED_ONLY",
-                "execution_allowed": False,
-            },
-            {
-                "task": "remove_or_clean_background",
-                "status": "PLANNED_ONLY",
-                "execution_allowed": False,
-            },
-            {
-                "task": "crop_and_center_product",
-                "status": "PLANNED_ONLY",
-                "execution_allowed": False,
-            },
-            {
-                "task": "optional_russian_benefit_label_overlay",
-                "status": "PLANNED_ONLY",
-                "execution_allowed": False,
-            },
-            {
-                "task": "export_ozon_ready_main_image_metadata",
-                "status": "PLANNED_ONLY",
-                "execution_allowed": False,
-            },
-        ],
-        "safety_guards": {
-            "vision_blocked": True,
-            "ai_provider_blocked": True,
-            "external_api_blocked": True,
-            "image_processing_blocked": True,
-            "image_generation_blocked": True,
-            "artifact_write_blocked": True,
-        },
+        "service_version": plan["version"],
     }
 
 

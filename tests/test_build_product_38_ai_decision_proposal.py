@@ -1396,6 +1396,14 @@ def test_product_38_image_localization_plan_is_planned_only(tmp_path):
     assert len(plan["localization_tasks"]) == 5
     assert {task["status"] for task in plan["localization_tasks"]} == {"PLANNED_ONLY"}
     assert all(task["execution_allowed"] is False for task in plan["localization_tasks"])
+    assert plan["tool_contracts"]["ocr"]["status"] == "CONTRACT_ONLY"
+    assert plan["tool_contracts"]["translation"]["execution_allowed"] is False
+    assert [step["step"] for step in plan["steps"]] == [
+        "classify_image_roles",
+        "detect_cjk_text_blocks",
+        "translate_and_replace_text",
+        "quality_check_localized_image",
+    ]
     assert all(plan["safety_guards"].values())
 
 
@@ -1419,6 +1427,15 @@ def test_product_38_ozon_main_image_generation_plan_is_planned_only(tmp_path):
     assert len(plan["generation_tasks"]) >= 5
     assert {task["status"] for task in plan["generation_tasks"]} == {"PLANNED_ONLY"}
     assert all(task["execution_allowed"] is False for task in plan["generation_tasks"])
+    assert plan["service_version"] == "template_main_image_generator_v1"
+    assert plan["main_image_strategy"]["strategy"] == "plan_ozon_ready_primary_image"
+    assert [template["template_id"] for template in plan["templates"]] == [
+        "template_a_white_background",
+        "template_b_benefit_labels",
+        "template_c_light_scene",
+    ]
+    assert plan["tool_contracts"]["background_removal"]["status"] == "CONTRACT_ONLY"
+    assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert all(plan["safety_guards"].values())
 
 
