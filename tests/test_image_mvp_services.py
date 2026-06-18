@@ -16,6 +16,7 @@ from app.services.image_tool_adapters import (
     build_image_tool_adapter_contracts,
 )
 from app.services.main_image_generator import (
+    build_main_image_template_plan,
     build_template_main_image_generation_plan,
     select_main_image_candidates,
 )
@@ -344,6 +345,60 @@ def test_select_main_image_candidates_is_non_executable_schema():
     assert selection["safety_guards"]["artifact_write_blocked"] is True
 
 
+def test_build_main_image_template_plan_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "title_ru": "slow feeder bowl",
+        "benefits_ru": ["easy to wash"],
+    }
+
+    template_plan = build_main_image_template_plan(product_context)
+
+    assert template_plan["version"] == "main_image_template_plan_v1"
+    assert template_plan["status"] == "PLANNED_ONLY"
+    assert template_plan["execution_allowed"] is False
+    assert {template["template_id"] for template in template_plan["template_options"]} >= {
+        "template_a_clean_product_hero",
+        "template_b_product_with_benefit_badges",
+        "template_c_product_with_size_or_usage_context",
+    }
+    for template in template_plan["template_options"]:
+        assert set(template) >= {
+            "template_id",
+            "template_name",
+            "intended_use",
+            "layout_slots",
+            "required_inputs",
+            "optional_inputs",
+            "not_allowed_elements",
+        }
+    assert set(template_plan["template_selection_rules"]) >= {
+        "prefer_clean_product_hero_for_primary_main_image",
+        "use_benefit_badges_only_when_factual",
+        "use_size_or_usage_context_only_when_verified",
+        "do_not_cover_product_subject",
+        "do_not_change_real_product_appearance",
+        "keep_russian_text_secondary_to_product",
+    }
+    assert set(template_plan["template_schema"]) >= {
+        "selected_template_id",
+        "candidate_image_id",
+        "layout_slots",
+        "badge_text_ru",
+        "size_or_usage_context_ru",
+        "background_strategy",
+        "subject_positioning",
+        "text_priority",
+        "template_rejection_reasons",
+    }
+    assert template_plan["safety_guards"]["image_file_read_blocked"] is True
+    assert template_plan["safety_guards"]["ocr_execution_blocked"] is True
+    assert template_plan["safety_guards"]["vision_blocked"] is True
+    assert template_plan["safety_guards"]["external_api_blocked"] is True
+    assert template_plan["safety_guards"]["image_processing_blocked"] is True
+    assert template_plan["safety_guards"]["artifact_write_blocked"] is True
+
+
 def test_template_main_image_generation_plan_is_pure_planning_schema():
     product_context = {
         "product_id": 38,
@@ -374,6 +429,8 @@ def test_template_main_image_generation_plan_is_pure_planning_schema():
     assert plan["source_image_summary"]["selected_count"] == 3
     assert plan["main_image_candidate_selection"]["status"] == "PLANNED_ONLY"
     assert plan["main_image_candidate_selection"]["execution_allowed"] is False
+    assert plan["main_image_template_plan"]["status"] == "PLANNED_ONLY"
+    assert plan["main_image_template_plan"]["execution_allowed"] is False
     assert plan["tool_contracts"]["background_removal"]["execution_allowed"] is False
     assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
