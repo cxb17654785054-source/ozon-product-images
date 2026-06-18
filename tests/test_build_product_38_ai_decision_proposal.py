@@ -16,6 +16,7 @@ from tools.build_product_38_ai_decision_proposal import (
     evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_image_adapter_readiness_check,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
     build_product_38_ozon_main_image_generation_plan,
@@ -1630,6 +1631,43 @@ def test_product_38_image_adapter_readiness_check_accepts_current_routing(tmp_pa
     assert check["adapter_contract_status"]["inpainting"] == "ready_for_planning"
     assert check["adapter_contract_status"]["background_removal"] == "ready_for_planning"
     assert check["adapter_contract_status"]["template_renderer"] == "ready_for_planning"
+
+
+def test_product_38_proposal_surfaces_image_adapter_readiness_check(tmp_path):
+    """Surface contract-only readiness check in proposal without enabling execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    task_map = proposal["image_mvp_automation_readiness_summary"]["automation_gap_routing"][
+        "image_adapter_preparation_task_map"
+    ]
+    check = proposal["image_adapter_readiness_check"]
+
+    assert check["version"] == "image_adapter_readiness_check_v1"
+    assert check["status"] == "CONTRACT_ONLY"
+    assert check["execution_allowed"] is False
+    assert check["real_execution_allowed"] is False
+    assert check["unsupported_tasks"] == []
+    assert check["safe_to_proceed_with_planning"] is True
+    assert check["checked_task_count"] == len(task_map)
+    assert check["checked_task_count"] > 0
+    assert check["supported_task_count"] == check["checked_task_count"]
+
+
+def test_product_38_image_adapter_readiness_check_handles_missing_routing_safely():
+    """Missing routing remains safe and does not break proposal construction helpers."""
+    check = build_product_38_image_adapter_readiness_check({})
+
+    assert check["version"] == "image_adapter_readiness_check_v1"
+    assert check["status"] == "CONTRACT_ONLY"
+    assert check["execution_allowed"] is False
+    assert check["real_execution_allowed"] is False
+    assert check["checked_task_count"] == 0
+    assert check["unsupported_tasks"] == []
+    assert check["safe_to_proceed_with_planning"] is True
 
 
 # Tests for build_product_38_operator_review_export

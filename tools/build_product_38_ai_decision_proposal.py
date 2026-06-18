@@ -18,6 +18,7 @@ from tools.build_product_38_draft_readiness import (
     build_readiness,
 )
 from app.services.image_localization import build_image_localization_plan
+from app.services.image_tool_adapters import build_image_adapter_readiness_check
 from app.services.main_image_generator import build_template_main_image_generation_plan
 
 CATEGORY_NAME_RU = "\u041c\u0438\u0441\u043a\u0430 \u0434\u043b\u044f \u0436\u0438\u0432\u043e\u0442\u043d\u044b\u0445"
@@ -1186,6 +1187,7 @@ def build_proposal(
     proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
     proposal["image_execution_readiness_gate"] = build_product_38_image_execution_readiness_gate(proposal)
     proposal["image_mvp_automation_readiness_summary"] = build_image_mvp_automation_readiness_summary(proposal)
+    proposal["image_adapter_readiness_check"] = build_product_38_image_adapter_readiness_check(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1762,6 +1764,20 @@ def build_image_mvp_automation_readiness_summary(proposal_or_payload: dict) -> d
             "human_intervention_only_on_exception": True,
         },
     }
+
+
+def build_product_38_image_adapter_readiness_check(proposal_or_payload: dict) -> dict:
+    """Build contract-only image adapter readiness check from automation routing."""
+    readiness_summary = proposal_or_payload.get("image_mvp_automation_readiness_summary")
+    if not isinstance(readiness_summary, dict):
+        return build_image_adapter_readiness_check({})
+    routing = readiness_summary.get("automation_gap_routing")
+    if not isinstance(routing, dict):
+        return build_image_adapter_readiness_check({})
+    task_map = routing.get("image_adapter_preparation_task_map")
+    if not isinstance(task_map, dict):
+        task_map = {}
+    return build_image_adapter_readiness_check(task_map)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

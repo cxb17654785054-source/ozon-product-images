@@ -584,6 +584,29 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "execution_allowed": False,
                 },
             },
+            "image_adapter_readiness_check": {
+                "version": "image_adapter_readiness_check_v1",
+                "status": "CONTRACT_ONLY",
+                "execution_allowed": False,
+                "checked_task_count": 11,
+                "supported_task_count": 11,
+                "unsupported_tasks": [],
+                "adapter_contract_status": {
+                    "ocr": "ready_for_planning",
+                    "translation": "ready_for_planning",
+                    "inpainting": "ready_for_planning",
+                    "background_removal": "ready_for_planning",
+                    "template_renderer": "ready_for_planning",
+                },
+                "task_to_adapter_mapping": {
+                    "prepare_ocr_adapter_contract": ["ocr"],
+                    "prepare_translation_adapter_contract": ["translation"],
+                    "prepare_inpainting_or_overlay_adapter_contract": ["inpainting"],
+                    "prepare_main_image_generation_contract": ["background_removal", "template_renderer"],
+                },
+                "safe_to_proceed_with_planning": True,
+                "real_execution_allowed": False,
+            },
         },
     )
 
@@ -684,6 +707,22 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert "safe_to_execute" not in serialized_image_routing
     assert candidate_queue["candidate_queue"][0]["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
     assert saved_report["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
+    image_adapter_readiness_check = saved_report["summary"]["image_adapter_readiness_check"]
+    assert image_adapter_readiness_check == overview["image_adapter_readiness_check"]
+    assert image_adapter_readiness_check["version"] == "image_adapter_readiness_check_v1"
+    assert image_adapter_readiness_check["status"] == "CONTRACT_ONLY"
+    assert image_adapter_readiness_check["execution_allowed"] is False
+    assert image_adapter_readiness_check["real_execution_allowed"] is False
+    assert image_adapter_readiness_check["unsupported_tasks"] == []
+    assert image_adapter_readiness_check["safe_to_proceed_with_planning"] is True
+    assert image_adapter_readiness_check["checked_task_count"] > 0
+    assert image_adapter_readiness_check["adapter_contract_status"]["ocr"] == "ready_for_planning"
+    assert image_adapter_readiness_check["adapter_contract_status"]["translation"] == "ready_for_planning"
+    assert image_adapter_readiness_check["adapter_contract_status"]["inpainting"] == "ready_for_planning"
+    assert image_adapter_readiness_check["adapter_contract_status"]["background_removal"] == "ready_for_planning"
+    assert image_adapter_readiness_check["adapter_contract_status"]["template_renderer"] == "ready_for_planning"
+    assert candidate_queue["candidate_queue"][0]["image_adapter_readiness_check"] == image_adapter_readiness_check
+    assert saved_report["image_adapter_readiness_check"] == image_adapter_readiness_check
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
