@@ -671,6 +671,38 @@ def _build_image_payload_preflight_check(proposal: dict[str, Any]) -> dict[str, 
     }
 
 
+def _build_guarded_listing_image_payload_preview(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    payload_preview_input = proposal.get("guarded_listing_image_payload_preview")
+    if not isinstance(payload_preview_input, dict):
+        return {}
+    payload_preview = {}
+    for section_name, section_preview in (
+        payload_preview_input.get("payload_preview") or {}
+    ).items():
+        if not isinstance(section_name, str) or not isinstance(section_preview, dict):
+            continue
+        sanitized_preview = dict(section_preview)
+        sanitized_preview["payload_write_allowed"] = False
+        sanitized_preview["upload_allowed"] = False
+        payload_preview[section_name] = sanitized_preview
+    return {
+        "version": payload_preview_input.get("version"),
+        "status": payload_preview_input.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "upload_allowed": False,
+        "preflight_passed": payload_preview_input.get("preflight_passed") is True,
+        "payload_preview": payload_preview,
+        "blocked_reasons": list(payload_preview_input.get("blocked_reasons") or []),
+        "next_machine_action": payload_preview_input.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -790,6 +822,9 @@ def _build_product_readiness_overview(
     image_output_manifest_schema = _build_image_output_manifest_schema(ai_decision_proposal)
     listing_image_payload_schema = _build_listing_image_payload_schema(ai_decision_proposal)
     image_payload_preflight_check = _build_image_payload_preflight_check(ai_decision_proposal)
+    guarded_listing_image_payload_preview = (
+        _build_guarded_listing_image_payload_preview(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -904,6 +939,7 @@ def _build_product_readiness_overview(
         "image_output_manifest_schema": image_output_manifest_schema,
         "listing_image_payload_schema": listing_image_payload_schema,
         "image_payload_preflight_check": image_payload_preflight_check,
+        "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1016,6 +1052,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_payload_preflight_check = readiness_overview.get("image_payload_preflight_check")
     if not isinstance(image_payload_preflight_check, dict):
         image_payload_preflight_check = {}
+    guarded_listing_image_payload_preview = readiness_overview.get(
+        "guarded_listing_image_payload_preview"
+    )
+    if not isinstance(guarded_listing_image_payload_preview, dict):
+        guarded_listing_image_payload_preview = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1044,6 +1085,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_output_manifest_schema": image_output_manifest_schema,
             "listing_image_payload_schema": listing_image_payload_schema,
             "image_payload_preflight_check": image_payload_preflight_check,
+            "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
             "blockers": blockers,
         }
     ]
@@ -1110,6 +1152,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_output_manifest_schema": image_output_manifest_schema,
             "listing_image_payload_schema": listing_image_payload_schema,
             "image_payload_preflight_check": image_payload_preflight_check,
+            "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1130,6 +1173,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "image_output_manifest_schema": image_output_manifest_schema,
         "listing_image_payload_schema": listing_image_payload_schema,
         "image_payload_preflight_check": image_payload_preflight_check,
+        "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

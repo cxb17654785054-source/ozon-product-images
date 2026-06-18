@@ -25,6 +25,7 @@ from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
+    build_guarded_listing_image_payload_preview,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
     build_image_payload_preflight_check,
@@ -1226,6 +1227,9 @@ def build_proposal(
     proposal["image_payload_preflight_check"] = (
         build_product_38_image_payload_preflight_check(proposal)
     )
+    proposal["guarded_listing_image_payload_preview"] = (
+        build_product_38_guarded_listing_image_payload_preview(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1955,6 +1959,22 @@ def build_product_38_image_payload_preflight_check(proposal_or_payload: dict) ->
     if not isinstance(listing_schema, dict):
         listing_schema = None
     return build_image_payload_preflight_check(listing_schema)
+
+
+def build_product_38_guarded_listing_image_payload_preview(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 guarded listing image payload preview without writes."""
+    listing_schema = proposal_or_payload.get("listing_image_payload_schema")
+    if not isinstance(listing_schema, dict):
+        listing_schema = None
+    preflight_check = proposal_or_payload.get("image_payload_preflight_check")
+    if not isinstance(preflight_check, dict):
+        preflight_check = None
+    return build_guarded_listing_image_payload_preview(
+        listing_schema,
+        preflight_check,
+    )
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

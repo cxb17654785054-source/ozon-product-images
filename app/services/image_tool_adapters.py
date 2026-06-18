@@ -985,3 +985,73 @@ def build_image_payload_preflight_check(
         "blocked_reasons": blocked_reasons,
         "next_machine_action": "prepare_guarded_listing_image_payload_preview",
     }
+
+
+def build_guarded_listing_image_payload_preview(
+    listing_image_payload_schema: dict | None = None,
+    image_payload_preflight_check: dict | None = None,
+) -> dict:
+    """Build a preview-only listing image payload without writes or uploads."""
+    payload_schema_input = (
+        listing_image_payload_schema
+        if isinstance(listing_image_payload_schema, dict)
+        else build_listing_image_payload_schema()
+    )
+    preflight_input = (
+        image_payload_preflight_check
+        if isinstance(image_payload_preflight_check, dict)
+        else build_image_payload_preflight_check(payload_schema_input)
+    )
+    payload_sections = payload_schema_input.get("payload_schema")
+    if not isinstance(payload_sections, dict):
+        payload_sections = {}
+    required_sections = [
+        section
+        for section in payload_schema_input.get("required_payload_sections") or []
+        if isinstance(section, str)
+    ]
+    section_checks = preflight_input.get("section_checks")
+    if not isinstance(section_checks, dict):
+        section_checks = {}
+
+    payload_preview: dict[str, dict] = {}
+    for section_name in required_sections:
+        section_schema = payload_sections.get(section_name)
+        if not isinstance(section_schema, dict):
+            section_schema = {}
+        section_check = section_checks.get(section_name)
+        if not isinstance(section_check, dict):
+            section_check = {}
+        section_present = section_check.get("section_present") is True
+        payload_preview[section_name] = {
+            "status": "READY_FOR_PREVIEW" if section_present else "BLOCKED",
+            "section_present": section_present,
+            "payload_write_allowed": False,
+            "upload_allowed": False,
+            "source_section": section_schema.get("source_section"),
+            "source_contract": section_schema.get("source_contract"),
+            "required_fields": [
+                field
+                for field in section_schema.get("required_fields") or []
+                if isinstance(field, str)
+            ],
+            "expected_path_pattern": section_schema.get("expected_path_pattern"),
+            "downstream_consumers": [
+                consumer
+                for consumer in section_schema.get("downstream_consumers") or []
+                if isinstance(consumer, str)
+            ],
+        }
+
+    return {
+        "version": "guarded_listing_image_payload_preview_v1",
+        "status": "PREVIEW_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "upload_allowed": False,
+        "preflight_passed": preflight_input.get("preflight_passed") is True,
+        "payload_preview": payload_preview,
+        "blocked_reasons": list(preflight_input.get("blocked_reasons") or []),
+        "next_machine_action": "prepare_image_payload_to_preflight_bridge",
+    }

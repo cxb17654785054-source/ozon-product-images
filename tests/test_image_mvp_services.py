@@ -25,6 +25,7 @@ from app.services.image_tool_adapters import (
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
+    build_guarded_listing_image_payload_preview,
     build_listing_image_payload_schema,
 )
 from app.services.main_image_generator import (
@@ -1573,3 +1574,76 @@ def test_build_image_payload_preflight_check_fails_when_section_missing():
     assert "requires_human_review" not in serialized
     assert "human_review" not in serialized
     assert "needs_human_decision" not in serialized
+
+
+def test_build_guarded_listing_image_payload_preview_builds_preview_only_payload():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    serialized = json.dumps(preview, ensure_ascii=False)
+
+    assert preview["version"] == "guarded_listing_image_payload_preview_v1"
+    assert preview["status"] == "PREVIEW_ONLY"
+    assert preview["execution_allowed"] is False
+    assert preview["real_execution_allowed"] is False
+    assert preview["payload_write_allowed"] is False
+    assert preview["upload_allowed"] is False
+    assert preview["preflight_passed"] is True
+    assert preview["blocked_reasons"] == []
+    assert set(preview["payload_preview"]) == set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert all(
+        section_preview["payload_write_allowed"] is False
+        for section_preview in preview["payload_preview"].values()
+    )
+    assert all(
+        section_preview["upload_allowed"] is False
+        for section_preview in preview["payload_preview"].values()
+    )
+    assert (
+        preview["next_machine_action"]
+        == "prepare_image_payload_to_preflight_bridge"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert '"upload_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_guarded_listing_image_payload_preview_blocks_failed_preflight():
+    listing_payload_schema = build_listing_image_payload_schema()
+    del listing_payload_schema["payload_schema"]["primary_image"]
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+
+    assert preview["execution_allowed"] is False
+    assert preview["real_execution_allowed"] is False
+    assert preview["payload_write_allowed"] is False
+    assert preview["upload_allowed"] is False
+    assert preview["preflight_passed"] is False
+    assert "missing_payload_section:primary_image" in preview["blocked_reasons"]
+    assert preview["payload_preview"]["primary_image"]["status"] == "BLOCKED"
+    assert preview["payload_preview"]["primary_image"]["section_present"] is False
+    assert preview["payload_preview"]["primary_image"]["payload_write_allowed"] is False
+    assert preview["payload_preview"]["primary_image"]["upload_allowed"] is False

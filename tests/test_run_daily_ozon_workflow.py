@@ -1016,6 +1016,59 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocked_reasons": [],
                 "next_machine_action": "prepare_guarded_listing_image_payload_preview",
             },
+            "guarded_listing_image_payload_preview": {
+                "version": "guarded_listing_image_payload_preview_v1",
+                "status": "PREVIEW_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "payload_write_allowed": False,
+                "upload_allowed": False,
+                "preflight_passed": True,
+                "payload_preview": {
+                    "primary_image": {
+                        "status": "READY_FOR_PREVIEW",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "upload_allowed": False,
+                        "source_section": "main_images",
+                        "source_contract": "main_image_generation_result",
+                    },
+                    "gallery_images": {
+                        "status": "READY_FOR_PREVIEW",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "upload_allowed": False,
+                        "source_section": "upload_ready_images",
+                        "source_contract": "final_upload_ready_images_manifest",
+                    },
+                    "localized_images": {
+                        "status": "READY_FOR_PREVIEW",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "upload_allowed": False,
+                        "source_section": "localized_images",
+                        "source_contract": "localized_images_manifest",
+                    },
+                    "quality_evidence": {
+                        "status": "READY_FOR_PREVIEW",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "upload_allowed": False,
+                        "source_section": "quality_reports",
+                        "source_contract": "localized_image_quality_report",
+                    },
+                    "ozon_rule_check_evidence": {
+                        "status": "READY_FOR_PREVIEW",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "upload_allowed": False,
+                        "source_section": "ozon_rule_check_results",
+                        "source_contract": "ozon_main_image_rule_check_result",
+                    },
+                },
+                "blocked_reasons": [],
+                "next_machine_action": "prepare_image_payload_to_preflight_bridge",
+            },
         },
     )
 
@@ -1509,6 +1562,75 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["image_payload_preflight_check"]
         == image_payload_preflight_check
+    )
+    guarded_listing_image_payload_preview = saved_report["summary"][
+        "guarded_listing_image_payload_preview"
+    ]
+    serialized_guarded_listing_image_payload_preview = json.dumps(
+        guarded_listing_image_payload_preview, ensure_ascii=False
+    )
+    assert (
+        guarded_listing_image_payload_preview
+        == overview["guarded_listing_image_payload_preview"]
+    )
+    assert (
+        guarded_listing_image_payload_preview["version"]
+        == "guarded_listing_image_payload_preview_v1"
+    )
+    assert guarded_listing_image_payload_preview["status"] == "PREVIEW_ONLY"
+    assert guarded_listing_image_payload_preview["execution_allowed"] is False
+    assert guarded_listing_image_payload_preview["real_execution_allowed"] is False
+    assert guarded_listing_image_payload_preview["payload_write_allowed"] is False
+    assert guarded_listing_image_payload_preview["upload_allowed"] is False
+    assert guarded_listing_image_payload_preview["preflight_passed"] is True
+    assert guarded_listing_image_payload_preview["blocked_reasons"] == []
+    assert set(guarded_listing_image_payload_preview["payload_preview"]) == set(
+        listing_image_payload_schema["required_payload_sections"]
+    )
+    assert (
+        guarded_listing_image_payload_preview["next_machine_action"]
+        == "prepare_image_payload_to_preflight_bridge"
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        '"payload_write_allowed": true'
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        '"upload_allowed": true'
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        "operator_authorization_required"
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        "operator_review_required"
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        "requires_human_review"
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert "human_review" not in serialized_guarded_listing_image_payload_preview
+    assert (
+        "needs_human_decision"
+        not in serialized_guarded_listing_image_payload_preview
+    )
+    assert (
+        candidate_queue["candidate_queue"][0]["guarded_listing_image_payload_preview"]
+        == guarded_listing_image_payload_preview
+    )
+    assert (
+        saved_report["guarded_listing_image_payload_preview"]
+        == guarded_listing_image_payload_preview
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

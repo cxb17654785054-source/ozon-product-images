@@ -27,6 +27,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
     build_product_38_image_payload_preflight_check,
+    build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_ozon_main_image_generation_plan,
@@ -2465,3 +2466,64 @@ def test_product_38_image_payload_preflight_check_handles_missing_schema_safely(
     assert preflight_check["payload_write_allowed"] is False
     assert preflight_check["preflight_passed"] is True
     assert preflight_check["missing_sections"] == []
+
+
+def test_product_38_proposal_surfaces_guarded_listing_image_payload_preview(tmp_path):
+    """Surface preview-only listing image payload without enabling writes."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    payload_preview = proposal["guarded_listing_image_payload_preview"]
+    serialized = json.dumps(payload_preview, ensure_ascii=False)
+
+    assert payload_preview["version"] == "guarded_listing_image_payload_preview_v1"
+    assert payload_preview["status"] == "PREVIEW_ONLY"
+    assert payload_preview["execution_allowed"] is False
+    assert payload_preview["real_execution_allowed"] is False
+    assert payload_preview["payload_write_allowed"] is False
+    assert payload_preview["upload_allowed"] is False
+    assert payload_preview["preflight_passed"] is True
+    assert payload_preview["blocked_reasons"] == []
+    assert set(payload_preview["payload_preview"]) == set(
+        proposal["listing_image_payload_schema"]["required_payload_sections"]
+    )
+    assert (
+        payload_preview["next_machine_action"]
+        == "prepare_image_payload_to_preflight_bridge"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert '"upload_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_guarded_listing_image_payload_preview_blocks_failed_preflight():
+    listing_schema = build_product_38_listing_image_payload_schema({})
+    del listing_schema["payload_schema"]["quality_evidence"]
+    preflight_check = build_product_38_image_payload_preflight_check(
+        {"listing_image_payload_schema": listing_schema}
+    )
+
+    payload_preview = build_product_38_guarded_listing_image_payload_preview(
+        {
+            "listing_image_payload_schema": listing_schema,
+            "image_payload_preflight_check": preflight_check,
+        }
+    )
+
+    assert payload_preview["execution_allowed"] is False
+    assert payload_preview["real_execution_allowed"] is False
+    assert payload_preview["payload_write_allowed"] is False
+    assert payload_preview["upload_allowed"] is False
+    assert payload_preview["preflight_passed"] is False
+    assert "missing_payload_section:quality_evidence" in payload_preview[
+        "blocked_reasons"
+    ]
