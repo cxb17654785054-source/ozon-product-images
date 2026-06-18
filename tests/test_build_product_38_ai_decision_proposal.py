@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
-from app.services.image_tool_adapters import build_image_tool_adapter_contracts
+from app.services.image_tool_adapters import (
+    build_image_adapter_readiness_check,
+    build_image_tool_adapter_contracts,
+)
 from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
@@ -1600,6 +1603,33 @@ def test_image_mvp_adapter_preparation_tasks_align_with_contract_only_adapters(t
     assert routing["routine_human_review_required"] is False
     assert "operator_review_required" not in routing
     assert "requires_human_review" not in routing
+
+
+def test_product_38_image_adapter_readiness_check_accepts_current_routing(tmp_path):
+    """Accept current Product 38 routing as fully supported by the readiness consumer."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    routing = proposal["image_mvp_automation_readiness_summary"]["automation_gap_routing"]
+    task_map = routing["image_adapter_preparation_task_map"]
+
+    check = build_image_adapter_readiness_check(task_map)
+
+    assert check["version"] == "image_adapter_readiness_check_v1"
+    assert check["status"] == "CONTRACT_ONLY"
+    assert check["execution_allowed"] is False
+    assert check["real_execution_allowed"] is False
+    assert check["checked_task_count"] == len(task_map)
+    assert check["unsupported_tasks"] == []
+    assert check["safe_to_proceed_with_planning"] is True
+    assert check["adapter_contract_status"]["ocr"] == "ready_for_planning"
+    assert check["adapter_contract_status"]["translation"] == "ready_for_planning"
+    assert check["adapter_contract_status"]["inpainting"] == "ready_for_planning"
+    assert check["adapter_contract_status"]["background_removal"] == "ready_for_planning"
+    assert check["adapter_contract_status"]["template_renderer"] == "ready_for_planning"
 
 
 # Tests for build_product_38_operator_review_export
