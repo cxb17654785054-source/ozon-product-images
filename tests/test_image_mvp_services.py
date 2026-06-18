@@ -1,6 +1,9 @@
 import json
 
-from app.services.image_localization import build_image_localization_plan
+from app.services.image_localization import (
+    build_image_localization_plan,
+    classify_image_roles,
+)
 from app.services.image_tool_adapters import (
     BackgroundRemovalAdapterContract,
     InpaintingAdapterContract,
@@ -90,10 +93,77 @@ def test_image_localization_plan_is_pure_planning_schema():
         "image_localization_report.json",
     ]
     assert plan["source_image_summary"]["selected_count"] == 2
+    assert plan["image_role_classification"]["status"] == "PLANNED_CLASSIFICATION_ONLY"
     assert plan["tool_contracts"]["ocr"]["execution_allowed"] is False
     assert plan["tool_contracts"]["translation"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
     assert '"execution_allowed": true' not in serialized_plan
+
+
+def test_classify_image_roles_uses_selected_order_and_filename_rules():
+    product_context = {
+        "selected_images": [
+            {"path": "images/detail-benefit.jpg"},
+            {"path": "images/product-size-chart.jpg"},
+            {"filename": "spec-sheet.png"},
+            {"path": "images/package-box.webp"},
+            {"path": "images/lifestyle-2.jpg"},
+        ],
+    }
+
+    classification = classify_image_roles(product_context)
+
+    assert classification["version"] == "image_role_classifier_v1"
+    assert classification["status"] == "PLANNED_CLASSIFICATION_ONLY"
+    assert classification["execution_allowed"] is False
+    assert [item["role"] for item in classification["image_roles"]] == [
+        "primary_image_candidate",
+        "size_chart_image",
+        "specification_image",
+        "packaging_image",
+        "detail_or_benefit_image",
+    ]
+    assert classification["role_counts"]["primary_image_candidate"] == 1
+    assert classification["role_counts"]["detail_or_benefit_image"] == 1
+    assert classification["role_counts"]["size_chart_image"] == 1
+    assert classification["role_counts"]["specification_image"] == 1
+    assert classification["role_counts"]["packaging_image"] == 1
+    assert classification["safety_guards"]["image_file_read_blocked"] is True
+    assert classification["safety_guards"]["ocr_blocked"] is True
+    assert classification["safety_guards"]["artifact_write_blocked"] is True
+
+
+def test_classify_image_roles_supports_cyrillic_and_cjk_keywords_without_io():
+    product_context = {
+        "images_summary": {
+            "selected_images": [
+                {"path": "gallery/hero.png"},
+                {"path": "gallery/размер-table.png"},
+                {"path": "gallery/参数-list.png"},
+                {"path": "gallery/упаков-front.png"},
+                {},
+            ],
+        },
+    }
+
+    classification = classify_image_roles(product_context)
+
+    assert [item["role"] for item in classification["image_roles"]] == [
+        "primary_image_candidate",
+        "size_chart_image",
+        "specification_image",
+        "packaging_image",
+        "unknown",
+    ]
+    assert classification["role_counts"]["unknown"] == 1
+    assert set(classification["classification_rules"]) >= {
+        "first_selected_image_defaults_to_primary_image_candidate",
+        "size_keywords_route_to_size_chart_image",
+        "spec_keywords_route_to_specification_image",
+        "package_keywords_route_to_packaging_image",
+        "other_selected_images_route_to_detail_or_benefit_image",
+        "missing_identifier_routes_to_unknown",
+    }
 
 
 def test_template_main_image_generation_plan_is_pure_planning_schema():

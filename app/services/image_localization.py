@@ -3,6 +3,15 @@ from __future__ import annotations
 
 from app.services.image_tool_adapters import build_image_tool_adapter_contracts
 
+IMAGE_ROLE_CLASSIFICATION_RULES = [
+    "first_selected_image_defaults_to_primary_image_candidate",
+    "size_keywords_route_to_size_chart_image",
+    "spec_keywords_route_to_specification_image",
+    "package_keywords_route_to_packaging_image",
+    "other_selected_images_route_to_detail_or_benefit_image",
+    "missing_identifier_routes_to_unknown",
+]
+
 
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
@@ -17,15 +26,110 @@ def _source_image_summary(product_context: dict) -> dict:
     }
 
 
+def _selected_images(product_context: dict) -> list:
+    selected_images = product_context.get("selected_images")
+    if isinstance(selected_images, list):
+        return selected_images
+
+    for key in ("images_summary", "manual_image_selection"):
+        image_summary = product_context.get(key)
+        if isinstance(image_summary, dict):
+            selected_images = image_summary.get("selected_images") or image_summary.get("images")
+            if isinstance(selected_images, list):
+                return selected_images
+
+    images_summary = product_context.get("images_summary")
+    if not isinstance(images_summary, dict):
+        images_summary = product_context.get("manual_image_selection")
+    if isinstance(images_summary, dict):
+        selected_count = int(images_summary.get("selected_count") or 0)
+        return [{} for _ in range(selected_count)]
+
+    return []
+
+
+def _image_identifier(image_item: object) -> str:
+    if isinstance(image_item, str):
+        return image_item
+    if not isinstance(image_item, dict):
+        return ""
+    for key in ("path", "filename", "file_name", "source_path", "local_path", "url"):
+        value = image_item.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
+
+
+def _role_for_image(identifier: str, index: int) -> str:
+    normalized = identifier.lower()
+    if index == 0:
+        return "primary_image_candidate"
+    if not normalized:
+        return "unknown"
+    if any(keyword in normalized for keyword in ("size", "尺寸", "размер")):
+        return "size_chart_image"
+    if any(keyword in normalized for keyword in ("spec", "参数", "характерист")):
+        return "specification_image"
+    if any(keyword in normalized for keyword in ("package", "包装", "упаков")):
+        return "packaging_image"
+    return "detail_or_benefit_image"
+
+
+def classify_image_roles(product_context: dict) -> dict:
+    """Classify selected image roles from in-memory metadata only."""
+    role_counts = {
+        "primary_image_candidate": 0,
+        "detail_or_benefit_image": 0,
+        "size_chart_image": 0,
+        "specification_image": 0,
+        "packaging_image": 0,
+        "unknown": 0,
+    }
+    image_roles = []
+    for index, image_item in enumerate(_selected_images(product_context)):
+        identifier = _image_identifier(image_item)
+        role = _role_for_image(identifier, index)
+        role_counts[role] += 1
+        image_roles.append(
+            {
+                "index": index,
+                "identifier": identifier,
+                "role": role,
+                "status": "PLANNED_CLASSIFICATION_ONLY",
+                "execution_allowed": False,
+            }
+        )
+
+    return {
+        "version": "image_role_classifier_v1",
+        "status": "PLANNED_CLASSIFICATION_ONLY",
+        "execution_allowed": False,
+        "image_roles": image_roles,
+        "role_counts": role_counts,
+        "classification_rules": list(IMAGE_ROLE_CLASSIFICATION_RULES),
+        "safety_guards": {
+            "image_file_read_blocked": True,
+            "ocr_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "artifact_write_blocked": True,
+        },
+    }
+
+
 def build_image_localization_plan(product_context: dict) -> dict:
     """Return an Image Localization v1 plan without executing image work."""
     contracts = build_image_tool_adapter_contracts()
+    image_role_classification = classify_image_roles(product_context)
     return {
         "version": "image_localization_v1",
         "status": "PLANNED_ONLY",
         "execution_allowed": False,
         "product_id": product_context.get("product_id"),
         "source_image_summary": _source_image_summary(product_context),
+        "image_role_classification": image_role_classification,
         "future_inputs": [
             "manual_selection.json",
             "local_image_paths",
