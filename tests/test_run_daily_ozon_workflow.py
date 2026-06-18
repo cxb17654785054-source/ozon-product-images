@@ -761,6 +761,51 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 ],
                 "next_machine_action": "route_image_exception_for_review",
             },
+            "autonomous_image_execution_manifest": {
+                "version": "autonomous_image_execution_manifest_v1",
+                "status": "BLOCKED_BY_IMAGE_EXCEPTION",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "autonomous_mode": True,
+                "human_intervention_required": True,
+                "human_intervention_mode": "exception_only",
+                "included_components": [
+                    "image_execution_plan_v2",
+                    "image_real_execution_dry_run_package",
+                    "image_autonomous_execution_policy",
+                    "autonomous_image_execution_simulation",
+                    "autonomous_image_exception_gate",
+                ],
+                "missing_components": [],
+                "component_statuses": {
+                    "image_execution_plan_v2": "PLANNED_ONLY",
+                    "image_real_execution_dry_run_package": "DRY_RUN_ONLY",
+                    "image_autonomous_execution_policy": "AUTONOMOUS_PLANNING_ONLY",
+                    "autonomous_image_execution_simulation": "SIMULATED_ONLY",
+                    "autonomous_image_exception_gate": "BLOCKED_BY_IMAGE_EXCEPTION",
+                },
+                "component_versions": {
+                    "image_execution_plan_v2": "image_execution_plan_v2",
+                    "image_real_execution_dry_run_package": (
+                        "image_real_execution_dry_run_package_v1"
+                    ),
+                    "image_autonomous_execution_policy": "image_autonomous_execution_policy_v1",
+                    "autonomous_image_execution_simulation": (
+                        "autonomous_image_execution_simulation_v1"
+                    ),
+                    "autonomous_image_exception_gate": "autonomous_image_exception_gate_v1",
+                },
+                "machine_can_continue_planning": False,
+                "exception_count": 1,
+                "exceptions": [
+                    {
+                        "code": "image_execution_not_authorized",
+                        "source": "simulation_blockers",
+                    }
+                ],
+                "next_machine_action": "route_image_exception_for_review",
+            },
         },
     )
 
@@ -1046,6 +1091,45 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         == autonomous_image_exception_gate
     )
     assert saved_report["autonomous_image_exception_gate"] == autonomous_image_exception_gate
+    autonomous_image_execution_manifest = saved_report["summary"][
+        "autonomous_image_execution_manifest"
+    ]
+    assert autonomous_image_execution_manifest == overview["autonomous_image_execution_manifest"]
+    assert (
+        autonomous_image_execution_manifest["version"]
+        == "autonomous_image_execution_manifest_v1"
+    )
+    assert autonomous_image_execution_manifest["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert autonomous_image_execution_manifest["execution_allowed"] is False
+    assert autonomous_image_execution_manifest["real_execution_allowed"] is False
+    assert autonomous_image_execution_manifest["safe_to_execute"] is False
+    assert autonomous_image_execution_manifest["autonomous_mode"] is True
+    assert autonomous_image_execution_manifest["machine_can_continue_planning"] is False
+    assert autonomous_image_execution_manifest["human_intervention_required"] is True
+    assert autonomous_image_execution_manifest["human_intervention_mode"] == "exception_only"
+    assert autonomous_image_execution_manifest["missing_components"] == []
+    assert autonomous_image_execution_manifest["exception_count"] == 1
+    assert autonomous_image_execution_manifest["exceptions"] == [
+        {
+            "code": "image_execution_not_authorized",
+            "source": "simulation_blockers",
+        }
+    ]
+    assert (
+        autonomous_image_execution_manifest["next_machine_action"]
+        == "route_image_exception_for_review"
+    )
+    assert "operator_authorization_required" not in autonomous_image_execution_manifest
+    assert "operator_review_required" not in autonomous_image_execution_manifest
+    assert "requires_human_review" not in autonomous_image_execution_manifest
+    assert (
+        candidate_queue["candidate_queue"][0]["autonomous_image_execution_manifest"]
+        == autonomous_image_execution_manifest
+    )
+    assert (
+        saved_report["autonomous_image_execution_manifest"]
+        == autonomous_image_execution_manifest
+    )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

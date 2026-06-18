@@ -14,6 +14,7 @@ from app.services.image_tool_adapters import (
     TemplateRendererContract,
     TranslationAdapterContract,
     build_autonomous_image_exception_gate,
+    build_autonomous_image_execution_manifest,
     build_autonomous_image_execution_simulation,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
@@ -603,6 +604,117 @@ def test_build_autonomous_image_exception_gate_has_no_true_execution_or_routine_
     assert "operator_authorization_required" not in serialized_gate
     assert "operator_review_required" not in serialized_gate
     assert "requires_human_review" not in serialized_gate
+
+
+def test_build_autonomous_image_execution_manifest_aggregates_ready_components():
+    gate = build_autonomous_image_exception_gate(
+        {
+            "version": "autonomous_image_execution_simulation_v1",
+            "status": "SIMULATED_ONLY",
+            "simulation_blockers": [],
+            "simulated_steps": [
+                {
+                    "stage": "resolve_image_assets",
+                    "status": "SIMULATED_ONLY",
+                    "execution_allowed": False,
+                    "real_execution_allowed": False,
+                    "safe_to_execute": False,
+                    "simulated_only": True,
+                }
+            ],
+        }
+    )
+    manifest = build_autonomous_image_execution_manifest(
+        image_execution_plan_v2={"version": "image_execution_plan_v2", "status": "PLANNED_ONLY"},
+        image_real_execution_dry_run_package={
+            "version": "image_real_execution_dry_run_package_v1",
+            "status": "DRY_RUN_ONLY",
+        },
+        image_autonomous_execution_policy={
+            "version": "image_autonomous_execution_policy_v1",
+            "status": "AUTONOMOUS_PLANNING_ONLY",
+        },
+        autonomous_image_execution_simulation={
+            "version": "autonomous_image_execution_simulation_v1",
+            "status": "SIMULATED_ONLY",
+        },
+        autonomous_image_exception_gate=gate,
+    )
+
+    assert manifest["version"] == "autonomous_image_execution_manifest_v1"
+    assert manifest["status"] == "READY_FOR_AUTONOMOUS_PLANNING"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_execute"] is False
+    assert manifest["autonomous_mode"] is True
+    assert manifest["human_intervention_required"] is False
+    assert manifest["human_intervention_mode"] == "exception_only"
+    assert manifest["machine_can_continue_planning"] is True
+    assert manifest["missing_components"] == []
+    assert manifest["included_components"] == [
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "autonomous_image_exception_gate",
+    ]
+    assert manifest["component_statuses"]["autonomous_image_exception_gate"] == "PASS_FOR_AUTONOMOUS_PLANNING"
+    assert manifest["next_machine_action"] == "prepare_image_execution_artifact_contracts"
+
+
+def test_build_autonomous_image_execution_manifest_handles_missing_components_safely():
+    manifest = build_autonomous_image_execution_manifest(
+        image_execution_plan_v2={"version": "image_execution_plan_v2", "status": "PLANNED_ONLY"}
+    )
+
+    assert manifest["status"] == "BLOCKED_BY_INCOMPLETE_IMAGE_MANIFEST"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_execute"] is False
+    assert manifest["machine_can_continue_planning"] is False
+    assert manifest["human_intervention_required"] is True
+    assert "autonomous_image_exception_gate" in manifest["missing_components"]
+    assert manifest["next_machine_action"] == "complete_image_execution_manifest_components"
+
+
+def test_build_autonomous_image_execution_manifest_blocks_on_exception_gate():
+    manifest = build_autonomous_image_execution_manifest(
+        image_execution_plan_v2={"version": "image_execution_plan_v2", "status": "PLANNED_ONLY"},
+        image_real_execution_dry_run_package={
+            "version": "image_real_execution_dry_run_package_v1",
+            "status": "DRY_RUN_ONLY",
+        },
+        image_autonomous_execution_policy={
+            "version": "image_autonomous_execution_policy_v1",
+            "status": "AUTONOMOUS_PLANNING_ONLY",
+        },
+        autonomous_image_execution_simulation={
+            "version": "autonomous_image_execution_simulation_v1",
+            "status": "SIMULATED_ONLY",
+        },
+        autonomous_image_exception_gate={
+            "version": "autonomous_image_exception_gate_v1",
+            "status": "BLOCKED_BY_IMAGE_EXCEPTION",
+            "machine_can_continue_planning": False,
+            "exceptions": [{"code": "missing_contract", "source": "simulation_blockers"}],
+        },
+    )
+    serialized_manifest = json.dumps(manifest)
+
+    assert manifest["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_execute"] is False
+    assert manifest["machine_can_continue_planning"] is False
+    assert manifest["human_intervention_required"] is True
+    assert manifest["exception_count"] == 1
+    assert manifest["exceptions"][0]["code"] == "missing_contract"
+    assert '"execution_allowed": true' not in serialized_manifest
+    assert '"real_execution_allowed": true' not in serialized_manifest
+    assert '"safe_to_execute": true' not in serialized_manifest
+    assert "operator_authorization_required" not in serialized_manifest
+    assert "operator_review_required" not in serialized_manifest
+    assert "requires_human_review" not in serialized_manifest
 
 
 def test_contract_classes_are_independently_callable():

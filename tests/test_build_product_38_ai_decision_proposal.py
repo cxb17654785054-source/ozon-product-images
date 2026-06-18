@@ -17,6 +17,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
     build_product_38_autonomous_image_exception_gate,
+    build_product_38_autonomous_image_execution_manifest,
     build_product_38_autonomous_image_execution_simulation,
     build_product_38_image_adapter_readiness_check,
     build_product_38_image_autonomous_execution_policy,
@@ -1917,6 +1918,62 @@ def test_product_38_autonomous_image_exception_gate_handles_missing_inputs_safel
     assert "operator_authorization_required" not in gate
     assert "operator_review_required" not in gate
     assert "requires_human_review" not in gate
+
+
+def test_product_38_proposal_surfaces_autonomous_image_execution_manifest(tmp_path):
+    """Surface machine-readable image execution manifest without enabling execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    manifest = proposal["autonomous_image_execution_manifest"]
+    serialized_manifest = json.dumps(manifest, ensure_ascii=False)
+
+    assert manifest["version"] == "autonomous_image_execution_manifest_v1"
+    assert manifest["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_execute"] is False
+    assert manifest["autonomous_mode"] is True
+    assert manifest["machine_can_continue_planning"] is False
+    assert manifest["human_intervention_required"] is True
+    assert manifest["human_intervention_mode"] == "exception_only"
+    assert manifest["exception_count"] == len(manifest["exceptions"])
+    assert manifest["exceptions"]
+    assert manifest["missing_components"] == []
+    assert manifest["included_components"] == [
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "autonomous_image_exception_gate",
+    ]
+    assert set(manifest["component_statuses"]) == set(manifest["included_components"])
+    assert manifest["next_machine_action"] == "route_image_exception_for_review"
+    assert "operator_authorization_required" not in serialized_manifest
+    assert "operator_review_required" not in serialized_manifest
+    assert "requires_human_review" not in serialized_manifest
+
+
+def test_product_38_autonomous_image_execution_manifest_handles_missing_inputs_safely():
+    """Missing manifest inputs stay blocked without granting image execution."""
+    manifest = build_product_38_autonomous_image_execution_manifest({})
+
+    assert manifest["version"] == "autonomous_image_execution_manifest_v1"
+    assert manifest["status"] == "BLOCKED_BY_INCOMPLETE_IMAGE_MANIFEST"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_execute"] is False
+    assert manifest["machine_can_continue_planning"] is False
+    assert manifest["human_intervention_required"] is True
+    assert manifest["human_intervention_mode"] == "exception_only"
+    assert "autonomous_image_exception_gate" in manifest["missing_components"]
+    assert manifest["next_machine_action"] == "complete_image_execution_manifest_components"
+    assert "operator_authorization_required" not in manifest
+    assert "operator_review_required" not in manifest
+    assert "requires_human_review" not in manifest
 
 
 # Tests for build_product_38_operator_review_export

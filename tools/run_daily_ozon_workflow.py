@@ -523,6 +523,36 @@ def _build_autonomous_image_exception_gate(proposal: dict[str, Any]) -> dict[str
     }
 
 
+def _build_autonomous_image_execution_manifest(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    manifest = proposal.get("autonomous_image_execution_manifest")
+    if not isinstance(manifest, dict):
+        return {}
+    return {
+        "version": manifest.get("version"),
+        "status": manifest.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "autonomous_mode": bool(manifest.get("autonomous_mode", True)),
+        "human_intervention_required": bool(manifest.get("human_intervention_required")),
+        "human_intervention_mode": manifest.get("human_intervention_mode"),
+        "included_components": list(manifest.get("included_components") or []),
+        "missing_components": list(manifest.get("missing_components") or []),
+        "component_statuses": dict(manifest.get("component_statuses") or {}),
+        "component_versions": dict(manifest.get("component_versions") or {}),
+        "machine_can_continue_planning": bool(manifest.get("machine_can_continue_planning")),
+        "exception_count": int(manifest.get("exception_count") or 0),
+        "exceptions": [
+            dict(exception)
+            for exception in manifest.get("exceptions") or []
+            if isinstance(exception, dict)
+        ],
+        "next_machine_action": manifest.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -637,6 +667,7 @@ def _build_product_readiness_overview(
     image_autonomous_execution_policy = _build_image_autonomous_execution_policy(ai_decision_proposal)
     autonomous_image_execution_simulation = _build_autonomous_image_execution_simulation(ai_decision_proposal)
     autonomous_image_exception_gate = _build_autonomous_image_exception_gate(ai_decision_proposal)
+    autonomous_image_execution_manifest = _build_autonomous_image_execution_manifest(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -746,6 +777,7 @@ def _build_product_readiness_overview(
         "image_autonomous_execution_policy": image_autonomous_execution_policy,
         "autonomous_image_execution_simulation": autonomous_image_execution_simulation,
         "autonomous_image_exception_gate": autonomous_image_exception_gate,
+        "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -843,6 +875,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     autonomous_image_exception_gate = readiness_overview.get("autonomous_image_exception_gate")
     if not isinstance(autonomous_image_exception_gate, dict):
         autonomous_image_exception_gate = {}
+    autonomous_image_execution_manifest = readiness_overview.get("autonomous_image_execution_manifest")
+    if not isinstance(autonomous_image_execution_manifest, dict):
+        autonomous_image_execution_manifest = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -866,6 +901,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_autonomous_execution_policy": image_autonomous_execution_policy,
             "autonomous_image_execution_simulation": autonomous_image_execution_simulation,
             "autonomous_image_exception_gate": autonomous_image_exception_gate,
+            "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "blockers": blockers,
         }
     ]
@@ -927,6 +963,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_autonomous_execution_policy": image_autonomous_execution_policy,
             "autonomous_image_execution_simulation": autonomous_image_execution_simulation,
             "autonomous_image_exception_gate": autonomous_image_exception_gate,
+            "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -942,6 +979,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "image_autonomous_execution_policy": image_autonomous_execution_policy,
         "autonomous_image_execution_simulation": autonomous_image_execution_simulation,
         "autonomous_image_exception_gate": autonomous_image_exception_gate,
+        "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

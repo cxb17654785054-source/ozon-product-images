@@ -20,6 +20,7 @@ from tools.build_product_38_draft_readiness import (
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
+    build_autonomous_image_execution_manifest,
     build_autonomous_image_execution_simulation,
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
@@ -1206,6 +1207,9 @@ def build_proposal(
         build_product_38_autonomous_image_execution_simulation(proposal)
     )
     proposal["autonomous_image_exception_gate"] = build_product_38_autonomous_image_exception_gate(proposal)
+    proposal["autonomous_image_execution_manifest"] = (
+        build_product_38_autonomous_image_execution_manifest(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1877,6 +1881,32 @@ def build_product_38_autonomous_image_exception_gate(proposal_or_payload: dict) 
     if not isinstance(simulation, dict):
         simulation = None
     return build_autonomous_image_exception_gate(simulation)
+
+
+def build_product_38_autonomous_image_execution_manifest(proposal_or_payload: dict) -> dict:
+    """Build Product 38 machine-readable autonomous image execution manifest."""
+    image_execution_plan = proposal_or_payload.get("image_execution_plan_v2")
+    if not isinstance(image_execution_plan, dict):
+        image_execution_plan = None
+    dry_run_package = proposal_or_payload.get("image_real_execution_dry_run_package")
+    if not isinstance(dry_run_package, dict):
+        dry_run_package = None
+    autonomous_policy = proposal_or_payload.get("image_autonomous_execution_policy")
+    if not isinstance(autonomous_policy, dict):
+        autonomous_policy = None
+    simulation = proposal_or_payload.get("autonomous_image_execution_simulation")
+    if not isinstance(simulation, dict):
+        simulation = None
+    exception_gate = proposal_or_payload.get("autonomous_image_exception_gate")
+    if not isinstance(exception_gate, dict):
+        exception_gate = None
+    return build_autonomous_image_execution_manifest(
+        image_execution_plan_v2=image_execution_plan,
+        image_real_execution_dry_run_package=dry_run_package,
+        image_autonomous_execution_policy=autonomous_policy,
+        autonomous_image_execution_simulation=simulation,
+        autonomous_image_exception_gate=exception_gate,
+    )
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

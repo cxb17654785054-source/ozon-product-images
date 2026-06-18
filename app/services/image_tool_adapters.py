@@ -603,3 +603,87 @@ def build_autonomous_image_exception_gate(
             else "prepare_autonomous_image_execution_manifest"
         ),
     }
+
+
+def build_autonomous_image_execution_manifest(
+    image_execution_plan_v2: dict | None = None,
+    image_real_execution_dry_run_package: dict | None = None,
+    image_autonomous_execution_policy: dict | None = None,
+    autonomous_image_execution_simulation: dict | None = None,
+    autonomous_image_exception_gate: dict | None = None,
+) -> dict:
+    """Aggregate autonomous image planning components without enabling execution."""
+    components = {
+        "image_execution_plan_v2": image_execution_plan_v2,
+        "image_real_execution_dry_run_package": image_real_execution_dry_run_package,
+        "image_autonomous_execution_policy": image_autonomous_execution_policy,
+        "autonomous_image_execution_simulation": autonomous_image_execution_simulation,
+        "autonomous_image_exception_gate": autonomous_image_exception_gate,
+    }
+    included_components = [
+        name for name, component in components.items() if isinstance(component, dict) and component
+    ]
+    missing_components = [
+        name for name, component in components.items() if not isinstance(component, dict) or not component
+    ]
+    component_statuses = {
+        name: component.get("status")
+        for name, component in components.items()
+        if isinstance(component, dict) and component
+    }
+    component_versions = {
+        name: component.get("version")
+        for name, component in components.items()
+        if isinstance(component, dict) and component
+    }
+
+    exception_gate = (
+        autonomous_image_exception_gate
+        if isinstance(autonomous_image_exception_gate, dict)
+        else {}
+    )
+    exceptions = [
+        dict(exception)
+        for exception in exception_gate.get("exceptions") or []
+        if isinstance(exception, dict)
+    ]
+    gate_blocked = (
+        exception_gate.get("status") == "BLOCKED_BY_IMAGE_EXCEPTION"
+        or exception_gate.get("machine_can_continue_planning") is False
+        or bool(exceptions)
+    )
+
+    if missing_components:
+        status = "BLOCKED_BY_INCOMPLETE_IMAGE_MANIFEST"
+        machine_can_continue_planning = False
+        human_intervention_required = True
+        next_machine_action = "complete_image_execution_manifest_components"
+    elif gate_blocked:
+        status = "BLOCKED_BY_IMAGE_EXCEPTION"
+        machine_can_continue_planning = False
+        human_intervention_required = True
+        next_machine_action = "route_image_exception_for_review"
+    else:
+        status = "READY_FOR_AUTONOMOUS_PLANNING"
+        machine_can_continue_planning = True
+        human_intervention_required = False
+        next_machine_action = "prepare_image_execution_artifact_contracts"
+
+    return {
+        "version": "autonomous_image_execution_manifest_v1",
+        "status": status,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "autonomous_mode": True,
+        "human_intervention_required": human_intervention_required,
+        "human_intervention_mode": "exception_only",
+        "included_components": included_components,
+        "missing_components": missing_components,
+        "component_statuses": component_statuses,
+        "component_versions": component_versions,
+        "machine_can_continue_planning": machine_can_continue_planning,
+        "exception_count": len(exceptions),
+        "exceptions": exceptions,
+        "next_machine_action": next_machine_action,
+    }
