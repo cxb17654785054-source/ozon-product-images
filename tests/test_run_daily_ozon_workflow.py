@@ -1349,6 +1349,46 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "image_file_read",
                 ],
             },
+            "goal_image_mvp_phase_boundary_report": {
+                "version": "goal_image_mvp_phase_boundary_report_v1",
+                "goal": "GOAL-IMAGE-MVP",
+                "status": "SCHEMA_READY_EXECUTION_BLOCKED",
+                "schema_phase_complete": True,
+                "planning_phase_complete": True,
+                "preflight_phase_complete": True,
+                "passthrough_phase_complete": True,
+                "autonomous_schema_ready": True,
+                "real_adapter_phase_status": "AUTHORIZATION_REQUIRED",
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "implementation_allowed": True,
+                "human_intervention_required": True,
+                "phase_boundary": {
+                    "current_phase": "schema_contract_preflight_complete",
+                    "next_phase": "real_adapter_implementation_phase",
+                    "next_phase_allowed_now": True,
+                    "requires_explicit_authorization": True,
+                    "requires_second_gate_before_real_provider_execution": True,
+                },
+                "completed_contracts": ["image_execution_plan_v2"],
+                "blocked_capabilities": [
+                    "real_image_execution",
+                    "real_image_generation",
+                    "real_image_file_read",
+                    "real_ocr",
+                    "real_vision",
+                    "real_provider_call",
+                    "external_api_call",
+                    "db_write",
+                    "ozon_api_write",
+                ],
+                "safety_summary": {
+                    "schema_only": True,
+                    "contract_only": True,
+                    "daily_passthrough_only": False,
+                    "real_execution_blocked": False,
+                },
+            },
         },
     )
 
@@ -2384,6 +2424,117 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["real_adapter_implementation_authorization_gate"]
         == real_adapter_implementation_authorization_gate
+    )
+    goal_image_mvp_phase_boundary_report = saved_report["summary"][
+        "goal_image_mvp_phase_boundary_report"
+    ]
+    serialized_goal_image_mvp_phase_boundary_report = json.dumps(
+        goal_image_mvp_phase_boundary_report, ensure_ascii=False
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report
+        == overview["goal_image_mvp_phase_boundary_report"]
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["version"]
+        == "goal_image_mvp_phase_boundary_report_v1"
+    )
+    assert goal_image_mvp_phase_boundary_report["goal"] == "GOAL-IMAGE-MVP"
+    assert (
+        goal_image_mvp_phase_boundary_report["status"]
+        == "SCHEMA_READY_EXECUTION_BLOCKED"
+    )
+    assert goal_image_mvp_phase_boundary_report["schema_phase_complete"] is True
+    assert goal_image_mvp_phase_boundary_report["planning_phase_complete"] is True
+    assert goal_image_mvp_phase_boundary_report["preflight_phase_complete"] is True
+    assert goal_image_mvp_phase_boundary_report["passthrough_phase_complete"] is True
+    assert goal_image_mvp_phase_boundary_report["autonomous_schema_ready"] is True
+    assert (
+        goal_image_mvp_phase_boundary_report["real_adapter_phase_status"]
+        == "AUTHORIZATION_REQUIRED"
+    )
+    assert goal_image_mvp_phase_boundary_report["execution_allowed"] is False
+    assert goal_image_mvp_phase_boundary_report["real_execution_allowed"] is False
+    assert goal_image_mvp_phase_boundary_report["implementation_allowed"] is False
+    assert goal_image_mvp_phase_boundary_report["human_intervention_required"] is False
+    assert (
+        goal_image_mvp_phase_boundary_report["phase_boundary"]["current_phase"]
+        == "schema_contract_preflight_complete"
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["phase_boundary"]["next_phase"]
+        == "real_adapter_implementation_phase"
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["phase_boundary"][
+            "next_phase_allowed_now"
+        ]
+        is False
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["phase_boundary"][
+            "requires_explicit_authorization"
+        ]
+        is True
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["phase_boundary"][
+            "requires_second_gate_before_real_provider_execution"
+        ]
+        is True
+    )
+    assert set(goal_image_mvp_phase_boundary_report["blocked_capabilities"]) == {
+        "real_image_execution",
+        "real_image_generation",
+        "real_image_file_read",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+    assert goal_image_mvp_phase_boundary_report["safety_summary"]["schema_only"] is True
+    assert goal_image_mvp_phase_boundary_report["safety_summary"]["contract_only"] is True
+    assert (
+        goal_image_mvp_phase_boundary_report["safety_summary"][
+            "daily_passthrough_only"
+        ]
+        is True
+    )
+    assert (
+        goal_image_mvp_phase_boundary_report["safety_summary"][
+            "real_execution_blocked"
+        ]
+        is True
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        '"implementation_allowed": true'
+        not in serialized_goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        '"human_intervention_required": true'
+        not in serialized_goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        '"next_phase_allowed_now": true'
+        not in serialized_goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        candidate_queue["candidate_queue"][0]["goal_image_mvp_phase_boundary_report"]
+        == goal_image_mvp_phase_boundary_report
+    )
+    assert (
+        saved_report["goal_image_mvp_phase_boundary_report"]
+        == goal_image_mvp_phase_boundary_report
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

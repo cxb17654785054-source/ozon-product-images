@@ -891,6 +891,57 @@ def _build_real_adapter_implementation_authorization_gate(
     }
 
 
+def _build_goal_image_mvp_phase_boundary_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    report_input = proposal.get("goal_image_mvp_phase_boundary_report")
+    if not isinstance(report_input, dict):
+        return {}
+    phase_boundary = report_input.get("phase_boundary")
+    if not isinstance(phase_boundary, dict):
+        phase_boundary = {}
+    safety_summary = report_input.get("safety_summary")
+    if not isinstance(safety_summary, dict):
+        safety_summary = {}
+    return {
+        "version": report_input.get("version"),
+        "goal": report_input.get("goal"),
+        "status": report_input.get("status"),
+        "schema_phase_complete": report_input.get("schema_phase_complete") is True,
+        "planning_phase_complete": report_input.get("planning_phase_complete") is True,
+        "preflight_phase_complete": report_input.get("preflight_phase_complete") is True,
+        "passthrough_phase_complete": report_input.get("passthrough_phase_complete") is True,
+        "autonomous_schema_ready": report_input.get("autonomous_schema_ready") is True,
+        "real_adapter_phase_status": report_input.get("real_adapter_phase_status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "implementation_allowed": False,
+        "human_intervention_required": False,
+        "phase_boundary": {
+            "current_phase": phase_boundary.get("current_phase"),
+            "next_phase": phase_boundary.get("next_phase"),
+            "next_phase_allowed_now": False,
+            "requires_explicit_authorization": (
+                phase_boundary.get("requires_explicit_authorization") is True
+            ),
+            "requires_second_gate_before_real_provider_execution": (
+                phase_boundary.get("requires_second_gate_before_real_provider_execution")
+                is True
+            ),
+        },
+        "completed_contracts": list(report_input.get("completed_contracts") or []),
+        "blocked_capabilities": list(report_input.get("blocked_capabilities") or []),
+        "safety_summary": {
+            "schema_only": safety_summary.get("schema_only") is True,
+            "contract_only": safety_summary.get("contract_only") is True,
+            "daily_passthrough_only": True,
+            "real_execution_blocked": True,
+        },
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1031,6 +1082,9 @@ def _build_product_readiness_overview(
     real_adapter_implementation_authorization_gate = (
         _build_real_adapter_implementation_authorization_gate(ai_decision_proposal)
     )
+    goal_image_mvp_phase_boundary_report = (
+        _build_goal_image_mvp_phase_boundary_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1156,6 +1210,7 @@ def _build_product_readiness_overview(
         "real_adapter_implementation_authorization_gate": (
             real_adapter_implementation_authorization_gate
         ),
+        "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1301,6 +1356,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(real_adapter_implementation_authorization_gate, dict):
         real_adapter_implementation_authorization_gate = {}
+    goal_image_mvp_phase_boundary_report = readiness_overview.get(
+        "goal_image_mvp_phase_boundary_report"
+    )
+    if not isinstance(goal_image_mvp_phase_boundary_report, dict):
+        goal_image_mvp_phase_boundary_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1339,6 +1399,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_mvp_completion_report": image_mvp_completion_report,
             "real_adapter_implementation_authorization_gate": (
                 real_adapter_implementation_authorization_gate
+            ),
+            "goal_image_mvp_phase_boundary_report": (
+                goal_image_mvp_phase_boundary_report
             ),
             "blockers": blockers,
         }
@@ -1417,6 +1480,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "real_adapter_implementation_authorization_gate": (
                 real_adapter_implementation_authorization_gate
             ),
+            "goal_image_mvp_phase_boundary_report": (
+                goal_image_mvp_phase_boundary_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1448,6 +1514,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "real_adapter_implementation_authorization_gate": (
             real_adapter_implementation_authorization_gate
         ),
+        "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

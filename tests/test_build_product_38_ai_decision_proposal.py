@@ -19,6 +19,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_autonomous_image_exception_gate,
     build_product_38_autonomous_image_execution_manifest,
     build_product_38_autonomous_image_execution_simulation,
+    build_product_38_goal_image_mvp_phase_boundary_report,
     build_product_38_image_adapter_readiness_check,
     build_product_38_image_autonomous_execution_policy,
     build_product_38_image_execution_plan_v2,
@@ -2897,3 +2898,56 @@ def test_product_38_proposal_surfaces_real_adapter_authorization_gate(tmp_path):
     assert '"real_execution_allowed": true' not in serialized
     assert '"human_intervention_required": true' not in serialized
     assert '"explicit_authorization_present": true' not in serialized
+
+
+def test_product_38_proposal_surfaces_goal_image_mvp_phase_boundary_report(tmp_path):
+    """Surface GOAL-IMAGE-MVP phase boundary report without execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    report = proposal["goal_image_mvp_phase_boundary_report"]
+    wrapper_report = build_product_38_goal_image_mvp_phase_boundary_report(proposal)
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report == wrapper_report
+    assert report["version"] == "goal_image_mvp_phase_boundary_report_v1"
+    assert report["goal"] == "GOAL-IMAGE-MVP"
+    assert report["status"] == "SCHEMA_READY_EXECUTION_BLOCKED"
+    assert report["schema_phase_complete"] is True
+    assert report["planning_phase_complete"] is True
+    assert report["preflight_phase_complete"] is True
+    assert report["passthrough_phase_complete"] is True
+    assert report["autonomous_schema_ready"] is True
+    assert report["real_adapter_phase_status"] == "AUTHORIZATION_REQUIRED"
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["implementation_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert report["phase_boundary"]["current_phase"] == "schema_contract_preflight_complete"
+    assert report["phase_boundary"]["next_phase"] == "real_adapter_implementation_phase"
+    assert report["phase_boundary"]["next_phase_allowed_now"] is False
+    assert report["phase_boundary"]["requires_explicit_authorization"] is True
+    assert report["phase_boundary"]["requires_second_gate_before_real_provider_execution"] is True
+    assert set(report["blocked_capabilities"]) == {
+        "real_image_execution",
+        "real_image_generation",
+        "real_image_file_read",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+    assert report["safety_summary"]["schema_only"] is True
+    assert report["safety_summary"]["contract_only"] is True
+    assert report["safety_summary"]["daily_passthrough_only"] is True
+    assert report["safety_summary"]["real_execution_blocked"] is True
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"implementation_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert '"next_phase_allowed_now": true' not in serialized

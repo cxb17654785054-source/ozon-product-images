@@ -16,6 +16,7 @@ from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
     build_autonomous_image_execution_manifest,
     build_autonomous_image_execution_simulation,
+    build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
@@ -2137,4 +2138,100 @@ def test_build_real_adapter_implementation_authorization_gate_blocks_real_work()
     assert "operator_review_required" not in serialized
     assert "requires_human_review" not in serialized
     assert "human_review" not in serialized
+
+
+def test_build_goal_image_mvp_phase_boundary_report_schema_and_safety():
+    report = build_goal_image_mvp_phase_boundary_report()
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report["version"] == "goal_image_mvp_phase_boundary_report_v1"
+    assert report["goal"] == "GOAL-IMAGE-MVP"
+    assert report["status"] == "SCHEMA_INCOMPLETE_EXECUTION_BLOCKED"
+    assert report["schema_phase_complete"] is False
+    assert report["planning_phase_complete"] is False
+    assert report["preflight_phase_complete"] is False
+    assert report["passthrough_phase_complete"] is False
+    assert report["autonomous_schema_ready"] is False
+    assert report["real_adapter_phase_status"] == "AUTHORIZATION_REQUIRED"
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["implementation_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert report["phase_boundary"]["current_phase"] == "schema_contract_in_progress"
+    assert report["phase_boundary"]["next_phase"] == "real_adapter_implementation_phase"
+    assert report["phase_boundary"]["next_phase_allowed_now"] is False
+    assert report["phase_boundary"]["requires_explicit_authorization"] is True
+    assert report["phase_boundary"]["requires_second_gate_before_real_provider_execution"] is True
+    assert set(report["blocked_capabilities"]) == {
+        "real_image_execution",
+        "real_image_generation",
+        "real_image_file_read",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+    assert report["safety_summary"]["schema_only"] is True
+    assert report["safety_summary"]["contract_only"] is True
+    assert report["safety_summary"]["daily_passthrough_only"] is True
+    assert report["safety_summary"]["real_execution_blocked"] is True
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"implementation_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert '"next_phase_allowed_now": true' not in serialized
+
+
+def test_build_goal_image_mvp_phase_boundary_report_from_completed_contracts():
+    completion = build_image_mvp_completion_report(
+        {
+            "schema_ready": True,
+            "planning_ready": True,
+            "preflight_compatibility_ready": True,
+            "blocked_reasons": [],
+            "component_statuses": {
+                "image_localization": {"component_ready": True},
+                "main_image_generation": {"component_ready": True},
+                "image_output_contracts": {"component_ready": True},
+                "image_payload_preflight": {"component_ready": True},
+                "preflight_compatibility": {"component_ready": True},
+            },
+        }
+    )
+    gate = build_real_adapter_implementation_authorization_gate()
+    report = build_goal_image_mvp_phase_boundary_report(
+        image_mvp_completion_report=completion,
+        real_adapter_authorization_gate=gate,
+    )
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report["version"] == "goal_image_mvp_phase_boundary_report_v1"
+    assert report["goal"] == "GOAL-IMAGE-MVP"
+    assert report["status"] == "SCHEMA_READY_EXECUTION_BLOCKED"
+    assert report["schema_phase_complete"] is True
+    assert report["planning_phase_complete"] is True
+    assert report["preflight_phase_complete"] is True
+    assert report["passthrough_phase_complete"] is True
+    assert report["autonomous_schema_ready"] is True
+    assert report["real_adapter_phase_status"] == "AUTHORIZATION_REQUIRED"
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["implementation_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert report["phase_boundary"]["current_phase"] == "schema_contract_preflight_complete"
+    assert report["phase_boundary"]["next_phase"] == "real_adapter_implementation_phase"
+    assert report["phase_boundary"]["next_phase_allowed_now"] is False
+    assert report["phase_boundary"]["requires_explicit_authorization"] is True
+    assert report["phase_boundary"]["requires_second_gate_before_real_provider_execution"] is True
+    assert report["safety_summary"]["schema_only"] is True
+    assert report["safety_summary"]["contract_only"] is True
+    assert report["safety_summary"]["daily_passthrough_only"] is True
+    assert report["safety_summary"]["real_execution_blocked"] is True
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"implementation_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert '"next_phase_allowed_now": true' not in serialized
     assert "needs_human_decision" not in serialized

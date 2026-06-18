@@ -1526,3 +1526,85 @@ def build_real_adapter_implementation_authorization_gate() -> dict:
             "image_file_read",
         ],
     }
+
+
+def build_goal_image_mvp_phase_boundary_report(
+    image_mvp_completion_report: dict | None = None,
+    real_adapter_authorization_gate: dict | None = None,
+) -> dict:
+    """Build the GOAL-IMAGE-MVP phase boundary without enabling execution."""
+    completion = (
+        image_mvp_completion_report
+        if isinstance(image_mvp_completion_report, dict)
+        else {}
+    )
+    gate = (
+        real_adapter_authorization_gate
+        if isinstance(real_adapter_authorization_gate, dict)
+        else {}
+    )
+
+    schema_phase_complete = completion.get("autonomous_schema_ready") is True
+    planning_phase_complete = completion.get("autonomous_schema_ready") is True
+    preflight_phase_complete = completion.get("preflight_compatible") is True
+    passthrough_phase_complete = (
+        schema_phase_complete
+        and planning_phase_complete
+        and preflight_phase_complete
+    )
+    autonomous_schema_ready = passthrough_phase_complete
+    real_adapter_phase_status = gate.get("status") or "AUTHORIZATION_REQUIRED"
+
+    completed_contracts = list(completion.get("completed_components") or [])
+    for component in completion.get("missing_adapter_implementations") or []:
+        if isinstance(component, str) and component not in completed_contracts:
+            completed_contracts.append(f"{component}_contract_only")
+
+    return {
+        "version": "goal_image_mvp_phase_boundary_report_v1",
+        "goal": "GOAL-IMAGE-MVP",
+        "status": (
+            "SCHEMA_READY_EXECUTION_BLOCKED"
+            if autonomous_schema_ready
+            else "SCHEMA_INCOMPLETE_EXECUTION_BLOCKED"
+        ),
+        "schema_phase_complete": schema_phase_complete,
+        "planning_phase_complete": planning_phase_complete,
+        "preflight_phase_complete": preflight_phase_complete,
+        "passthrough_phase_complete": passthrough_phase_complete,
+        "autonomous_schema_ready": autonomous_schema_ready,
+        "real_adapter_phase_status": real_adapter_phase_status,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "implementation_allowed": False,
+        "human_intervention_required": False,
+        "phase_boundary": {
+            "current_phase": (
+                "schema_contract_preflight_complete"
+                if passthrough_phase_complete
+                else "schema_contract_in_progress"
+            ),
+            "next_phase": "real_adapter_implementation_phase",
+            "next_phase_allowed_now": False,
+            "requires_explicit_authorization": True,
+            "requires_second_gate_before_real_provider_execution": True,
+        },
+        "completed_contracts": completed_contracts,
+        "blocked_capabilities": [
+            "real_image_execution",
+            "real_image_generation",
+            "real_image_file_read",
+            "real_ocr",
+            "real_vision",
+            "real_provider_call",
+            "external_api_call",
+            "db_write",
+            "ozon_api_write",
+        ],
+        "safety_summary": {
+            "schema_only": True,
+            "contract_only": True,
+            "daily_passthrough_only": True,
+            "real_execution_blocked": True,
+        },
+    }

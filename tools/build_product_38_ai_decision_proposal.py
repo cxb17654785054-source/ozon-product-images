@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
     build_autonomous_image_execution_manifest,
     build_autonomous_image_execution_simulation,
+    build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
@@ -1254,6 +1255,9 @@ def build_proposal(
     proposal["real_adapter_implementation_authorization_gate"] = (
         build_product_38_real_adapter_implementation_authorization_gate(proposal)
     )
+    proposal["goal_image_mvp_phase_boundary_report"] = (
+        build_product_38_goal_image_mvp_phase_boundary_report(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -2104,6 +2108,22 @@ def build_product_38_real_adapter_implementation_authorization_gate(
 ) -> dict:
     """Build Product 38 real adapter implementation authorization gate."""
     return build_real_adapter_implementation_authorization_gate()
+
+
+def build_product_38_goal_image_mvp_phase_boundary_report(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 GOAL-IMAGE-MVP phase boundary report from contract inputs."""
+    completion = proposal_or_payload.get("image_mvp_completion_report")
+    if not isinstance(completion, dict):
+        completion = None
+    gate = proposal_or_payload.get("real_adapter_implementation_authorization_gate")
+    if not isinstance(gate, dict):
+        gate = None
+    return build_goal_image_mvp_phase_boundary_report(
+        image_mvp_completion_report=completion,
+        real_adapter_authorization_gate=gate,
+    )
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:
