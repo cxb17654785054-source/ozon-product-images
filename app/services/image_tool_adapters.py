@@ -112,6 +112,131 @@ def build_image_tool_adapter_contracts() -> dict[str, dict]:
     return {contract.name: contract.describe() for contract in contracts}
 
 
+def build_mock_image_adapter_boundary_contracts() -> dict:
+    adapters = {
+        "ocr_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": ["image_ref", "language_hints", "role_hint"],
+                "forbidden_inputs": ["image_binary", "provider_credentials"],
+            },
+            "output_contract": {
+                "required_fields": ["text_blocks", "confidence_summary", "adapter_status"],
+                "status_values": ["mock_success", "mock_blocked", "mock_failed"],
+            },
+        },
+        "translation_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": [
+                    "source_text_blocks",
+                    "source_language",
+                    "target_language",
+                ],
+                "forbidden_inputs": ["provider_credentials", "external_api_url"],
+            },
+            "output_contract": {
+                "required_fields": [
+                    "translated_text_blocks",
+                    "translation_status",
+                    "quality_notes",
+                ],
+                "status_values": ["mock_success", "mock_blocked", "mock_failed"],
+            },
+        },
+        "background_removal_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": ["image_ref", "subject_hint", "background_policy"],
+                "forbidden_inputs": ["image_binary", "provider_credentials"],
+            },
+            "output_contract": {
+                "required_fields": [
+                    "subject_mask_ref",
+                    "background_status",
+                    "quality_notes",
+                ],
+                "status_values": ["mock_success", "mock_blocked", "mock_failed"],
+            },
+        },
+        "template_renderer_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": ["template_id", "subject_ref", "russian_labels"],
+                "forbidden_inputs": ["image_binary", "design_provider_credentials"],
+            },
+            "output_contract": {
+                "required_fields": ["render_preview_ref", "layout_metadata", "render_status"],
+                "status_values": ["mock_success", "mock_blocked", "mock_failed"],
+            },
+        },
+        "inpainting_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": ["image_ref", "mask_refs", "repair_instructions"],
+                "forbidden_inputs": ["image_binary", "provider_credentials"],
+            },
+            "output_contract": {
+                "required_fields": [
+                    "repainted_region_refs",
+                    "inpainting_status",
+                    "quality_notes",
+                ],
+                "status_values": ["mock_success", "mock_blocked", "mock_failed"],
+            },
+        },
+        "artifact_writer_adapter": {
+            "mode": "mock_contract_only",
+            "input_contract": {
+                "required_fields": ["artifact_contract", "artifact_payload", "target_manifest"],
+                "forbidden_inputs": ["filesystem_path_to_write", "db_session", "ozon_api_client"],
+            },
+            "output_contract": {
+                "required_fields": [
+                    "artifact_manifest_preview",
+                    "write_status",
+                    "blocked_reason",
+                ],
+                "status_values": ["mock_blocked"],
+            },
+        },
+    }
+    for adapter in adapters.values():
+        adapter["execution_allowed"] = False
+        adapter["real_execution_allowed"] = False
+        adapter["provider_execution_allowed"] = False
+        adapter["image_file_read_allowed"] = False
+
+    return {
+        "version": "mock_image_adapter_boundary_contracts_v1",
+        "status": "MOCK_CONTRACT_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "adapters": adapters,
+        "artifact_flow_contract": {
+            "adapter_outputs_feed": [
+                "image_output_artifact_contracts",
+                "image_output_manifest_schema",
+                "listing_image_payload_schema",
+            ],
+            "failure_outputs_feed": ["autonomous_image_exception_gate"],
+        },
+        "blocked_capabilities": [
+            "real_image_file_read",
+            "real_image_processing",
+            "real_ocr",
+            "real_vision",
+            "real_provider_call",
+            "external_api_call",
+            "db_write",
+            "ozon_api_write",
+        ],
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",

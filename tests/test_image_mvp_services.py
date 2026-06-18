@@ -18,6 +18,7 @@ from app.services.image_tool_adapters import (
     build_autonomous_image_execution_simulation,
     build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
+    build_mock_image_adapter_boundary_contracts,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
@@ -143,7 +144,102 @@ def test_image_tool_adapter_contracts_are_contract_only_and_non_executable():
     assert contracts["template_renderer"]["borrowed_direction"] == "Canva/Adobe Express design workflow"
 
 
-def test_build_image_adapter_readiness_manifest_reports_all_contracts_ready():
+def test_build_mock_image_adapter_boundary_contracts_are_contract_only():
+    contracts = build_mock_image_adapter_boundary_contracts()
+
+    assert contracts["version"] == "mock_image_adapter_boundary_contracts_v1"
+    assert contracts["status"] == "MOCK_CONTRACT_ONLY"
+    assert contracts["execution_allowed"] is False
+    assert contracts["real_execution_allowed"] is False
+    assert contracts["provider_execution_allowed"] is False
+    assert contracts["image_file_read_allowed"] is False
+    assert contracts["human_intervention_required"] is False
+    assert set(contracts["adapters"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+
+    for adapter in contracts["adapters"].values():
+        assert adapter["mode"] == "mock_contract_only"
+        assert adapter["input_contract"]
+        assert adapter["output_contract"]
+        assert adapter["execution_allowed"] is False
+        assert adapter["real_execution_allowed"] is False
+        assert adapter["provider_execution_allowed"] is False
+        assert adapter["image_file_read_allowed"] is False
+
+    assert contracts["artifact_flow_contract"] == {
+        "adapter_outputs_feed": [
+            "image_output_artifact_contracts",
+            "image_output_manifest_schema",
+            "listing_image_payload_schema",
+        ],
+        "failure_outputs_feed": [
+            "autonomous_image_exception_gate",
+        ],
+    }
+    assert set(contracts["blocked_capabilities"]) == {
+        "real_image_file_read",
+        "real_image_processing",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+
+    serialized = json.dumps(contracts, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+
+
+def test_build_mock_image_adapter_boundary_contracts_define_adapter_schemas():
+    contracts = build_mock_image_adapter_boundary_contracts()
+    adapters = contracts["adapters"]
+
+    assert adapters["ocr_adapter"]["input_contract"]["required_fields"] == [
+        "image_ref",
+        "language_hints",
+        "role_hint",
+    ]
+    assert adapters["ocr_adapter"]["output_contract"]["required_fields"] == [
+        "text_blocks",
+        "confidence_summary",
+        "adapter_status",
+    ]
+    assert adapters["translation_adapter"]["input_contract"]["required_fields"] == [
+        "source_text_blocks",
+        "source_language",
+        "target_language",
+    ]
+    assert adapters["background_removal_adapter"]["output_contract"]["required_fields"] == [
+        "subject_mask_ref",
+        "background_status",
+        "quality_notes",
+    ]
+    assert adapters["template_renderer_adapter"]["input_contract"]["required_fields"] == [
+        "template_id",
+        "subject_ref",
+        "russian_labels",
+    ]
+    assert adapters["inpainting_adapter"]["output_contract"]["required_fields"] == [
+        "repainted_region_refs",
+        "inpainting_status",
+        "quality_notes",
+    ]
+    assert adapters["artifact_writer_adapter"]["output_contract"]["required_fields"] == [
+        "artifact_manifest_preview",
+        "write_status",
+        "blocked_reason",
+    ]
+
     manifest = build_image_adapter_readiness_manifest()
 
     assert manifest["version"] == "image_adapter_readiness_manifest_v1"
