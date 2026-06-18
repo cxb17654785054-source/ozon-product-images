@@ -25,6 +25,7 @@ from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
+    build_image_output_artifact_contracts,
     build_image_real_execution_dry_run_package,
 )
 from app.services.main_image_generator import build_template_main_image_generation_plan
@@ -1210,6 +1211,9 @@ def build_proposal(
     proposal["autonomous_image_execution_manifest"] = (
         build_product_38_autonomous_image_execution_manifest(proposal)
     )
+    proposal["image_output_artifact_contracts"] = build_product_38_image_output_artifact_contracts(
+        proposal
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1907,6 +1911,14 @@ def build_product_38_autonomous_image_execution_manifest(proposal_or_payload: di
         autonomous_image_execution_simulation=simulation,
         autonomous_image_exception_gate=exception_gate,
     )
+
+
+def build_product_38_image_output_artifact_contracts(proposal_or_payload: dict) -> dict:
+    """Build Product 38 image output artifact contracts without writing artifacts."""
+    manifest = proposal_or_payload.get("autonomous_image_execution_manifest")
+    if not isinstance(manifest, dict):
+        manifest = None
+    return build_image_output_artifact_contracts(manifest)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

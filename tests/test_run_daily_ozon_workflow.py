@@ -806,6 +806,59 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 ],
                 "next_machine_action": "route_image_exception_for_review",
             },
+            "image_output_artifact_contracts": {
+                "version": "image_output_artifact_contracts_v1",
+                "status": "CONTRACT_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "write_allowed": False,
+                "source_manifest_version": "autonomous_image_execution_manifest_v1",
+                "source_manifest_status": "BLOCKED_BY_IMAGE_EXCEPTION",
+                "artifact_contracts": [
+                    {
+                        "artifact_name": "localized_images_manifest",
+                        "status": "CONTRACT_ONLY",
+                        "write_allowed": False,
+                        "expected_path_pattern": "data/image_outputs/{product_id}/localized_images_manifest.json",
+                        "required_fields": ["product_id", "localized_image_items"],
+                        "downstream_consumers": ["final_upload_ready_images_manifest"],
+                    },
+                    {
+                        "artifact_name": "main_image_generation_result",
+                        "status": "CONTRACT_ONLY",
+                        "write_allowed": False,
+                        "expected_path_pattern": "data/image_outputs/{product_id}/main_image_generation_result.json",
+                        "required_fields": ["product_id", "generated_main_image_id"],
+                        "downstream_consumers": ["ozon_main_image_rule_check_result"],
+                    },
+                    {
+                        "artifact_name": "localized_image_quality_report",
+                        "status": "CONTRACT_ONLY",
+                        "write_allowed": False,
+                        "expected_path_pattern": "data/image_outputs/{product_id}/localized_image_quality_report.json",
+                        "required_fields": ["product_id", "quality_checks"],
+                        "downstream_consumers": ["final_upload_ready_images_manifest"],
+                    },
+                    {
+                        "artifact_name": "ozon_main_image_rule_check_result",
+                        "status": "CONTRACT_ONLY",
+                        "write_allowed": False,
+                        "expected_path_pattern": "data/image_outputs/{product_id}/ozon_main_image_rule_check_result.json",
+                        "required_fields": ["product_id", "rule_checks"],
+                        "downstream_consumers": ["final_upload_ready_images_manifest"],
+                    },
+                    {
+                        "artifact_name": "final_upload_ready_images_manifest",
+                        "status": "CONTRACT_ONLY",
+                        "write_allowed": False,
+                        "expected_path_pattern": "data/image_outputs/{product_id}/final_upload_ready_images_manifest.json",
+                        "required_fields": ["product_id", "upload_ready_images"],
+                        "downstream_consumers": ["daily_ozon_workflow"],
+                    },
+                ],
+                "contract_count": 5,
+                "next_machine_action": "prepare_image_output_manifest_schema",
+            },
         },
     )
 
@@ -1129,6 +1182,45 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["autonomous_image_execution_manifest"]
         == autonomous_image_execution_manifest
+    )
+    image_output_artifact_contracts = saved_report["summary"][
+        "image_output_artifact_contracts"
+    ]
+    serialized_contracts = json.dumps(image_output_artifact_contracts, ensure_ascii=False)
+    assert image_output_artifact_contracts == overview["image_output_artifact_contracts"]
+    assert (
+        image_output_artifact_contracts["version"]
+        == "image_output_artifact_contracts_v1"
+    )
+    assert image_output_artifact_contracts["status"] == "CONTRACT_ONLY"
+    assert image_output_artifact_contracts["execution_allowed"] is False
+    assert image_output_artifact_contracts["real_execution_allowed"] is False
+    assert image_output_artifact_contracts["write_allowed"] is False
+    assert image_output_artifact_contracts["contract_count"] >= 5
+    assert {
+        contract["artifact_name"]
+        for contract in image_output_artifact_contracts["artifact_contracts"]
+    } >= {
+        "localized_images_manifest",
+        "main_image_generation_result",
+        "localized_image_quality_report",
+        "ozon_main_image_rule_check_result",
+        "final_upload_ready_images_manifest",
+    }
+    assert all(
+        contract["write_allowed"] is False
+        for contract in image_output_artifact_contracts["artifact_contracts"]
+    )
+    assert "operator_authorization_required" not in serialized_contracts
+    assert "operator_review_required" not in serialized_contracts
+    assert "requires_human_review" not in serialized_contracts
+    assert (
+        candidate_queue["candidate_queue"][0]["image_output_artifact_contracts"]
+        == image_output_artifact_contracts
+    )
+    assert (
+        saved_report["image_output_artifact_contracts"]
+        == image_output_artifact_contracts
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

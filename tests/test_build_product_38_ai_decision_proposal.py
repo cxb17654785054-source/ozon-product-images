@@ -24,6 +24,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_execution_plan_v2,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
+    build_product_38_image_output_artifact_contracts,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_ozon_main_image_generation_plan,
     build_product_38_operator_review_export,
@@ -1974,6 +1975,72 @@ def test_product_38_autonomous_image_execution_manifest_handles_missing_inputs_s
     assert "operator_authorization_required" not in manifest
     assert "operator_review_required" not in manifest
     assert "requires_human_review" not in manifest
+
+
+def test_product_38_proposal_surfaces_image_output_artifact_contracts(tmp_path):
+    """Surface future image output contracts without enabling writes."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    contracts = proposal["image_output_artifact_contracts"]
+    serialized_contracts = json.dumps(contracts, ensure_ascii=False)
+
+    assert contracts["version"] == "image_output_artifact_contracts_v1"
+    assert contracts["status"] == "CONTRACT_ONLY"
+    assert contracts["execution_allowed"] is False
+    assert contracts["real_execution_allowed"] is False
+    assert contracts["write_allowed"] is False
+    assert contracts["source_manifest_version"] == "autonomous_image_execution_manifest_v1"
+    assert contracts["source_manifest_status"] == proposal["autonomous_image_execution_manifest"]["status"]
+    assert contracts["contract_count"] >= 5
+    assert contracts["contract_count"] == len(contracts["artifact_contracts"])
+    assert {
+        contract["artifact_name"] for contract in contracts["artifact_contracts"]
+    } >= {
+        "localized_images_manifest",
+        "main_image_generation_result",
+        "localized_image_quality_report",
+        "ozon_main_image_rule_check_result",
+        "final_upload_ready_images_manifest",
+    }
+    assert all(
+        contract["status"] == "CONTRACT_ONLY"
+        for contract in contracts["artifact_contracts"]
+    )
+    assert all(
+        contract["write_allowed"] is False
+        for contract in contracts["artifact_contracts"]
+    )
+    assert contracts["next_machine_action"] == "prepare_image_output_manifest_schema"
+    assert '"execution_allowed": true' not in serialized_contracts
+    assert '"real_execution_allowed": true' not in serialized_contracts
+    assert '"write_allowed": true' not in serialized_contracts
+    assert "operator_authorization_required" not in serialized_contracts
+    assert "operator_review_required" not in serialized_contracts
+    assert "requires_human_review" not in serialized_contracts
+
+
+def test_product_38_image_output_artifact_contracts_handles_missing_manifest_safely():
+    contracts = build_product_38_image_output_artifact_contracts({})
+
+    assert contracts["version"] == "image_output_artifact_contracts_v1"
+    assert contracts["status"] == "CONTRACT_ONLY"
+    assert contracts["execution_allowed"] is False
+    assert contracts["real_execution_allowed"] is False
+    assert contracts["write_allowed"] is False
+    assert contracts["source_manifest_version"] is None
+    assert contracts["source_manifest_status"] is None
+    assert contracts["contract_count"] >= 5
+    assert all(
+        contract["write_allowed"] is False
+        for contract in contracts["artifact_contracts"]
+    )
+    assert "operator_authorization_required" not in contracts
+    assert "operator_review_required" not in contracts
+    assert "requires_human_review" not in contracts
 
 
 # Tests for build_product_38_operator_review_export

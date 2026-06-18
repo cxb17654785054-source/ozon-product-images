@@ -687,3 +687,118 @@ def build_autonomous_image_execution_manifest(
         "exceptions": exceptions,
         "next_machine_action": next_machine_action,
     }
+
+
+def build_image_output_artifact_contracts(
+    autonomous_image_execution_manifest: dict | None = None,
+) -> dict:
+    """Define future image output artifacts without allowing writes."""
+    manifest = (
+        autonomous_image_execution_manifest
+        if isinstance(autonomous_image_execution_manifest, dict)
+        else {}
+    )
+    artifact_contracts = [
+        {
+            "artifact_name": "localized_images_manifest",
+            "status": "CONTRACT_ONLY",
+            "write_allowed": False,
+            "expected_path_pattern": "data/image_outputs/{product_id}/localized_images_manifest.json",
+            "required_fields": [
+                "product_id",
+                "source_image_ids",
+                "localized_image_items",
+                "localization_status",
+                "generated_at",
+            ],
+            "downstream_consumers": [
+                "localized_image_quality_report",
+                "final_upload_ready_images_manifest",
+            ],
+        },
+        {
+            "artifact_name": "main_image_generation_result",
+            "status": "CONTRACT_ONLY",
+            "write_allowed": False,
+            "expected_path_pattern": "data/image_outputs/{product_id}/main_image_generation_result.json",
+            "required_fields": [
+                "product_id",
+                "source_image_id",
+                "generated_main_image_id",
+                "generation_status",
+                "template_version",
+                "generated_at",
+            ],
+            "downstream_consumers": [
+                "ozon_main_image_rule_check_result",
+                "final_upload_ready_images_manifest",
+            ],
+        },
+        {
+            "artifact_name": "localized_image_quality_report",
+            "status": "CONTRACT_ONLY",
+            "write_allowed": False,
+            "expected_path_pattern": "data/image_outputs/{product_id}/localized_image_quality_report.json",
+            "required_fields": [
+                "product_id",
+                "localized_image_items",
+                "quality_checks",
+                "failed_checks",
+                "quality_status",
+                "generated_at",
+            ],
+            "downstream_consumers": [
+                "final_upload_ready_images_manifest",
+                "daily_ozon_workflow_readiness_overview",
+            ],
+        },
+        {
+            "artifact_name": "ozon_main_image_rule_check_result",
+            "status": "CONTRACT_ONLY",
+            "write_allowed": False,
+            "expected_path_pattern": "data/image_outputs/{product_id}/ozon_main_image_rule_check_result.json",
+            "required_fields": [
+                "product_id",
+                "main_image_id",
+                "rule_checks",
+                "violations",
+                "rule_check_status",
+                "generated_at",
+            ],
+            "downstream_consumers": [
+                "final_upload_ready_images_manifest",
+                "daily_ozon_workflow_readiness_overview",
+            ],
+        },
+        {
+            "artifact_name": "final_upload_ready_images_manifest",
+            "status": "CONTRACT_ONLY",
+            "write_allowed": False,
+            "expected_path_pattern": "data/image_outputs/{product_id}/final_upload_ready_images_manifest.json",
+            "required_fields": [
+                "product_id",
+                "upload_ready_images",
+                "main_image_id",
+                "detail_image_ids",
+                "blocked_images",
+                "upload_readiness_status",
+                "generated_at",
+            ],
+            "downstream_consumers": [
+                "listing_preflight",
+                "daily_ozon_workflow",
+            ],
+        },
+    ]
+    return {
+        "version": "image_output_artifact_contracts_v1",
+        "status": "CONTRACT_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "write_allowed": False,
+        "source_manifest_version": manifest.get("version"),
+        "source_manifest_status": manifest.get("status"),
+        "artifact_contracts": artifact_contracts,
+        "contract_count": len(artifact_contracts),
+        "next_machine_action": "prepare_image_output_manifest_schema",
+    }
