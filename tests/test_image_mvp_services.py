@@ -13,6 +13,7 @@ from app.services.image_tool_adapters import (
     OCRAdapterContract,
     TemplateRendererContract,
     TranslationAdapterContract,
+    build_autonomous_image_exception_gate,
     build_autonomous_image_execution_simulation,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
@@ -524,6 +525,84 @@ def test_build_autonomous_image_execution_simulation_keeps_all_steps_blocked():
     assert "operator_authorization_required" not in serialized_simulation
     assert "operator_review_required" not in serialized_simulation
     assert "requires_human_review" not in serialized_simulation
+
+
+def test_build_autonomous_image_exception_gate_passes_without_exceptions():
+    gate = build_autonomous_image_exception_gate(
+        {
+            "version": "autonomous_image_execution_simulation_v1",
+            "status": "SIMULATED_ONLY",
+            "execution_allowed": False,
+            "real_execution_allowed": False,
+            "safe_to_execute": False,
+            "autonomous_mode": True,
+            "human_intervention_required": False,
+            "human_intervention_mode": "exception_only",
+            "simulated_steps": [
+                {
+                    "stage": "resolve_image_assets",
+                    "status": "SIMULATED_ONLY",
+                    "execution_allowed": False,
+                    "real_execution_allowed": False,
+                    "safe_to_execute": False,
+                    "simulated_only": True,
+                }
+            ],
+            "simulation_blockers": [],
+        }
+    )
+
+    assert gate["version"] == "autonomous_image_exception_gate_v1"
+    assert gate["status"] == "PASS_FOR_AUTONOMOUS_PLANNING"
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["safe_to_execute"] is False
+    assert gate["autonomous_mode"] is True
+    assert gate["machine_can_continue_planning"] is True
+    assert gate["human_intervention_required"] is False
+    assert gate["human_intervention_mode"] == "exception_only"
+    assert gate["exception_count"] == 0
+    assert gate["exceptions"] == []
+    assert gate["next_machine_action"] == "prepare_autonomous_image_execution_manifest"
+
+
+def test_build_autonomous_image_exception_gate_blocks_on_simulation_blockers():
+    gate = build_autonomous_image_exception_gate(
+        {
+            "version": "autonomous_image_execution_simulation_v1",
+            "status": "SIMULATED_ONLY",
+            "execution_allowed": False,
+            "real_execution_allowed": False,
+            "safe_to_execute": False,
+            "simulation_blockers": ["missing_contract"],
+        }
+    )
+
+    assert gate["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["safe_to_execute"] is False
+    assert gate["machine_can_continue_planning"] is False
+    assert gate["human_intervention_required"] is True
+    assert gate["exception_count"] == 1
+    assert gate["exceptions"] == [{"code": "missing_contract", "source": "simulation_blockers"}]
+
+
+def test_build_autonomous_image_exception_gate_has_no_true_execution_or_routine_human_flags():
+    gate = build_autonomous_image_exception_gate()
+    serialized_gate = json.dumps(gate)
+
+    assert gate["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["safe_to_execute"] is False
+    assert gate["human_intervention_required"] is True
+    assert '"execution_allowed": true' not in serialized_gate
+    assert '"real_execution_allowed": true' not in serialized_gate
+    assert '"safe_to_execute": true' not in serialized_gate
+    assert "operator_authorization_required" not in serialized_gate
+    assert "operator_review_required" not in serialized_gate
+    assert "requires_human_review" not in serialized_gate
 
 
 def test_contract_classes_are_independently_callable():

@@ -19,6 +19,7 @@ from tools.build_product_38_draft_readiness import (
 )
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
+    build_autonomous_image_exception_gate,
     build_autonomous_image_execution_simulation,
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
@@ -1204,6 +1205,7 @@ def build_proposal(
     proposal["autonomous_image_execution_simulation"] = (
         build_product_38_autonomous_image_execution_simulation(proposal)
     )
+    proposal["autonomous_image_exception_gate"] = build_product_38_autonomous_image_exception_gate(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1867,6 +1869,14 @@ def build_product_38_autonomous_image_execution_simulation(proposal_or_payload: 
         dry_run_package=dry_run_package,
         autonomous_execution_policy=autonomous_execution_policy,
     )
+
+
+def build_product_38_autonomous_image_exception_gate(proposal_or_payload: dict) -> dict:
+    """Build Product 38 exception-only image gate from the simulation."""
+    simulation = proposal_or_payload.get("autonomous_image_execution_simulation")
+    if not isinstance(simulation, dict):
+        simulation = None
+    return build_autonomous_image_exception_gate(simulation)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

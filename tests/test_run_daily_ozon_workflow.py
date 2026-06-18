@@ -742,6 +742,25 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "simulation_blockers": ["image_execution_not_authorized"],
                 "next_machine_action": "prepare_exception_only_execution_gate",
             },
+            "autonomous_image_exception_gate": {
+                "version": "autonomous_image_exception_gate_v1",
+                "status": "BLOCKED_BY_IMAGE_EXCEPTION",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "autonomous_mode": True,
+                "machine_can_continue_planning": False,
+                "human_intervention_required": True,
+                "human_intervention_mode": "exception_only",
+                "exception_count": 1,
+                "exceptions": [
+                    {
+                        "code": "image_execution_not_authorized",
+                        "source": "simulation_blockers",
+                    }
+                ],
+                "next_machine_action": "route_image_exception_for_review",
+            },
         },
     )
 
@@ -997,6 +1016,36 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         saved_report["autonomous_image_execution_simulation"]
         == autonomous_image_execution_simulation
     )
+    autonomous_image_exception_gate = saved_report["summary"]["autonomous_image_exception_gate"]
+    assert autonomous_image_exception_gate == overview["autonomous_image_exception_gate"]
+    assert autonomous_image_exception_gate["version"] == "autonomous_image_exception_gate_v1"
+    assert autonomous_image_exception_gate["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert autonomous_image_exception_gate["execution_allowed"] is False
+    assert autonomous_image_exception_gate["real_execution_allowed"] is False
+    assert autonomous_image_exception_gate["safe_to_execute"] is False
+    assert autonomous_image_exception_gate["autonomous_mode"] is True
+    assert autonomous_image_exception_gate["machine_can_continue_planning"] is False
+    assert autonomous_image_exception_gate["human_intervention_required"] is True
+    assert autonomous_image_exception_gate["human_intervention_mode"] == "exception_only"
+    assert autonomous_image_exception_gate["exception_count"] == 1
+    assert autonomous_image_exception_gate["exceptions"] == [
+        {
+            "code": "image_execution_not_authorized",
+            "source": "simulation_blockers",
+        }
+    ]
+    assert (
+        autonomous_image_exception_gate["next_machine_action"]
+        == "route_image_exception_for_review"
+    )
+    assert "operator_authorization_required" not in autonomous_image_exception_gate
+    assert "operator_review_required" not in autonomous_image_exception_gate
+    assert "requires_human_review" not in autonomous_image_exception_gate
+    assert (
+        candidate_queue["candidate_queue"][0]["autonomous_image_exception_gate"]
+        == autonomous_image_exception_gate
+    )
+    assert saved_report["autonomous_image_exception_gate"] == autonomous_image_exception_gate
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

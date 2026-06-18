@@ -513,3 +513,93 @@ def build_autonomous_image_execution_simulation(
         "simulation_blockers": simulation_blockers,
         "next_machine_action": "prepare_exception_only_execution_gate",
     }
+
+
+def build_autonomous_image_exception_gate(
+    autonomous_image_execution_simulation: dict | None = None,
+) -> dict:
+    """Build an exception-only gate from the autonomous image execution simulation."""
+    simulation = autonomous_image_execution_simulation or {}
+    exceptions = []
+
+    if not isinstance(autonomous_image_execution_simulation, dict):
+        exceptions.append(
+            {
+                "code": "autonomous_image_execution_simulation_missing_or_invalid",
+                "source": "autonomous_image_execution_simulation",
+            }
+        )
+
+    for blocker in simulation.get("simulation_blockers") or []:
+        exceptions.append(
+            {
+                "code": str(blocker),
+                "source": "simulation_blockers",
+            }
+        )
+
+    for task in simulation.get("unsupported_tasks") or []:
+        exceptions.append(
+            {
+                "code": str(task),
+                "source": "unsupported_tasks",
+            }
+        )
+
+    for step in simulation.get("simulated_steps") or []:
+        if not isinstance(step, dict):
+            continue
+        stage = step.get("stage")
+        status = str(step.get("status") or "")
+        contract_status = str(step.get("contract_status") or "")
+        reason_values = [
+            str(reason)
+            for reason in (
+                step.get("blocked_reasons")
+                or step.get("missing_contracts")
+                or step.get("unsupported_tasks")
+                or []
+            )
+        ]
+        text = " ".join([status, contract_status, *reason_values]).lower()
+        if "unsupported" in text or "missing_contract" in text or "missing contract" in text:
+            exceptions.append(
+                {
+                    "code": "step_contract_exception",
+                    "source": "simulated_steps",
+                    "stage": stage,
+                }
+            )
+
+    deduped_exceptions = []
+    seen = set()
+    for exception in exceptions:
+        key = (exception.get("source"), exception.get("code"), exception.get("stage"))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped_exceptions.append(exception)
+
+    has_exceptions = bool(deduped_exceptions)
+    return {
+        "version": "autonomous_image_exception_gate_v1",
+        "status": (
+            "BLOCKED_BY_IMAGE_EXCEPTION"
+            if has_exceptions
+            else "PASS_FOR_AUTONOMOUS_PLANNING"
+        ),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "autonomous_mode": True,
+        "machine_can_continue_planning": not has_exceptions,
+        "human_intervention_required": has_exceptions,
+        "human_intervention_mode": "exception_only",
+        "exception_count": len(deduped_exceptions),
+        "exceptions": deduped_exceptions,
+        "next_machine_action": (
+            "route_image_exception_for_review"
+            if has_exceptions
+            else "prepare_autonomous_image_execution_manifest"
+        ),
+    }

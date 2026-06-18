@@ -16,6 +16,7 @@ from tools.build_product_38_ai_decision_proposal import (
     evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_autonomous_image_exception_gate,
     build_product_38_autonomous_image_execution_simulation,
     build_product_38_image_adapter_readiness_check,
     build_product_38_image_autonomous_execution_policy,
@@ -1869,6 +1870,53 @@ def test_product_38_autonomous_image_execution_simulation_handles_missing_inputs
     assert "operator_authorization_required" not in simulation
     assert "operator_review_required" not in simulation
     assert "requires_human_review" not in simulation
+
+
+def test_product_38_proposal_surfaces_autonomous_image_exception_gate(tmp_path):
+    """Surface exception-only gate without unlocking image execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["autonomous_image_exception_gate"]
+    serialized_gate = json.dumps(gate, ensure_ascii=False)
+
+    assert gate["version"] == "autonomous_image_exception_gate_v1"
+    assert gate["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["safe_to_execute"] is False
+    assert gate["autonomous_mode"] is True
+    assert gate["machine_can_continue_planning"] is False
+    assert gate["human_intervention_required"] is True
+    assert gate["human_intervention_mode"] == "exception_only"
+    assert gate["exception_count"] == len(gate["exceptions"])
+    assert gate["exceptions"]
+    assert gate["next_machine_action"] == "route_image_exception_for_review"
+    assert "operator_authorization_required" not in serialized_gate
+    assert "operator_review_required" not in serialized_gate
+    assert "requires_human_review" not in serialized_gate
+
+
+def test_product_38_autonomous_image_exception_gate_handles_missing_inputs_safely():
+    """Missing simulation input becomes an exception-only block, not execution approval."""
+    gate = build_product_38_autonomous_image_exception_gate({})
+
+    assert gate["version"] == "autonomous_image_exception_gate_v1"
+    assert gate["status"] == "BLOCKED_BY_IMAGE_EXCEPTION"
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["safe_to_execute"] is False
+    assert gate["machine_can_continue_planning"] is False
+    assert gate["human_intervention_required"] is True
+    assert gate["human_intervention_mode"] == "exception_only"
+    assert gate["exception_count"] == 1
+    assert gate["exceptions"][0]["code"] == "autonomous_image_execution_simulation_missing_or_invalid"
+    assert "operator_authorization_required" not in gate
+    assert "operator_review_required" not in gate
+    assert "requires_human_review" not in gate
 
 
 # Tests for build_product_38_operator_review_export
