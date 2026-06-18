@@ -19,6 +19,7 @@ from app.services.image_tool_adapters import (
     build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
     build_mock_image_adapter_boundary_contracts,
+    build_mock_image_adapter_contract_bundle,
     build_mock_image_adapter_output_sample_contracts,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
@@ -241,6 +242,56 @@ def test_build_mock_image_adapter_output_sample_contracts_use_non_real_samples()
     assert "real_provider_result" not in serialized
     assert "generated_artifact_path" not in serialized
     assert "image_path" not in serialized
+
+
+def test_build_mock_image_adapter_contract_bundle_closure():
+    bundle = build_mock_image_adapter_contract_bundle()
+
+    assert bundle["version"] == "mock_image_adapter_contract_bundle_v1"
+    assert bundle["status"] == "MOCK_CONTRACT_BUNDLE_READY"
+    assert bundle["execution_allowed"] is False
+    assert bundle["real_execution_allowed"] is False
+    assert bundle["provider_execution_allowed"] is False
+    assert bundle["image_file_read_allowed"] is False
+    assert bundle["human_intervention_required"] is False
+    assert bundle["boundary_contracts"] is not None
+    assert bundle["output_sample_contracts"] is not None
+    assert set(bundle["adapter_contract_matrix"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+    assert bundle["contract_closure"]["all_adapters_have_boundary_contracts"] is True
+    assert bundle["contract_closure"]["all_adapters_have_output_sample_contracts"] is True
+    assert bundle["contract_closure"]["ready_for_mock_adapter_validation"] is True
+    assert bundle["contract_closure"]["ready_for_real_execution"] is False
+
+    for adapter_entry in bundle["adapter_contract_matrix"].values():
+        assert adapter_entry["has_boundary_contract"] is True
+        assert adapter_entry["has_output_sample_contract"] is True
+        assert adapter_entry["mode"] == "mock_contract_only"
+        assert adapter_entry["ready_for_mock_validation"] is True
+        assert adapter_entry["real_execution_allowed"] is False
+
+    serialized = json.dumps(bundle, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+
+
+def test_build_mock_image_adapter_contract_bundle_all_adapters_have_contracts():
+    bundle = build_mock_image_adapter_contract_bundle()
+    boundary_names = list(bundle["boundary_contracts"]["adapters"].keys())
+    sample_names = list(bundle["output_sample_contracts"]["adapter_output_samples"].keys())
+    matrix_names = list(bundle["adapter_contract_matrix"].keys())
+
+    assert sorted(boundary_names) == sorted(matrix_names)
+    assert sorted(sample_names) == sorted(matrix_names)
+    assert len(matrix_names) == 6
 
 
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():
