@@ -15,7 +15,10 @@ from app.services.image_tool_adapters import (
     TranslationAdapterContract,
     build_image_tool_adapter_contracts,
 )
-from app.services.main_image_generator import build_template_main_image_generation_plan
+from app.services.main_image_generator import (
+    build_template_main_image_generation_plan,
+    select_main_image_candidates,
+)
 
 
 def test_image_tool_adapter_contracts_are_contract_only_and_non_executable():
@@ -293,6 +296,54 @@ def test_classify_image_roles_supports_cyrillic_and_cjk_keywords_without_io():
     }
 
 
+def test_select_main_image_candidates_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "selected_images": [
+            {"image_id": "hero", "role": "primary_image_candidate"},
+            {"image_id": "size", "role": "size_chart_image"},
+        ],
+    }
+
+    selection = select_main_image_candidates(product_context)
+
+    assert selection["version"] == "main_image_candidate_selection_v1"
+    assert selection["status"] == "PLANNED_ONLY"
+    assert selection["execution_allowed"] is False
+    assert set(selection["candidate_selection_rules"]) >= {
+        "prefer_primary_image_candidate",
+        "prefer_product_clear_visible",
+        "prefer_no_heavy_text_overlay",
+        "prefer_clean_background_or_removable_background",
+        "reject_size_chart_as_main_image",
+        "reject_packaging_only_as_main_image",
+        "reject_low_confidence_or_unknown_role",
+    }
+    assert set(selection["candidate_schema"]) >= {
+        "image_id",
+        "source_url",
+        "local_asset_path",
+        "role",
+        "candidate_rank",
+        "main_image_suitability_score",
+        "selection_reasons",
+        "template_compatibility",
+        "needs_background_removal",
+        "needs_text_cleanup",
+    }
+    assert set(selection["rejected_candidate_schema"]) >= {
+        "image_id",
+        "role",
+        "rejection_reasons",
+    }
+    assert selection["safety_guards"]["image_file_read_blocked"] is True
+    assert selection["safety_guards"]["ocr_execution_blocked"] is True
+    assert selection["safety_guards"]["vision_blocked"] is True
+    assert selection["safety_guards"]["external_api_blocked"] is True
+    assert selection["safety_guards"]["image_processing_blocked"] is True
+    assert selection["safety_guards"]["artifact_write_blocked"] is True
+
+
 def test_template_main_image_generation_plan_is_pure_planning_schema():
     product_context = {
         "product_id": 38,
@@ -321,6 +372,8 @@ def test_template_main_image_generation_plan_is_pure_planning_schema():
     ]
     assert plan["future_outputs"] == ["main_image_v1.png", "main_image_meta.json"]
     assert plan["source_image_summary"]["selected_count"] == 3
+    assert plan["main_image_candidate_selection"]["status"] == "PLANNED_ONLY"
+    assert plan["main_image_candidate_selection"]["execution_allowed"] is False
     assert plan["tool_contracts"]["background_removal"]["execution_allowed"] is False
     assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan

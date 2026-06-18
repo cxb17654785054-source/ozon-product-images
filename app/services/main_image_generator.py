@@ -4,6 +4,36 @@ from __future__ import annotations
 from app.services.image_tool_adapters import build_image_tool_adapter_contracts
 
 
+MAIN_IMAGE_CANDIDATE_SELECTION_RULES = [
+    "prefer_primary_image_candidate",
+    "prefer_product_clear_visible",
+    "prefer_no_heavy_text_overlay",
+    "prefer_clean_background_or_removable_background",
+    "reject_size_chart_as_main_image",
+    "reject_packaging_only_as_main_image",
+    "reject_low_confidence_or_unknown_role",
+]
+
+MAIN_IMAGE_CANDIDATE_SCHEMA_FIELDS = [
+    "image_id",
+    "source_url",
+    "local_asset_path",
+    "role",
+    "candidate_rank",
+    "main_image_suitability_score",
+    "selection_reasons",
+    "template_compatibility",
+    "needs_background_removal",
+    "needs_text_cleanup",
+]
+
+MAIN_IMAGE_REJECTED_CANDIDATE_SCHEMA_FIELDS = [
+    "image_id",
+    "role",
+    "rejection_reasons",
+]
+
+
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
     if not isinstance(images_summary, dict):
@@ -14,6 +44,39 @@ def _source_image_summary(product_context: dict) -> dict:
     return {
         "selected_count": selected_count,
         "has_manual_selection": selected_count > 0,
+    }
+
+
+def select_main_image_candidates(product_context: dict) -> dict:
+    """Return a non-executable candidate selection schema for future main images."""
+    return {
+        "version": "main_image_candidate_selection_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "product_id": product_context.get("product_id"),
+        "source_image_summary": _source_image_summary(product_context),
+        "candidate_selection_rules": MAIN_IMAGE_CANDIDATE_SELECTION_RULES,
+        "candidate_schema": MAIN_IMAGE_CANDIDATE_SCHEMA_FIELDS,
+        "rejected_candidate_schema": MAIN_IMAGE_REJECTED_CANDIDATE_SCHEMA_FIELDS,
+        "planned_inputs": [
+            "selected_image_role_metadata",
+            "manual_selection.json",
+            "local_asset_path_references",
+        ],
+        "planned_outputs": [
+            "ranked_main_image_candidates",
+            "rejected_main_image_candidates",
+        ],
+        "safety_guards": {
+            "image_file_read_blocked": True,
+            "ocr_execution_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+        },
     }
 
 
@@ -33,6 +96,7 @@ def build_template_main_image_generation_plan(product_context: dict) -> dict:
             "russian_benefits",
         ],
         "future_outputs": ["main_image_v1.png", "main_image_meta.json"],
+        "main_image_candidate_selection": select_main_image_candidates(product_context),
         "templates": [
             {
                 "template_id": "template_a_white_background",
