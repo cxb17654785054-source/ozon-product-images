@@ -130,6 +130,33 @@ MAIN_IMAGE_REVIEW_SCHEMA_FIELDS = [
     "rejection_reasons",
 ]
 
+OZON_MAIN_IMAGE_RULE_CHECK_STEPS = [
+    "check_product_subject_clear",
+    "check_background_clean_or_acceptable",
+    "check_no_misleading_elements",
+    "check_text_does_not_cover_product",
+    "check_russian_text_is_secondary",
+    "check_no_unverified_claim_badges",
+    "check_template_keeps_real_product_appearance",
+    "check_main_image_ready_for_human_review",
+]
+
+OZON_MAIN_IMAGE_RULE_RESULT_SCHEMA_FIELDS = [
+    "image_id",
+    "generated_asset_id",
+    "product_subject_clear",
+    "background_status",
+    "misleading_elements_detected",
+    "text_covers_product",
+    "russian_text_priority_ok",
+    "unverified_claim_badges_detected",
+    "real_product_appearance_preserved",
+    "ready_for_human_review",
+    "approved_for_ozon_upload",
+    "needs_rework",
+    "review_reasons",
+]
+
 
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
@@ -246,6 +273,44 @@ def build_main_image_meta_schema(product_context: dict) -> dict:
     }
 
 
+def build_ozon_main_image_rule_check_plan(product_context: dict) -> dict:
+    """Return a non-executable Ozon main image rule check schema."""
+    return {
+        "version": "ozon_main_image_rule_check_plan_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "product_id": product_context.get("product_id"),
+        "source_image_summary": _source_image_summary(product_context),
+        "rule_check_steps": OZON_MAIN_IMAGE_RULE_CHECK_STEPS,
+        "rule_result_schema": OZON_MAIN_IMAGE_RULE_RESULT_SCHEMA_FIELDS,
+        "planned_inputs": [
+            "main_image_candidate_selection",
+            "main_image_template_plan",
+            "main_image_meta_schema",
+            "human_review_policy",
+        ],
+        "planned_outputs": [
+            "ozon_main_image_rule_check_result",
+            "human_review_readiness",
+        ],
+        "safety_guards": {
+            "real_product_appearance_change_blocked": True,
+            "unverified_benefit_claims_blocked": True,
+            "text_over_product_subject_blocked": True,
+            "human_review_bypass_blocked": True,
+            "ozon_auto_upload_blocked": True,
+            "image_file_read_blocked": True,
+            "ocr_execution_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "image_generation_blocked": True,
+            "artifact_write_blocked": True,
+        },
+    }
+
+
 def build_template_main_image_generation_plan(product_context: dict) -> dict:
     """Return a Template Main Image Generator v1 plan without rendering."""
     contracts = build_image_tool_adapter_contracts()
@@ -265,6 +330,9 @@ def build_template_main_image_generation_plan(product_context: dict) -> dict:
         "main_image_candidate_selection": select_main_image_candidates(product_context),
         "main_image_template_plan": build_main_image_template_plan(product_context),
         "main_image_meta_schema": build_main_image_meta_schema(product_context),
+        "ozon_main_image_rule_check_plan": build_ozon_main_image_rule_check_plan(
+            product_context
+        ),
         "templates": [
             {
                 "template_id": "template_a_white_background",

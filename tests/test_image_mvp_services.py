@@ -18,6 +18,7 @@ from app.services.image_tool_adapters import (
 from app.services.main_image_generator import (
     build_main_image_meta_schema,
     build_main_image_template_plan,
+    build_ozon_main_image_rule_check_plan,
     build_template_main_image_generation_plan,
     select_main_image_candidates,
 )
@@ -451,6 +452,55 @@ def test_build_main_image_meta_schema_is_non_executable_schema():
     assert meta_plan["safety_guards"]["artifact_write_blocked"] is True
 
 
+def test_build_ozon_main_image_rule_check_plan_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "title_ru": "slow feeder bowl",
+    }
+
+    rule_plan = build_ozon_main_image_rule_check_plan(product_context)
+
+    assert rule_plan["version"] == "ozon_main_image_rule_check_plan_v1"
+    assert rule_plan["status"] == "PLANNED_ONLY"
+    assert rule_plan["execution_allowed"] is False
+    assert set(rule_plan["rule_check_steps"]) >= {
+        "check_product_subject_clear",
+        "check_background_clean_or_acceptable",
+        "check_no_misleading_elements",
+        "check_text_does_not_cover_product",
+        "check_russian_text_is_secondary",
+        "check_no_unverified_claim_badges",
+        "check_template_keeps_real_product_appearance",
+        "check_main_image_ready_for_human_review",
+    }
+    assert set(rule_plan["rule_result_schema"]) >= {
+        "image_id",
+        "generated_asset_id",
+        "product_subject_clear",
+        "background_status",
+        "misleading_elements_detected",
+        "text_covers_product",
+        "russian_text_priority_ok",
+        "unverified_claim_badges_detected",
+        "real_product_appearance_preserved",
+        "ready_for_human_review",
+        "approved_for_ozon_upload",
+        "needs_rework",
+        "review_reasons",
+    }
+    assert rule_plan["safety_guards"]["real_product_appearance_change_blocked"] is True
+    assert rule_plan["safety_guards"]["unverified_benefit_claims_blocked"] is True
+    assert rule_plan["safety_guards"]["text_over_product_subject_blocked"] is True
+    assert rule_plan["safety_guards"]["human_review_bypass_blocked"] is True
+    assert rule_plan["safety_guards"]["ozon_auto_upload_blocked"] is True
+    assert rule_plan["safety_guards"]["image_file_read_blocked"] is True
+    assert rule_plan["safety_guards"]["ocr_execution_blocked"] is True
+    assert rule_plan["safety_guards"]["vision_blocked"] is True
+    assert rule_plan["safety_guards"]["external_api_blocked"] is True
+    assert rule_plan["safety_guards"]["image_processing_blocked"] is True
+    assert rule_plan["safety_guards"]["artifact_write_blocked"] is True
+
+
 def test_template_main_image_generation_plan_is_pure_planning_schema():
     product_context = {
         "product_id": 38,
@@ -485,6 +535,8 @@ def test_template_main_image_generation_plan_is_pure_planning_schema():
     assert plan["main_image_template_plan"]["execution_allowed"] is False
     assert plan["main_image_meta_schema"]["status"] == "PLANNED_ONLY"
     assert plan["main_image_meta_schema"]["execution_allowed"] is False
+    assert plan["ozon_main_image_rule_check_plan"]["status"] == "PLANNED_ONLY"
+    assert plan["ozon_main_image_rule_check_plan"]["execution_allowed"] is False
     assert plan["tool_contracts"]["background_removal"]["execution_allowed"] is False
     assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
