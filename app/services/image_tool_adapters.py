@@ -110,3 +110,61 @@ def build_image_tool_adapter_contracts() -> dict[str, dict]:
         TemplateRendererContract(),
     )
     return {contract.name: contract.describe() for contract in contracts}
+
+
+def build_image_adapter_readiness_manifest() -> dict:
+    expected_adapter_names = [
+        "ocr",
+        "translation",
+        "inpainting",
+        "background_removal",
+        "template_renderer",
+    ]
+    contracts = build_image_tool_adapter_contracts()
+    adapters = []
+    missing_contracts = []
+
+    for adapter_name in expected_adapter_names:
+        contract = contracts.get(adapter_name)
+        if contract is None:
+            missing_contracts.append(adapter_name)
+            continue
+
+        planned_inputs_present = bool(contract.get("planned_inputs"))
+        planned_outputs_present = bool(contract.get("planned_outputs"))
+        forbidden_actions_present = bool(contract.get("forbidden_actions"))
+        ready_for_planning = (
+            contract.get("status") == CONTRACT_ONLY_STATUS
+            and contract.get("execution_allowed") is False
+            and planned_inputs_present
+            and planned_outputs_present
+            and forbidden_actions_present
+        )
+        adapters.append(
+            {
+                "adapter_name": adapter_name,
+                "contract_present": True,
+                "status": contract.get("status"),
+                "planned_inputs_present": planned_inputs_present,
+                "planned_outputs_present": planned_outputs_present,
+                "forbidden_actions_present": forbidden_actions_present,
+                "execution_allowed": False,
+                "readiness_status": "ready_for_planning" if ready_for_planning else "blocked",
+            }
+        )
+
+    ready_contract_count = sum(
+        1 for adapter in adapters if adapter["readiness_status"] == "ready_for_planning"
+    )
+
+    return {
+        "version": "image_adapter_readiness_manifest_v1",
+        "status": CONTRACT_ONLY_STATUS,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_proceed_with_planning": True,
+        "adapters": adapters,
+        "missing_contracts": missing_contracts,
+        "ready_contract_count": ready_contract_count,
+        "blocked_contract_count": len(expected_adapter_names) - ready_contract_count,
+    }

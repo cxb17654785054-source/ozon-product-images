@@ -13,6 +13,7 @@ from app.services.image_tool_adapters import (
     OCRAdapterContract,
     TemplateRendererContract,
     TranslationAdapterContract,
+    build_image_adapter_readiness_manifest,
     build_image_tool_adapter_contracts,
 )
 from app.services.main_image_generator import (
@@ -121,6 +122,38 @@ def test_image_tool_adapter_contracts_are_contract_only_and_non_executable():
     assert contracts["inpainting"]["borrowed_direction"] == "IOPaint/lama-cleaner"
     assert contracts["background_removal"]["borrowed_direction"] == "rembg"
     assert contracts["template_renderer"]["borrowed_direction"] == "Canva/Adobe Express design workflow"
+
+
+def test_build_image_adapter_readiness_manifest_reports_all_contracts_ready():
+    manifest = build_image_adapter_readiness_manifest()
+
+    assert manifest["version"] == "image_adapter_readiness_manifest_v1"
+    assert manifest["status"] == "CONTRACT_ONLY"
+    assert manifest["execution_allowed"] is False
+    assert manifest["real_execution_allowed"] is False
+    assert manifest["safe_to_proceed_with_planning"] is True
+    assert manifest["missing_contracts"] == []
+    assert manifest["ready_contract_count"] == 5
+    assert manifest["blocked_contract_count"] == 0
+    assert "forbidden_actions" not in manifest
+
+    adapters = manifest["adapters"]
+    assert [adapter["adapter_name"] for adapter in adapters] == [
+        "ocr",
+        "translation",
+        "inpainting",
+        "background_removal",
+        "template_renderer",
+    ]
+    for adapter in adapters:
+        assert adapter["contract_present"] is True
+        assert adapter["status"] == "CONTRACT_ONLY"
+        assert adapter["planned_inputs_present"] is True
+        assert adapter["planned_outputs_present"] is True
+        assert adapter["forbidden_actions_present"] is True
+        assert adapter["execution_allowed"] is False
+        assert adapter["readiness_status"] == "ready_for_planning"
+        assert "forbidden_actions" not in adapter
 
 
 def test_contract_classes_are_independently_callable():
