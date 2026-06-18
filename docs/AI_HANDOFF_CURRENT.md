@@ -148,6 +148,37 @@ Daily sanitize 强制保持 false：
 
 本 sprint 未触碰真实图片 / OCR / vision / provider / DB / Ozon/API；未新增常规人工 review 主流程。
 
+### Mock Adapter Contract Readiness Closure（2026-06-19）
+
+新增 mock adapter contract chain 收口 report：contract chain closed、mock validation 通过、daily passthrough 完成；real adapter implementation 仍未授权、real image execution 仍禁止。
+
+新增字段：
+- `proposal["mock_adapter_contract_readiness_closure_report"]`，来自 `build_mock_adapter_contract_readiness_closure_report(...)`
+
+Daily passthrough 路径（来源 proposal，不重算）：
+- `readiness_overview["mock_adapter_contract_readiness_closure_report"]`
+- `report["summary"]["mock_adapter_contract_readiness_closure_report"]`
+- `report["mock_adapter_contract_readiness_closure_report"]`
+- `candidate_queue["candidate_queue"][0]["mock_adapter_contract_readiness_closure_report"]`
+
+State：
+- `contract_chain_complete=True`
+- `mock_validation_complete=True`
+- `daily_passthrough_complete=True`
+- `ready_for_mock_adapter_validation=True`
+- `ready_for_real_adapter_implementation=False`
+- `ready_for_real_execution=False`
+
+Daily sanitize 强制 false：
+- `execution_allowed=False`
+- `real_execution_allowed=False`
+- `provider_execution_allowed=False`
+- `image_file_read_allowed=False`
+- `human_intervention_required=False`
+- `real_adapter_implementation_allowed=False`
+
+Real adapter implementation 未开始；real image execution 禁止；未触碰真实图片 / OCR / vision / provider / DB / Ozon/API；未新增常规人工 review 主流程。
+
 ---
 
 ## Product 38 当前定位

@@ -983,6 +983,64 @@ def _build_mock_image_adapter_validation_report(
     }
 
 
+def _build_mock_adapter_contract_readiness_closure_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough mock adapter contract readiness closure from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("mock_adapter_contract_readiness_closure_report")
+    if not isinstance(report_input, dict):
+        return {}
+    closure_checks = report_input.get("closure_checks")
+    if not isinstance(closure_checks, dict):
+        closure_checks = {}
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "contract_chain_complete": report_input.get("contract_chain_complete") is True,
+        "mock_validation_complete": report_input.get("mock_validation_complete") is True,
+        "daily_passthrough_complete": report_input.get("daily_passthrough_complete") is True,
+        "ready_for_mock_adapter_validation": (
+            report_input.get("ready_for_mock_adapter_validation") is True
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "validated_adapter_count": int(report_input.get("validated_adapter_count") or 0),
+        "failed_adapter_count": int(report_input.get("failed_adapter_count") or 0),
+        "failed_adapters": list(report_input.get("failed_adapters") or []),
+        "next_required_authorization": report_input.get("next_required_authorization"),
+        "real_adapter_implementation_allowed": False,
+        "closure_checks": {
+            "phase_boundary_report_present": (
+                closure_checks.get("phase_boundary_report_present") is True
+            ),
+            "contract_bundle_present": (
+                closure_checks.get("contract_bundle_present") is True
+            ),
+            "validation_report_present": (
+                closure_checks.get("validation_report_present") is True
+            ),
+            "validation_failed_adapter_count_zero": (
+                closure_checks.get("validation_failed_adapter_count_zero") is True
+            ),
+            "daily_passthrough_expected": (
+                closure_checks.get("daily_passthrough_expected") is True
+            ),
+            "real_adapter_gate_blocks_execution": (
+                closure_checks.get("real_adapter_gate_blocks_execution") is True
+            ),
+        },
+        "missing_artifacts": list(report_input.get("missing_artifacts") or []),
+        "blockers": list(report_input.get("blockers") or []),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1129,6 +1187,9 @@ def _build_product_readiness_overview(
     mock_image_adapter_validation_report = (
         _build_mock_image_adapter_validation_report(ai_decision_proposal)
     )
+    mock_adapter_contract_readiness_closure_report = (
+        _build_mock_adapter_contract_readiness_closure_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1256,6 +1317,9 @@ def _build_product_readiness_overview(
         ),
         "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
         "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
+        "mock_adapter_contract_readiness_closure_report": (
+            mock_adapter_contract_readiness_closure_report
+        ),
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1411,6 +1475,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(mock_image_adapter_validation_report, dict):
         mock_image_adapter_validation_report = {}
+    mock_adapter_contract_readiness_closure_report = readiness_overview.get(
+        "mock_adapter_contract_readiness_closure_report"
+    )
+    if not isinstance(mock_adapter_contract_readiness_closure_report, dict):
+        mock_adapter_contract_readiness_closure_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1455,6 +1524,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "mock_image_adapter_validation_report": (
                 mock_image_adapter_validation_report
+            ),
+            "mock_adapter_contract_readiness_closure_report": (
+                mock_adapter_contract_readiness_closure_report
             ),
             "blockers": blockers,
         }
@@ -1539,6 +1611,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "mock_image_adapter_validation_report": (
                 mock_image_adapter_validation_report
             ),
+            "mock_adapter_contract_readiness_closure_report": (
+                mock_adapter_contract_readiness_closure_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1572,6 +1647,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
         "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
+        "mock_adapter_contract_readiness_closure_report": (
+            mock_adapter_contract_readiness_closure_report
+        ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

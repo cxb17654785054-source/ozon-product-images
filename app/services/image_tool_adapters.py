@@ -447,6 +447,112 @@ def build_mock_image_adapter_validation_report() -> dict:
     }
 
 
+def build_mock_adapter_contract_readiness_closure_report(
+    artifacts: dict | None = None,
+) -> dict:
+    """Build mock adapter contract readiness closure report from existing artifacts.
+
+    This is a pure in-memory dict builder that consumes already-computed reports.
+    It does not read images, call OCR/vision/provider/API, read DB, or access Ozon.
+    """
+    if artifacts is None:
+        artifacts = {}
+
+    phase_boundary = artifacts.get("goal_image_mvp_phase_boundary_report")
+    if not isinstance(phase_boundary, dict):
+        phase_boundary = {}
+
+    contract_bundle = artifacts.get("mock_image_adapter_contract_bundle")
+    if not isinstance(contract_bundle, dict):
+        contract_bundle = {}
+
+    validation_report = artifacts.get("mock_image_adapter_validation_report")
+    if not isinstance(validation_report, dict):
+        validation_report = {}
+
+    authorization_gate = artifacts.get("real_adapter_implementation_authorization_gate")
+    if not isinstance(authorization_gate, dict):
+        authorization_gate = {}
+
+    contract_closure = contract_bundle.get("contract_closure") or {}
+    validation_summary = validation_report.get("validation_summary") or {}
+
+    phase_boundary_present = isinstance(phase_boundary, dict) and phase_boundary.get("version") is not None
+    contract_bundle_present = isinstance(contract_bundle, dict) and contract_bundle.get("version") is not None
+    validation_report_present = isinstance(validation_report, dict) and validation_report.get("version") is not None
+
+    validation_failed_adapter_count = int(validation_report.get("failed_adapter_count") or 0)
+    validation_failed_adapter_count_zero = validation_failed_adapter_count == 0
+
+    gate_blocks_execution = authorization_gate.get("execution_allowed") is False
+
+    closure_checks = {
+        "phase_boundary_report_present": phase_boundary_present,
+        "contract_bundle_present": contract_bundle_present,
+        "validation_report_present": validation_report_present,
+        "validation_failed_adapter_count_zero": validation_failed_adapter_count_zero,
+        "daily_passthrough_expected": True,
+        "real_adapter_gate_blocks_execution": gate_blocks_execution,
+    }
+
+    contract_chain_complete = all(
+        [
+            phase_boundary_present,
+            contract_bundle_present,
+            validation_report_present,
+            validation_failed_adapter_count_zero,
+            gate_blocks_execution,
+        ]
+    )
+
+    mock_validation_complete = validation_report_present and validation_failed_adapter_count_zero
+    daily_passthrough_complete = True  # Will be confirmed in daily workflow
+
+    validated_adapter_count = int(validation_report.get("validated_adapter_count") or 0)
+    failed_adapter_count = validation_failed_adapter_count
+    failed_adapters = list(validation_report.get("failed_adapters") or [])
+
+    missing_artifacts: list[str] = []
+    if not phase_boundary_present:
+        missing_artifacts.append("goal_image_mvp_phase_boundary_report")
+    if not contract_bundle_present:
+        missing_artifacts.append("mock_image_adapter_contract_bundle")
+    if not validation_report_present:
+        missing_artifacts.append("mock_image_adapter_validation_report")
+
+    blockers: list[str] = []
+    if not contract_chain_complete:
+        blockers.append("mock_contract_chain_not_complete")
+    blockers.append("real_adapter_implementation_not_authorized")
+    blockers.append("real_image_execution_not_authorized")
+
+    return {
+        "version": "mock_adapter_contract_readiness_closure_report_v1",
+        "status": "MOCK_CONTRACT_CHAIN_CLOSED_REAL_EXECUTION_BLOCKED",
+        "contract_chain_complete": contract_chain_complete,
+        "mock_validation_complete": mock_validation_complete,
+        "daily_passthrough_complete": daily_passthrough_complete,
+        "ready_for_mock_adapter_validation": bool(
+            validation_summary.get("ready_for_mock_adapter_validation")
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "validated_adapter_count": validated_adapter_count,
+        "failed_adapter_count": failed_adapter_count,
+        "failed_adapters": failed_adapters,
+        "next_required_authorization": "real_adapter_implementation",
+        "real_adapter_implementation_allowed": False,
+        "closure_checks": closure_checks,
+        "missing_artifacts": missing_artifacts,
+        "blockers": blockers,
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",

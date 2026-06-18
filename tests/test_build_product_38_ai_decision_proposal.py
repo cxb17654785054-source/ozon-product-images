@@ -157,6 +157,38 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert '"real_execution_allowed": true' not in serialized_proposal
     assert '"provider_execution_allowed": true' not in serialized_proposal
     assert '"image_file_read_allowed": true' not in serialized_proposal
+    closure = proposal["mock_adapter_contract_readiness_closure_report"]
+    assert closure["version"] == "mock_adapter_contract_readiness_closure_report_v1"
+    assert closure["status"] == "MOCK_CONTRACT_CHAIN_CLOSED_REAL_EXECUTION_BLOCKED"
+    assert closure["contract_chain_complete"] is True
+    assert closure["mock_validation_complete"] is True
+    assert closure["daily_passthrough_complete"] is True
+    assert closure["ready_for_mock_adapter_validation"] is True
+    assert closure["ready_for_real_adapter_implementation"] is False
+    assert closure["ready_for_real_execution"] is False
+    assert closure["execution_allowed"] is False
+    assert closure["real_execution_allowed"] is False
+    assert closure["provider_execution_allowed"] is False
+    assert closure["image_file_read_allowed"] is False
+    assert closure["human_intervention_required"] is False
+    assert closure["real_adapter_implementation_allowed"] is False
+    assert closure["validated_adapter_count"] == 6
+    assert closure["failed_adapter_count"] == 0
+    assert closure["failed_adapters"] == []
+    assert closure["next_required_authorization"] == "real_adapter_implementation"
+    assert closure["closure_checks"]["phase_boundary_report_present"] is True
+    assert closure["closure_checks"]["contract_bundle_present"] is True
+    assert closure["closure_checks"]["validation_report_present"] is True
+    assert closure["closure_checks"]["validation_failed_adapter_count_zero"] is True
+    assert closure["closure_checks"]["real_adapter_gate_blocks_execution"] is True
+    assert closure["missing_artifacts"] == []
+    assert '"execution_allowed": true' not in serialized_proposal
+    assert '"real_execution_allowed": true' not in serialized_proposal
+    assert '"provider_execution_allowed": true' not in serialized_proposal
+    assert '"image_file_read_allowed": true' not in serialized_proposal
+    assert '"real_adapter_implementation_allowed": true' not in serialized_proposal
+    assert '"ready_for_real_execution": true' not in serialized_proposal
+    assert '"ready_for_real_adapter_implementation": true' not in serialized_proposal
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

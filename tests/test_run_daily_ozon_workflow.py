@@ -1431,6 +1431,39 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "ozon_api_write",
                 ],
             },
+            "mock_adapter_contract_readiness_closure_report": {
+                "version": "mock_adapter_contract_readiness_closure_report_v1",
+                "status": "MOCK_CONTRACT_CHAIN_CLOSED_REAL_EXECUTION_BLOCKED",
+                "contract_chain_complete": True,
+                "mock_validation_complete": True,
+                "daily_passthrough_complete": True,
+                "ready_for_mock_adapter_validation": True,
+                "ready_for_real_adapter_implementation": True,
+                "ready_for_real_execution": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "human_intervention_required": True,
+                "validated_adapter_count": 6,
+                "failed_adapter_count": 0,
+                "failed_adapters": [],
+                "next_required_authorization": "real_adapter_implementation",
+                "real_adapter_implementation_allowed": True,
+                "closure_checks": {
+                    "phase_boundary_report_present": True,
+                    "contract_bundle_present": True,
+                    "validation_report_present": True,
+                    "validation_failed_adapter_count_zero": True,
+                    "daily_passthrough_expected": True,
+                    "real_adapter_gate_blocks_execution": True,
+                },
+                "missing_artifacts": [],
+                "blockers": [
+                    "real_adapter_implementation_not_authorized",
+                    "real_image_execution_not_authorized",
+                ],
+            },
         },
     )
 
@@ -2610,6 +2643,46 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
     assert saved_report["mock_image_adapter_validation_report"] == mock_validation
     assert mock_validation == overview["mock_image_adapter_validation_report"]
+    # mock_adapter_contract_readiness_closure_report assertions
+    closure = saved_report["summary"]["mock_adapter_contract_readiness_closure_report"]
+    assert closure["version"] == "mock_adapter_contract_readiness_closure_report_v1"
+    assert closure["status"] == "MOCK_CONTRACT_CHAIN_CLOSED_REAL_EXECUTION_BLOCKED"
+    assert closure["contract_chain_complete"] is True
+    assert closure["mock_validation_complete"] is True
+    assert closure["daily_passthrough_complete"] is True
+    assert closure["ready_for_mock_adapter_validation"] is True
+    assert closure["ready_for_real_adapter_implementation"] is False
+    assert closure["ready_for_real_execution"] is False
+    assert closure["execution_allowed"] is False
+    assert closure["real_execution_allowed"] is False
+    assert closure["provider_execution_allowed"] is False
+    assert closure["image_file_read_allowed"] is False
+    assert closure["human_intervention_required"] is False
+    assert closure["real_adapter_implementation_allowed"] is False
+    assert closure["validated_adapter_count"] == 6
+    assert closure["failed_adapter_count"] == 0
+    assert closure["failed_adapters"] == []
+    assert closure["next_required_authorization"] == "real_adapter_implementation"
+    assert closure["closure_checks"]["phase_boundary_report_present"] is True
+    assert closure["closure_checks"]["contract_bundle_present"] is True
+    assert closure["closure_checks"]["validation_report_present"] is True
+    assert closure["closure_checks"]["validation_failed_adapter_count_zero"] is True
+    assert closure["closure_checks"]["real_adapter_gate_blocks_execution"] is True
+    assert closure["missing_artifacts"] == []
+    serialized_closure = json.dumps(closure, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized_closure
+    assert '"real_execution_allowed": true' not in serialized_closure
+    assert '"provider_execution_allowed": true' not in serialized_closure
+    assert '"image_file_read_allowed": true' not in serialized_closure
+    assert '"real_adapter_implementation_allowed": true' not in serialized_closure
+    assert '"ready_for_real_execution": true' not in serialized_closure
+    assert '"ready_for_real_adapter_implementation": true' not in serialized_closure
+    assert (
+        candidate_queue["candidate_queue"][0]["mock_adapter_contract_readiness_closure_report"]
+        == closure
+    )
+    assert saved_report["mock_adapter_contract_readiness_closure_report"] == closure
+    assert closure == overview["mock_adapter_contract_readiness_closure_report"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

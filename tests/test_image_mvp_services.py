@@ -353,6 +353,101 @@ def test_build_mock_image_adapter_validation_report_counts_match_matrix():
     assert sorted(report["validated_adapters"]) == sorted(matrix_names)
 
 
+def test_build_mock_adapter_contract_readiness_closure_report():
+    from app.services.image_tool_adapters import (
+        build_mock_adapter_contract_readiness_closure_report,
+    )
+
+    artifacts = {
+        "goal_image_mvp_phase_boundary_report": {
+            "version": "goal_image_mvp_phase_boundary_report_v1",
+            "status": "SCHEMA_READY_EXECUTION_BLOCKED",
+        },
+        "mock_image_adapter_contract_bundle": {
+            "version": "mock_image_adapter_contract_bundle_v1",
+            "contract_closure": {
+                "ready_for_mock_adapter_validation": True,
+            },
+        },
+        "mock_image_adapter_validation_report": {
+            "version": "mock_image_adapter_validation_report_v1",
+            "failed_adapter_count": 0,
+            "failed_adapters": [],
+            "validated_adapter_count": 6,
+            "validation_summary": {
+                "ready_for_mock_adapter_validation": True,
+            },
+        },
+        "real_adapter_implementation_authorization_gate": {
+            "execution_allowed": False,
+        },
+    }
+
+    closure = build_mock_adapter_contract_readiness_closure_report(artifacts)
+
+    assert closure["version"] == "mock_adapter_contract_readiness_closure_report_v1"
+    assert closure["status"] == "MOCK_CONTRACT_CHAIN_CLOSED_REAL_EXECUTION_BLOCKED"
+    assert closure["contract_chain_complete"] is True
+    assert closure["mock_validation_complete"] is True
+    assert closure["daily_passthrough_complete"] is True
+    assert closure["ready_for_mock_adapter_validation"] is True
+    assert closure["ready_for_real_adapter_implementation"] is False
+    assert closure["ready_for_real_execution"] is False
+    assert closure["execution_allowed"] is False
+    assert closure["real_execution_allowed"] is False
+    assert closure["provider_execution_allowed"] is False
+    assert closure["image_file_read_allowed"] is False
+    assert closure["human_intervention_required"] is False
+    assert closure["validated_adapter_count"] == 6
+    assert closure["failed_adapter_count"] == 0
+    assert closure["failed_adapters"] == []
+    assert closure["next_required_authorization"] == "real_adapter_implementation"
+    assert closure["real_adapter_implementation_allowed"] is False
+    assert closure["closure_checks"]["phase_boundary_report_present"] is True
+    assert closure["closure_checks"]["contract_bundle_present"] is True
+    assert closure["closure_checks"]["validation_report_present"] is True
+    assert closure["closure_checks"]["validation_failed_adapter_count_zero"] is True
+    assert closure["closure_checks"]["real_adapter_gate_blocks_execution"] is True
+    assert closure["missing_artifacts"] == []
+    assert "real_adapter_implementation_not_authorized" in closure["blockers"]
+    assert "real_image_execution_not_authorized" in closure["blockers"]
+
+
+def test_build_mock_adapter_contract_readiness_closure_report_missing_artifacts():
+    from app.services.image_tool_adapters import (
+        build_mock_adapter_contract_readiness_closure_report,
+    )
+
+    closure = build_mock_adapter_contract_readiness_closure_report({})
+
+    assert closure["version"] == "mock_adapter_contract_readiness_closure_report_v1"
+    assert closure["contract_chain_complete"] is False
+    assert closure["closure_checks"]["phase_boundary_report_present"] is False
+    assert closure["closure_checks"]["contract_bundle_present"] is False
+    assert closure["closure_checks"]["validation_report_present"] is False
+    assert "goal_image_mvp_phase_boundary_report" in closure["missing_artifacts"]
+    assert "mock_image_adapter_contract_bundle" in closure["missing_artifacts"]
+    assert "mock_image_adapter_validation_report" in closure["missing_artifacts"]
+    assert "mock_contract_chain_not_complete" in closure["blockers"]
+
+
+def test_build_mock_adapter_contract_readiness_closure_report_all_false():
+    from app.services.image_tool_adapters import (
+        build_mock_adapter_contract_readiness_closure_report,
+    )
+
+    closure = build_mock_adapter_contract_readiness_closure_report()
+
+    assert closure["execution_allowed"] is False
+    assert closure["real_execution_allowed"] is False
+    assert closure["provider_execution_allowed"] is False
+    assert closure["image_file_read_allowed"] is False
+    assert closure["human_intervention_required"] is False
+    assert closure["ready_for_real_adapter_implementation"] is False
+    assert closure["ready_for_real_execution"] is False
+    assert closure["real_adapter_implementation_allowed"] is False
+
+
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():
     contracts = build_mock_image_adapter_boundary_contracts()
 
