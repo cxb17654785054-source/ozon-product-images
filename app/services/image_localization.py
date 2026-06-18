@@ -32,6 +32,25 @@ CJK_TEXT_DETECTION_STEPS = [
     "prepare_detection_report_schema",
 ]
 
+TRANSLATION_REPLACEMENT_STEPS = [
+    "translate_cjk_text_blocks_to_russian",
+    "rewrite_marketing_copy_for_ozon_ru",
+    "remove_original_cjk_text_regions",
+    "render_russian_text_overlay",
+    "validate_text_fit_and_readability",
+]
+
+TRANSLATED_BLOCK_SCHEMA_FIELDS = [
+    "source_text",
+    "translated_text_ru",
+    "rewrite_required",
+    "target_bbox",
+    "font_size_policy",
+    "render_status",
+    "needs_inpainting",
+    "needs_manual_review",
+]
+
 
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
@@ -181,11 +200,63 @@ def build_cjk_text_detection_plan(product_context: dict) -> dict:
     }
 
 
+def build_translation_replacement_plan(product_context: dict) -> dict:
+    """Return the planned translation/replacement schema without executing providers."""
+    return {
+        "version": "translation_replacement_plan_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "product_id": product_context.get("product_id"),
+        "translation_adapter": "DeepL_or_glossary_translator",
+        "selected_image_count": len(_selected_images(product_context)),
+        "replacement_strategy": {
+            "translation_execution": "blocked",
+            "rewrite_execution": "blocked",
+            "inpainting_execution": "blocked",
+            "render_execution": "blocked",
+            "quality_validation_execution": "planned_schema_only",
+        },
+        "planned_steps": list(TRANSLATION_REPLACEMENT_STEPS),
+        "translated_block_schema": list(TRANSLATED_BLOCK_SCHEMA_FIELDS),
+        "planned_inputs": [
+            "cjk_text_block_candidates",
+            "image_role_classification",
+            "russian_title",
+            "russian_benefits",
+            "russian_attributes",
+        ],
+        "planned_outputs": [
+            "translated_text_blocks",
+            "localized_image_layout_plan",
+            "manual_review_flags",
+        ],
+        "safety_guards": {
+            "translation_api_blocked": True,
+            "image_file_read_blocked": True,
+            "ocr_execution_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "artifact_write_blocked": True,
+        },
+        "forbidden_actions": [
+            "call_translation_api",
+            "call_ai_provider",
+            "read_image_binary",
+            "remove_image_text",
+            "inpaint_image_pixels",
+            "render_image_overlay",
+            "write_artifact",
+        ],
+    }
+
+
 def build_image_localization_plan(product_context: dict) -> dict:
     """Return an Image Localization v1 plan without executing image work."""
     contracts = build_image_tool_adapter_contracts()
     image_role_classification = classify_image_roles(product_context)
     cjk_text_detection_plan = build_cjk_text_detection_plan(product_context)
+    translation_replacement_plan = build_translation_replacement_plan(product_context)
     return {
         "version": "image_localization_v1",
         "status": "PLANNED_ONLY",
@@ -194,6 +265,7 @@ def build_image_localization_plan(product_context: dict) -> dict:
         "source_image_summary": _source_image_summary(product_context),
         "image_role_classification": image_role_classification,
         "cjk_text_detection_plan": cjk_text_detection_plan,
+        "translation_replacement_plan": translation_replacement_plan,
         "future_inputs": [
             "manual_selection.json",
             "local_image_paths",

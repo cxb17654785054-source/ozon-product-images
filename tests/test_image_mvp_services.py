@@ -3,6 +3,7 @@ import json
 from app.services.image_localization import (
     build_cjk_text_detection_plan,
     build_image_localization_plan,
+    build_translation_replacement_plan,
     classify_image_roles,
 )
 from app.services.image_tool_adapters import (
@@ -97,6 +98,8 @@ def test_image_localization_plan_is_pure_planning_schema():
     assert plan["image_role_classification"]["status"] == "PLANNED_CLASSIFICATION_ONLY"
     assert plan["cjk_text_detection_plan"]["status"] == "PLANNED_ONLY"
     assert plan["cjk_text_detection_plan"]["execution_allowed"] is False
+    assert plan["translation_replacement_plan"]["status"] == "PLANNED_ONLY"
+    assert plan["translation_replacement_plan"]["execution_allowed"] is False
     assert plan["tool_contracts"]["ocr"]["execution_allowed"] is False
     assert plan["tool_contracts"]["translation"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
@@ -139,6 +142,47 @@ def test_cjk_text_detection_plan_is_non_executable_ocr_schema():
     assert plan["safety_guards"]["image_file_read_blocked"] is True
     assert plan["safety_guards"]["ocr_execution_blocked"] is True
     assert plan["safety_guards"]["external_api_blocked"] is True
+    assert plan["safety_guards"]["artifact_write_blocked"] is True
+
+
+def test_translation_replacement_plan_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "selected_images": [
+            {"path": "images/hero.jpg"},
+            {"path": "images/detail-with-cjk-text.jpg"},
+        ],
+    }
+
+    plan = build_translation_replacement_plan(product_context)
+
+    assert plan["version"] == "translation_replacement_plan_v1"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["translation_adapter"] == "DeepL_or_glossary_translator"
+    assert plan["planned_steps"] == [
+        "translate_cjk_text_blocks_to_russian",
+        "rewrite_marketing_copy_for_ozon_ru",
+        "remove_original_cjk_text_regions",
+        "render_russian_text_overlay",
+        "validate_text_fit_and_readability",
+    ]
+    assert set(plan["translated_block_schema"]) >= {
+        "source_text",
+        "translated_text_ru",
+        "rewrite_required",
+        "target_bbox",
+        "font_size_policy",
+        "render_status",
+        "needs_inpainting",
+        "needs_manual_review",
+    }
+    assert plan["replacement_strategy"]["translation_execution"] == "blocked"
+    assert plan["replacement_strategy"]["inpainting_execution"] == "blocked"
+    assert plan["replacement_strategy"]["render_execution"] == "blocked"
+    assert plan["safety_guards"]["translation_api_blocked"] is True
+    assert plan["safety_guards"]["image_file_read_blocked"] is True
+    assert plan["safety_guards"]["image_processing_blocked"] is True
     assert plan["safety_guards"]["artifact_write_blocked"] is True
 
 
