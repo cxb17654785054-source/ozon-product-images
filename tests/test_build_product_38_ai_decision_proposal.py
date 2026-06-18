@@ -26,6 +26,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_localization_plan,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
+    build_product_38_image_preflight_integration_check,
     build_product_38_image_payload_to_preflight_bridge,
     build_product_38_image_payload_preflight_check,
     build_product_38_guarded_listing_image_payload_preview,
@@ -2590,3 +2591,73 @@ def test_product_38_image_payload_to_preflight_bridge_blocks_failed_preview():
     assert bridge["preflight_write_allowed"] is False
     assert bridge["bridge_ready"] is False
     assert "missing_payload_section:localized_images" in bridge["blocked_reasons"]
+
+
+def test_product_38_proposal_surfaces_image_preflight_integration_check(tmp_path):
+    """Surface schema-only image preflight integration check without execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    integration_check = proposal["image_preflight_integration_check"]
+    serialized = json.dumps(integration_check, ensure_ascii=False)
+
+    assert (
+        integration_check["version"]
+        == "image_preflight_integration_check_v1"
+    )
+    assert integration_check["status"] == "INTEGRATION_CHECK_ONLY"
+    assert integration_check["execution_allowed"] is False
+    assert integration_check["real_execution_allowed"] is False
+    assert integration_check["preflight_execution_allowed"] is False
+    assert integration_check["integration_ready"] is True
+    assert integration_check["blocked_reasons"] == []
+    assert set(integration_check["required_preflight_sections"]) == set(
+        proposal["listing_image_payload_schema"]["required_payload_sections"]
+    )
+    assert set(integration_check["section_checks"]) == set(
+        proposal["listing_image_payload_schema"]["required_payload_sections"]
+    )
+    assert (
+        integration_check["next_machine_action"]
+        == "prepare_image_preflight_compatibility_summary"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"preflight_execution_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_image_preflight_integration_check_blocks_failed_bridge():
+    listing_schema = build_product_38_listing_image_payload_schema({})
+    del listing_schema["payload_schema"]["primary_image"]
+    preflight_check = build_product_38_image_payload_preflight_check(
+        {"listing_image_payload_schema": listing_schema}
+    )
+    payload_preview = build_product_38_guarded_listing_image_payload_preview(
+        {
+            "listing_image_payload_schema": listing_schema,
+            "image_payload_preflight_check": preflight_check,
+        }
+    )
+    bridge = build_product_38_image_payload_to_preflight_bridge(
+        {"guarded_listing_image_payload_preview": payload_preview}
+    )
+
+    integration_check = build_product_38_image_preflight_integration_check(
+        {"image_payload_to_preflight_bridge": bridge}
+    )
+
+    assert integration_check["execution_allowed"] is False
+    assert integration_check["real_execution_allowed"] is False
+    assert integration_check["preflight_execution_allowed"] is False
+    assert integration_check["integration_ready"] is False
+    assert "missing_payload_section:primary_image" in integration_check[
+        "blocked_reasons"
+    ]

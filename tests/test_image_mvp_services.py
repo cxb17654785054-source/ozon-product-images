@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_preflight_integration_check,
     build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
@@ -1726,6 +1727,91 @@ def test_build_image_payload_to_preflight_bridge_blocks_failed_preview():
     assert (
         bridge["preflight_image_section_preview"]["gallery_images"][
             "preflight_write_allowed"
+        ]
+        is False
+    )
+
+
+def test_build_image_preflight_integration_check_passes_ready_bridge():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+
+    integration_check = build_image_preflight_integration_check(bridge)
+    serialized = json.dumps(integration_check, ensure_ascii=False)
+
+    assert (
+        integration_check["version"]
+        == "image_preflight_integration_check_v1"
+    )
+    assert integration_check["status"] == "INTEGRATION_CHECK_ONLY"
+    assert integration_check["execution_allowed"] is False
+    assert integration_check["real_execution_allowed"] is False
+    assert integration_check["preflight_execution_allowed"] is False
+    assert integration_check["integration_ready"] is True
+    assert integration_check["blocked_reasons"] == []
+    assert set(integration_check["required_preflight_sections"]) == set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert set(integration_check["section_checks"]) == set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert all(
+        section_check["preflight_execution_allowed"] is False
+        for section_check in integration_check["section_checks"].values()
+    )
+    assert (
+        integration_check["next_machine_action"]
+        == "prepare_image_preflight_compatibility_summary"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"preflight_execution_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_image_preflight_integration_check_blocks_failed_bridge():
+    listing_payload_schema = build_listing_image_payload_schema()
+    del listing_payload_schema["payload_schema"]["ozon_rule_check_evidence"]
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+
+    integration_check = build_image_preflight_integration_check(bridge)
+
+    assert integration_check["execution_allowed"] is False
+    assert integration_check["real_execution_allowed"] is False
+    assert integration_check["preflight_execution_allowed"] is False
+    assert integration_check["integration_ready"] is False
+    assert (
+        "missing_payload_section:ozon_rule_check_evidence"
+        in integration_check["blocked_reasons"]
+    )
+    assert (
+        integration_check["section_checks"]["ozon_rule_check_evidence"]["status"]
+        == "BLOCKED"
+    )
+    assert (
+        integration_check["section_checks"]["ozon_rule_check_evidence"][
+            "preflight_execution_allowed"
         ]
         is False
     )

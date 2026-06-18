@@ -1128,3 +1128,76 @@ def build_image_payload_to_preflight_bridge(
         "blocked_reasons": blocked_reasons,
         "next_machine_action": "prepare_image_preflight_integration_check",
     }
+
+
+def build_image_preflight_integration_check(
+    image_payload_to_preflight_bridge: dict | None = None,
+) -> dict:
+    """Check whether bridged image sections are safe for future preflight use."""
+    bridge_input = (
+        image_payload_to_preflight_bridge
+        if isinstance(image_payload_to_preflight_bridge, dict)
+        else {}
+    )
+    section_preview_input = bridge_input.get("preflight_image_section_preview")
+    if not isinstance(section_preview_input, dict):
+        section_preview_input = {}
+
+    required_preflight_sections: list[str] = []
+    section_checks: dict[str, dict] = {}
+    section_blocked = False
+    for section_name, section_preview in section_preview_input.items():
+        if not isinstance(section_name, str) or not isinstance(section_preview, dict):
+            continue
+        required_preflight_sections.append(section_name)
+        required_fields = [
+            field
+            for field in section_preview.get("required_fields") or []
+            if isinstance(field, str)
+        ]
+        section_ready = (
+            section_preview.get("status") == "READY_FOR_PREFLIGHT"
+            and section_preview.get("section_present") is True
+        )
+        if not section_ready:
+            section_blocked = True
+        section_checks[section_name] = {
+            "section_present": section_preview.get("section_present") is True,
+            "status": "PASS" if section_ready else "BLOCKED",
+            "payload_write_allowed": False,
+            "preflight_write_allowed": False,
+            "preflight_execution_allowed": False,
+            "required_fields_present": bool(required_fields),
+            "source_section": section_preview.get("source_section"),
+            "source_contract": section_preview.get("source_contract"),
+            "expected_path_pattern_present": bool(
+                section_preview.get("expected_path_pattern")
+            ),
+        }
+
+    blocked_reasons = [
+        reason
+        for reason in bridge_input.get("blocked_reasons") or []
+        if isinstance(reason, str)
+    ]
+    integration_ready = (
+        bridge_input.get("bridge_ready") is True
+        and bool(section_checks)
+        and not section_blocked
+        and not blocked_reasons
+    )
+    if not integration_ready and not blocked_reasons:
+        blocked_reasons.append("image_payload_to_preflight_bridge_blocked")
+
+    return {
+        "version": "image_preflight_integration_check_v1",
+        "status": "INTEGRATION_CHECK_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "preflight_execution_allowed": False,
+        "integration_ready": integration_ready,
+        "required_preflight_sections": required_preflight_sections,
+        "section_checks": section_checks,
+        "blocked_reasons": blocked_reasons,
+        "next_machine_action": "prepare_image_preflight_compatibility_summary",
+    }
