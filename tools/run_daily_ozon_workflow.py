@@ -324,6 +324,20 @@ def _build_image_plan_status(proposal: dict[str, Any], plan_key: str, tasks_key:
     }
 
 
+def _build_image_execution_readiness_gate_status(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    gate = proposal.get("image_execution_readiness_gate")
+    if not isinstance(gate, dict):
+        return {}
+    return {
+        "status": gate.get("status"),
+        "execution_allowed": False,
+        "blocking_reasons": list(gate.get("blocking_reasons") or []),
+        "missing_authorizations": list(gate.get("missing_authorizations") or []),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -430,6 +444,7 @@ def _build_product_readiness_overview(
         "ozon_main_image_generation_plan",
         "generation_tasks",
     )
+    image_execution_readiness_gate_status = _build_image_execution_readiness_gate_status(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -531,6 +546,7 @@ def _build_product_readiness_overview(
         "auto_approval_gate": auto_approval_gate_status,
         "image_localization_plan": image_localization_plan_status,
         "ozon_main_image_generation_plan": ozon_main_image_generation_plan_status,
+        "image_execution_readiness_gate": image_execution_readiness_gate_status,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -604,6 +620,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     ozon_main_image_generation_plan = readiness_overview.get("ozon_main_image_generation_plan")
     if not isinstance(ozon_main_image_generation_plan, dict):
         ozon_main_image_generation_plan = {}
+    image_execution_readiness_gate = readiness_overview.get("image_execution_readiness_gate")
+    if not isinstance(image_execution_readiness_gate, dict):
+        image_execution_readiness_gate = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -619,6 +638,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "auto_approval_gate": auto_approval_gate,
             "image_localization_plan": image_localization_plan,
             "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
+            "image_execution_readiness_gate": image_execution_readiness_gate,
             "blockers": blockers,
         }
     ]
@@ -672,6 +692,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "auto_approval_gate": auto_approval_gate,
             "image_localization_plan": image_localization_plan,
             "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
+            "image_execution_readiness_gate": image_execution_readiness_gate,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -679,6 +700,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "auto_approval_gate": auto_approval_gate,
         "image_localization_plan": image_localization_plan,
         "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
+        "image_execution_readiness_gate": image_execution_readiness_gate,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,
@@ -820,6 +842,13 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
         )
         if not isinstance(ozon_main_image_generation_plan, dict):
             ozon_main_image_generation_plan = {}
+        image_execution_readiness_gate = (
+            report.get("image_execution_readiness_gate")
+            if isinstance(report.get("image_execution_readiness_gate"), dict)
+            else overview.get("image_execution_readiness_gate")
+        )
+        if not isinstance(image_execution_readiness_gate, dict):
+            image_execution_readiness_gate = {}
         batch_approval_overview = report.get("batch_approval_overview")
         if not isinstance(batch_approval_overview, dict):
             summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
@@ -855,6 +884,8 @@ def _build_markdown_report(report: dict[str, Any]) -> str:
                 f"- auto_execution_allowed: `{bool(auto_approval_gate.get('execution_allowed'))}`",
                 f"- image_localization_status: `{image_localization_plan.get('status')}`",
                 f"- ozon_main_image_generation_status: `{ozon_main_image_generation_plan.get('status')}`",
+                f"- image_execution_status: `{image_execution_readiness_gate.get('status')}`",
+                f"- image_execution_allowed: `{bool(image_execution_readiness_gate.get('execution_allowed'))}`",
                 "",
                 "## Batch Approval Overview",
                 f"- AUTO_APPROVED: `{int(status_counts.get('AUTO_APPROVED') or 0)}`",
