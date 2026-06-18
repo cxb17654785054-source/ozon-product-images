@@ -1185,6 +1185,7 @@ def build_proposal(
     proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
     proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
     proposal["image_execution_readiness_gate"] = build_product_38_image_execution_readiness_gate(proposal)
+    proposal["image_mvp_automation_readiness_summary"] = build_image_mvp_automation_readiness_summary(proposal)
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1651,6 +1652,67 @@ def build_product_38_image_execution_readiness_gate(proposal: dict) -> dict:
             "artifact_write_blocked": True,
             "db_write_blocked": True,
             "ozon_api_blocked": True,
+        },
+    }
+
+
+def build_image_mvp_automation_readiness_summary(proposal_or_payload: dict) -> dict:
+    """Summarize Image MVP automation gaps without enabling image execution."""
+    image_localization_plan = proposal_or_payload.get("image_localization_plan")
+    main_image_generation_plan = proposal_or_payload.get("ozon_main_image_generation_plan")
+    readiness_gate = proposal_or_payload.get("image_execution_readiness_gate")
+
+    localization_present = (
+        isinstance(image_localization_plan, dict)
+        and image_localization_plan.get("status") == "PLANNED_ONLY"
+        and image_localization_plan.get("execution_allowed") is False
+    )
+    main_image_present = (
+        isinstance(main_image_generation_plan, dict)
+        and main_image_generation_plan.get("status") == "PLANNED_ONLY"
+        and main_image_generation_plan.get("execution_allowed") is False
+    )
+    gate_present = (
+        isinstance(readiness_gate, dict)
+        and readiness_gate.get("status") == "BLOCKED"
+        and readiness_gate.get("execution_allowed") is False
+    )
+
+    human_intervention_reasons = []
+    if not localization_present:
+        human_intervention_reasons.append("image_localization_plan_missing_or_not_planned")
+    if not main_image_present:
+        human_intervention_reasons.append("ozon_main_image_generation_plan_missing_or_not_planned")
+    if not gate_present:
+        human_intervention_reasons.append("image_execution_readiness_gate_missing_or_not_blocking")
+
+    return {
+        "version": "image_mvp_automation_readiness_summary_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "image_localization_ready_schema_present": localization_present,
+        "main_image_generation_ready_schema_present": main_image_present,
+        "readiness_gate_present": gate_present,
+        "ready_for_real_image_execution": False,
+        "real_execution_blockers": [
+            "adapters_contract_only",
+            "no_real_image_executor_enabled",
+            "external_execution_disabled",
+        ],
+        "next_automation_gap": [
+            "fixture_only_no_executor",
+            "needs_dry_run_executor_contract",
+            "needs_safe_local_artifact_writer_contract",
+        ],
+        "human_intervention_required": bool(human_intervention_reasons),
+        "human_intervention_reasons": human_intervention_reasons,
+        "safety_guards": {
+            "real_image_read_blocked": True,
+            "ocr_ai_external_api_blocked": True,
+            "image_generation_blocked": True,
+            "ozon_auto_upload_blocked": True,
+            "human_review_not_regular_flow": True,
+            "human_intervention_only_on_exception": True,
         },
     }
 

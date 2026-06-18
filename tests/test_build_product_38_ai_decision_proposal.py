@@ -5,6 +5,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
     build_approval_gate,
+    build_image_mvp_automation_readiness_summary,
     build_ai_category_attribute_decision_package,
     build_ai_russian_listing_text_decision_package,
     build_controlled_listing_draft_input,
@@ -89,6 +90,7 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "image_localization_plan" in proposal
     assert "ozon_main_image_generation_plan" in proposal
     assert "image_execution_readiness_gate" in proposal
+    assert "image_mvp_automation_readiness_summary" in proposal
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
     assert "image_localization_planned_only" in proposal["auto_approval_gate"]["review_reasons"]
@@ -100,6 +102,15 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert proposal["image_execution_readiness_gate"]["status"] == "BLOCKED"
     assert proposal["image_execution_readiness_gate"]["execution_allowed"] is False
     assert "image_execution_not_authorized" in proposal["image_execution_readiness_gate"]["blocking_reasons"]
+    automation_summary = proposal["image_mvp_automation_readiness_summary"]
+    assert automation_summary["image_localization_ready_schema_present"] is True
+    assert automation_summary["main_image_generation_ready_schema_present"] is True
+    assert automation_summary["readiness_gate_present"] is True
+    assert automation_summary["execution_allowed"] is False
+    assert automation_summary["ready_for_real_image_execution"] is False
+    assert automation_summary["human_intervention_required"] is False
+    assert automation_summary["human_intervention_reasons"] == []
+    assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
@@ -1467,6 +1478,46 @@ def test_product_38_image_execution_readiness_gate_blocks_without_authorization(
         "artifact_write_authorization",
     }
     assert all(gate["safety_guards"].values())
+
+
+def test_image_mvp_automation_readiness_summary_detects_schema_chain_without_human_workload(tmp_path):
+    """Test automation gap summary without image execution or operator-review workload."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    summary = build_image_mvp_automation_readiness_summary(proposal)
+
+    assert summary["version"] == "image_mvp_automation_readiness_summary_v1"
+    assert summary["status"] == "PLANNED_ONLY"
+    assert summary["execution_allowed"] is False
+    assert summary["image_localization_ready_schema_present"] is True
+    assert summary["main_image_generation_ready_schema_present"] is True
+    assert summary["readiness_gate_present"] is True
+    assert summary["ready_for_real_image_execution"] is False
+    assert summary["real_execution_blockers"] == [
+        "adapters_contract_only",
+        "no_real_image_executor_enabled",
+        "external_execution_disabled",
+    ]
+    assert summary["next_automation_gap"] == [
+        "fixture_only_no_executor",
+        "needs_dry_run_executor_contract",
+        "needs_safe_local_artifact_writer_contract",
+    ]
+    assert summary["human_intervention_required"] is False
+    assert summary["human_intervention_reasons"] == []
+    assert all(summary["safety_guards"].values())
+
+    broken_summary = build_image_mvp_automation_readiness_summary({})
+    assert broken_summary["human_intervention_required"] is True
+    assert set(broken_summary["human_intervention_reasons"]) == {
+        "image_localization_plan_missing_or_not_planned",
+        "ozon_main_image_generation_plan_missing_or_not_planned",
+        "image_execution_readiness_gate_missing_or_not_blocking",
+    }
 
 
 # Tests for build_product_38_operator_review_export
