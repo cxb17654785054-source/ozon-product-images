@@ -19,6 +19,7 @@ from app.services.image_tool_adapters import (
     build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
     build_mock_image_adapter_boundary_contracts,
+    build_mock_image_adapter_output_sample_contracts,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
@@ -142,6 +143,104 @@ def test_image_tool_adapter_contracts_are_contract_only_and_non_executable():
     assert contracts["inpainting"]["borrowed_direction"] == "IOPaint/lama-cleaner"
     assert contracts["background_removal"]["borrowed_direction"] == "rembg"
     assert contracts["template_renderer"]["borrowed_direction"] == "Canva/Adobe Express design workflow"
+
+
+def test_build_mock_image_adapter_output_sample_contracts_are_contract_only():
+    contracts = build_mock_image_adapter_output_sample_contracts()
+
+    assert contracts["version"] == "mock_image_adapter_output_sample_contracts_v1"
+    assert contracts["status"] == "MOCK_OUTPUT_CONTRACT_ONLY"
+    assert contracts["execution_allowed"] is False
+    assert contracts["real_execution_allowed"] is False
+    assert contracts["provider_execution_allowed"] is False
+    assert contracts["image_file_read_allowed"] is False
+    assert contracts["human_intervention_required"] is False
+    assert set(contracts["adapter_output_samples"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+
+    for adapter_sample in contracts["adapter_output_samples"].values():
+        assert adapter_sample["mode"] == "mock_output_contract_only"
+        assert adapter_sample["sample_output"] is not None
+        assert adapter_sample["execution_allowed"] is False
+        assert adapter_sample["real_execution_allowed"] is False
+        assert adapter_sample["provider_execution_allowed"] is False
+        assert adapter_sample["image_file_read_allowed"] is False
+
+    assert contracts["feeds_contracts"] == [
+        "image_output_artifact_contracts",
+        "image_output_manifest_schema",
+        "listing_image_payload_schema",
+        "autonomous_image_exception_gate",
+    ]
+    assert set(contracts["blocked_capabilities"]) == {
+        "real_image_file_read",
+        "real_image_processing",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+
+    serialized = json.dumps(contracts, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+
+
+def test_build_mock_image_adapter_output_sample_contracts_use_non_real_samples():
+    contracts = build_mock_image_adapter_output_sample_contracts()
+    samples = contracts["adapter_output_samples"]
+
+    assert samples["ocr_adapter"]["sample_output"] == {
+        "detected_text_blocks": [],
+        "confidence": 0.0,
+        "requires_real_ocr": False,
+    }
+    assert samples["translation_adapter"]["sample_output"] == {
+        "translated_text_blocks": [],
+        "source_language": "zh",
+        "target_language": "ru",
+        "requires_real_translation_provider": False,
+    }
+    assert samples["background_removal_adapter"]["sample_output"] == {
+        "background_removed_artifact_ref": None,
+        "artifact_status": "mock_not_generated",
+        "requires_real_image_processing": False,
+    }
+    assert samples["template_renderer_adapter"]["sample_output"] == {
+        "rendered_artifact_ref": None,
+        "artifact_status": "mock_not_generated",
+        "requires_real_rendering": False,
+    }
+    assert samples["inpainting_adapter"]["sample_output"] == {
+        "inpainted_artifact_ref": None,
+        "artifact_status": "mock_not_generated",
+        "requires_real_inpainting": False,
+    }
+    assert samples["artifact_writer_adapter"]["sample_output"] == {
+        "manifest_entry": {},
+        "write_status": "mock_not_written",
+        "requires_real_file_write": False,
+    }
+
+    serialized = json.dumps(contracts, ensure_ascii=False).lower()
+    assert "data/collection_images" not in serialized
+    assert "collection_images" not in serialized
+    assert "http://" not in serialized
+    assert "https://" not in serialized
+    assert "provider_result" not in serialized
+    assert "real_provider_result" not in serialized
+    assert "generated_artifact_path" not in serialized
+    assert "image_path" not in serialized
 
 
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():

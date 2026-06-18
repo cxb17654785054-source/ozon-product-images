@@ -237,6 +237,92 @@ def build_mock_image_adapter_boundary_contracts() -> dict:
     }
 
 
+def build_mock_image_adapter_output_sample_contracts() -> dict:
+    adapter_output_samples = {
+        "ocr_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "detected_text_blocks": [],
+                "confidence": 0.0,
+                "requires_real_ocr": False,
+            },
+        },
+        "translation_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "translated_text_blocks": [],
+                "source_language": "zh",
+                "target_language": "ru",
+                "requires_real_translation_provider": False,
+            },
+        },
+        "background_removal_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "background_removed_artifact_ref": None,
+                "artifact_status": "mock_not_generated",
+                "requires_real_image_processing": False,
+            },
+        },
+        "template_renderer_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "rendered_artifact_ref": None,
+                "artifact_status": "mock_not_generated",
+                "requires_real_rendering": False,
+            },
+        },
+        "inpainting_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "inpainted_artifact_ref": None,
+                "artifact_status": "mock_not_generated",
+                "requires_real_inpainting": False,
+            },
+        },
+        "artifact_writer_adapter": {
+            "mode": "mock_output_contract_only",
+            "sample_output": {
+                "manifest_entry": {},
+                "write_status": "mock_not_written",
+                "requires_real_file_write": False,
+            },
+        },
+    }
+    for sample in adapter_output_samples.values():
+        sample["execution_allowed"] = False
+        sample["real_execution_allowed"] = False
+        sample["provider_execution_allowed"] = False
+        sample["image_file_read_allowed"] = False
+
+    return {
+        "version": "mock_image_adapter_output_sample_contracts_v1",
+        "status": "MOCK_OUTPUT_CONTRACT_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "adapter_output_samples": adapter_output_samples,
+        "feeds_contracts": [
+            "image_output_artifact_contracts",
+            "image_output_manifest_schema",
+            "listing_image_payload_schema",
+            "autonomous_image_exception_gate",
+        ],
+        "blocked_capabilities": [
+            "real_image_file_read",
+            "real_image_processing",
+            "real_ocr",
+            "real_vision",
+            "real_provider_call",
+            "external_api_call",
+            "db_write",
+            "ozon_api_write",
+        ],
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",
