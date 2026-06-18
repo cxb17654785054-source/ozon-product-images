@@ -24,6 +24,75 @@ from app.services.main_image_generator import (
 )
 
 
+def make_product_38_image_mvp_context() -> dict:
+    image_assets = [
+        {
+            "image_id": "product-38-hero",
+            "source_url": "https://example.invalid/product-38/hero",
+            "local_asset_path": "memory://product_38/hero_clean",
+            "role_hint": "primary_image_candidate",
+            "has_cjk_text_hint": False,
+            "product_visible_hint": True,
+            "background_hint": "clean_white",
+            "text_overlay_hint": "none",
+        },
+        {
+            "image_id": "product-38-benefit-cjk",
+            "source_url": "https://example.invalid/product-38/detail-benefit",
+            "local_asset_path": "memory://product_38/detail_benefit_cjk",
+            "role_hint": "detail_or_benefit_image",
+            "has_cjk_text_hint": True,
+            "product_visible_hint": True,
+            "background_hint": "lifestyle_light",
+            "text_overlay_hint": "cjk_marketing_copy",
+        },
+        {
+            "image_id": "product-38-size-chart",
+            "source_url": "https://example.invalid/product-38/size",
+            "local_asset_path": "memory://product_38/size_chart",
+            "role_hint": "size_chart_image",
+            "has_cjk_text_hint": True,
+            "product_visible_hint": False,
+            "background_hint": "chart",
+            "text_overlay_hint": "size_table",
+        },
+        {
+            "image_id": "product-38-package",
+            "source_url": "https://example.invalid/product-38/package",
+            "local_asset_path": "memory://product_38/package_box",
+            "role_hint": "packaging_image",
+            "has_cjk_text_hint": False,
+            "product_visible_hint": True,
+            "background_hint": "packaging",
+            "text_overlay_hint": "package_label",
+        },
+    ]
+    selected_images = [
+        {
+            "image_id": item["image_id"],
+            "source_url": item["source_url"],
+            "local_asset_path": item["local_asset_path"],
+            "path": item["local_asset_path"],
+            "filename": item["local_asset_path"].rsplit("/", 1)[-1],
+            "role_hint": item["role_hint"],
+        }
+        for item in image_assets
+    ]
+
+    return {
+        "product_id": 38,
+        "title_ru": "slow feeder bowl",
+        "benefits_ru": ["slow feeding", "easy to wash", "stable base"],
+        "attributes_ru": {"brand": "no brand", "material": "plastic"},
+        "image_assets": image_assets,
+        "selected_images": selected_images,
+        "images_summary": {
+            "selected_count": len(selected_images),
+            "selected_images": selected_images,
+        },
+    }
+
+
 def test_image_tool_adapter_contracts_are_contract_only_and_non_executable():
     contracts = build_image_tool_adapter_contracts()
 
@@ -541,3 +610,63 @@ def test_template_main_image_generation_plan_is_pure_planning_schema():
     assert plan["tool_contracts"]["template_renderer"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
     assert '"execution_allowed": true' not in serialized_plan
+
+
+def test_product_38_image_mvp_fixture_drives_read_only_operator_review_plans():
+    product_context = make_product_38_image_mvp_context()
+
+    localization_plan = build_image_localization_plan(product_context)
+    main_image_plan = build_template_main_image_generation_plan(product_context)
+    serialized_plans = json.dumps(
+        {"localization": localization_plan, "main_image": main_image_plan},
+        ensure_ascii=False,
+    )
+
+    assert product_context["product_id"] == 38
+    assert len(product_context["image_assets"]) == 4
+    assert set(product_context["image_assets"][0]) >= {
+        "image_id",
+        "source_url",
+        "local_asset_path",
+        "role_hint",
+        "has_cjk_text_hint",
+        "product_visible_hint",
+        "background_hint",
+        "text_overlay_hint",
+    }
+
+    assert set(localization_plan) >= {
+        "image_role_classification",
+        "cjk_text_detection_plan",
+        "translation_replacement_plan",
+        "localized_image_quality_check_plan",
+    }
+    assert localization_plan["product_id"] == 38
+    assert localization_plan["status"] == "PLANNED_ONLY"
+    assert localization_plan["execution_allowed"] is False
+    assert localization_plan["image_role_classification"]["execution_allowed"] is False
+    assert localization_plan["cjk_text_detection_plan"]["execution_allowed"] is False
+    assert localization_plan["translation_replacement_plan"]["execution_allowed"] is False
+    assert localization_plan["localized_image_quality_check_plan"]["execution_allowed"] is False
+    assert localization_plan["tool_contracts"]["ocr"]["status"] == "CONTRACT_ONLY"
+    assert localization_plan["tool_contracts"]["translation"]["status"] == "CONTRACT_ONLY"
+
+    assert set(main_image_plan) >= {
+        "main_image_candidate_selection",
+        "main_image_template_plan",
+        "main_image_meta_schema",
+        "ozon_main_image_rule_check_plan",
+    }
+    assert main_image_plan["product_id"] == 38
+    assert main_image_plan["status"] == "PLANNED_ONLY"
+    assert main_image_plan["execution_allowed"] is False
+    assert main_image_plan["main_image_candidate_selection"]["execution_allowed"] is False
+    assert main_image_plan["main_image_template_plan"]["execution_allowed"] is False
+    assert main_image_plan["main_image_meta_schema"]["execution_allowed"] is False
+    assert main_image_plan["ozon_main_image_rule_check_plan"]["execution_allowed"] is False
+    assert main_image_plan["tool_contracts"]["background_removal"]["status"] == "CONTRACT_ONLY"
+    assert main_image_plan["tool_contracts"]["template_renderer"]["status"] == "CONTRACT_ONLY"
+
+    assert '"execution_allowed": true' not in serialized_plans
+    assert "read_image_binary" in serialized_plans
+    assert "write_artifact" in serialized_plans
