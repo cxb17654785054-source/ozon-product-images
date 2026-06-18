@@ -1509,6 +1509,21 @@ def test_image_mvp_automation_readiness_summary_detects_schema_chain_without_hum
     ]
     assert summary["human_intervention_required"] is False
     assert summary["human_intervention_reasons"] == []
+    routing = summary["automation_gap_routing"]
+    assert routing["version"] == "image_mvp_automation_gap_routing_v1"
+    assert routing["routing_mode"] == "exception_only"
+    assert routing["routine_human_review_required"] is False
+    assert routing["gap_codes"] == [
+        "image_input_missing",
+        "translation_adapter_missing",
+        "replacement_adapter_missing",
+        "quality_check_adapter_missing",
+        "main_image_generation_adapter_missing",
+        "ozon_rule_check_adapter_missing",
+        "real_execution_still_forbidden",
+    ]
+    assert routing["next_machine_action"] == "prepare_image_input_adapter"
+    assert routing["execution_allowed"] is False
     assert all(summary["safety_guards"].values())
 
     broken_summary = build_image_mvp_automation_readiness_summary({})

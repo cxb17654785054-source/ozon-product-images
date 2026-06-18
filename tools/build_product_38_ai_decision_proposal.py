@@ -1706,6 +1706,22 @@ def build_image_mvp_automation_readiness_summary(proposal_or_payload: dict) -> d
         ],
         "human_intervention_required": bool(human_intervention_reasons),
         "human_intervention_reasons": human_intervention_reasons,
+        "automation_gap_routing": {
+            "version": "image_mvp_automation_gap_routing_v1",
+            "routing_mode": "exception_only",
+            "routine_human_review_required": False,
+            "gap_codes": [
+                "image_input_missing",
+                "translation_adapter_missing",
+                "replacement_adapter_missing",
+                "quality_check_adapter_missing",
+                "main_image_generation_adapter_missing",
+                "ozon_rule_check_adapter_missing",
+                "real_execution_still_forbidden",
+            ],
+            "next_machine_action": "prepare_image_input_adapter",
+            "execution_allowed": False,
+        },
         "safety_guards": {
             "real_image_read_blocked": True,
             "ocr_ai_external_api_blocked": True,
