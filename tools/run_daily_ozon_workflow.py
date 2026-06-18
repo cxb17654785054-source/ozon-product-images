@@ -703,6 +703,38 @@ def _build_guarded_listing_image_payload_preview(
     }
 
 
+def _build_image_payload_to_preflight_bridge(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    bridge_input = proposal.get("image_payload_to_preflight_bridge")
+    if not isinstance(bridge_input, dict):
+        return {}
+    preflight_image_section_preview = {}
+    for section_name, section_preview in (
+        bridge_input.get("preflight_image_section_preview") or {}
+    ).items():
+        if not isinstance(section_name, str) or not isinstance(section_preview, dict):
+            continue
+        sanitized_preview = dict(section_preview)
+        sanitized_preview["payload_write_allowed"] = False
+        sanitized_preview["preflight_write_allowed"] = False
+        preflight_image_section_preview[section_name] = sanitized_preview
+    return {
+        "version": bridge_input.get("version"),
+        "status": bridge_input.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "preflight_write_allowed": False,
+        "bridge_ready": bridge_input.get("bridge_ready") is True,
+        "preflight_image_section_preview": preflight_image_section_preview,
+        "blocked_reasons": list(bridge_input.get("blocked_reasons") or []),
+        "next_machine_action": bridge_input.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -825,6 +857,9 @@ def _build_product_readiness_overview(
     guarded_listing_image_payload_preview = (
         _build_guarded_listing_image_payload_preview(ai_decision_proposal)
     )
+    image_payload_to_preflight_bridge = _build_image_payload_to_preflight_bridge(
+        ai_decision_proposal
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -940,6 +975,7 @@ def _build_product_readiness_overview(
         "listing_image_payload_schema": listing_image_payload_schema,
         "image_payload_preflight_check": image_payload_preflight_check,
         "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
+        "image_payload_to_preflight_bridge": image_payload_to_preflight_bridge,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1057,6 +1093,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(guarded_listing_image_payload_preview, dict):
         guarded_listing_image_payload_preview = {}
+    image_payload_to_preflight_bridge = readiness_overview.get(
+        "image_payload_to_preflight_bridge"
+    )
+    if not isinstance(image_payload_to_preflight_bridge, dict):
+        image_payload_to_preflight_bridge = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1086,6 +1127,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "listing_image_payload_schema": listing_image_payload_schema,
             "image_payload_preflight_check": image_payload_preflight_check,
             "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
+            "image_payload_to_preflight_bridge": image_payload_to_preflight_bridge,
             "blockers": blockers,
         }
     ]
@@ -1153,6 +1195,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "listing_image_payload_schema": listing_image_payload_schema,
             "image_payload_preflight_check": image_payload_preflight_check,
             "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
+            "image_payload_to_preflight_bridge": image_payload_to_preflight_bridge,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1174,6 +1217,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "listing_image_payload_schema": listing_image_payload_schema,
         "image_payload_preflight_check": image_payload_preflight_check,
         "guarded_listing_image_payload_preview": guarded_listing_image_payload_preview,
+        "image_payload_to_preflight_bridge": image_payload_to_preflight_bridge,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

@@ -26,6 +26,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_localization_plan,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
+    build_product_38_image_payload_to_preflight_bridge,
     build_product_38_image_payload_preflight_check,
     build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
@@ -2527,3 +2528,65 @@ def test_product_38_guarded_listing_image_payload_preview_blocks_failed_prefligh
     assert "missing_payload_section:quality_evidence" in payload_preview[
         "blocked_reasons"
     ]
+
+
+def test_product_38_proposal_surfaces_image_payload_to_preflight_bridge(tmp_path):
+    """Surface bridge schema without enabling payload or preflight writes."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    bridge = proposal["image_payload_to_preflight_bridge"]
+    serialized = json.dumps(bridge, ensure_ascii=False)
+
+    assert bridge["version"] == "image_payload_to_preflight_bridge_v1"
+    assert bridge["status"] == "BRIDGE_SCHEMA_ONLY"
+    assert bridge["execution_allowed"] is False
+    assert bridge["real_execution_allowed"] is False
+    assert bridge["payload_write_allowed"] is False
+    assert bridge["preflight_write_allowed"] is False
+    assert bridge["bridge_ready"] is True
+    assert bridge["blocked_reasons"] == []
+    assert set(bridge["preflight_image_section_preview"]) == set(
+        proposal["listing_image_payload_schema"]["required_payload_sections"]
+    )
+    assert (
+        bridge["next_machine_action"]
+        == "prepare_image_preflight_integration_check"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert '"preflight_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_image_payload_to_preflight_bridge_blocks_failed_preview():
+    listing_schema = build_product_38_listing_image_payload_schema({})
+    del listing_schema["payload_schema"]["localized_images"]
+    preflight_check = build_product_38_image_payload_preflight_check(
+        {"listing_image_payload_schema": listing_schema}
+    )
+    payload_preview = build_product_38_guarded_listing_image_payload_preview(
+        {
+            "listing_image_payload_schema": listing_schema,
+            "image_payload_preflight_check": preflight_check,
+        }
+    )
+
+    bridge = build_product_38_image_payload_to_preflight_bridge(
+        {"guarded_listing_image_payload_preview": payload_preview}
+    )
+
+    assert bridge["execution_allowed"] is False
+    assert bridge["real_execution_allowed"] is False
+    assert bridge["payload_write_allowed"] is False
+    assert bridge["preflight_write_allowed"] is False
+    assert bridge["bridge_ready"] is False
+    assert "missing_payload_section:localized_images" in bridge["blocked_reasons"]

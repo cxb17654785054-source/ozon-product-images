@@ -1055,3 +1055,76 @@ def build_guarded_listing_image_payload_preview(
         "blocked_reasons": list(preflight_input.get("blocked_reasons") or []),
         "next_machine_action": "prepare_image_payload_to_preflight_bridge",
     }
+
+
+def build_image_payload_to_preflight_bridge(
+    guarded_listing_image_payload_preview: dict | None = None,
+) -> dict:
+    """Bridge the preview-only image payload shape into preflight schema input."""
+    preview_input = (
+        guarded_listing_image_payload_preview
+        if isinstance(guarded_listing_image_payload_preview, dict)
+        else {}
+    )
+    payload_preview_input = preview_input.get("payload_preview")
+    if not isinstance(payload_preview_input, dict):
+        payload_preview_input = {}
+
+    preflight_image_section_preview: dict[str, dict] = {}
+    section_blocked = False
+    for section_name, section_preview in payload_preview_input.items():
+        if not isinstance(section_name, str) or not isinstance(section_preview, dict):
+            continue
+        section_ready = (
+            section_preview.get("status") == "READY_FOR_PREVIEW"
+            and section_preview.get("section_present") is True
+        )
+        if not section_ready:
+            section_blocked = True
+        preflight_image_section_preview[section_name] = {
+            "status": "READY_FOR_PREFLIGHT" if section_ready else "BLOCKED",
+            "section_present": section_preview.get("section_present") is True,
+            "payload_write_allowed": False,
+            "preflight_write_allowed": False,
+            "source_section": section_preview.get("source_section"),
+            "source_contract": section_preview.get("source_contract"),
+            "required_fields": [
+                field
+                for field in section_preview.get("required_fields") or []
+                if isinstance(field, str)
+            ],
+            "expected_path_pattern": section_preview.get("expected_path_pattern"),
+            "downstream_consumers": [
+                consumer
+                for consumer in section_preview.get("downstream_consumers") or []
+                if isinstance(consumer, str)
+            ],
+        }
+
+    blocked_reasons = [
+        reason
+        for reason in preview_input.get("blocked_reasons") or []
+        if isinstance(reason, str)
+    ]
+    preflight_passed = preview_input.get("preflight_passed") is True
+    bridge_ready = (
+        preflight_passed
+        and not blocked_reasons
+        and bool(preflight_image_section_preview)
+        and not section_blocked
+    )
+    if not bridge_ready and not blocked_reasons:
+        blocked_reasons.append("guarded_listing_image_payload_preview_blocked")
+
+    return {
+        "version": "image_payload_to_preflight_bridge_v1",
+        "status": "BRIDGE_SCHEMA_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "preflight_write_allowed": False,
+        "bridge_ready": bridge_ready,
+        "preflight_image_section_preview": preflight_image_section_preview,
+        "blocked_reasons": blocked_reasons,
+        "next_machine_action": "prepare_image_preflight_integration_check",
+    }

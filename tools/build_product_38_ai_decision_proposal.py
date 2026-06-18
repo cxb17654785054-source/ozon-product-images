@@ -28,6 +28,7 @@ from app.services.image_tool_adapters import (
     build_guarded_listing_image_payload_preview,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
     build_listing_image_payload_schema,
@@ -1230,6 +1231,9 @@ def build_proposal(
     proposal["guarded_listing_image_payload_preview"] = (
         build_product_38_guarded_listing_image_payload_preview(proposal)
     )
+    proposal["image_payload_to_preflight_bridge"] = (
+        build_product_38_image_payload_to_preflight_bridge(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1975,6 +1979,16 @@ def build_product_38_guarded_listing_image_payload_preview(
         listing_schema,
         preflight_check,
     )
+
+
+def build_product_38_image_payload_to_preflight_bridge(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 image payload to preflight bridge without writes."""
+    payload_preview = proposal_or_payload.get("guarded_listing_image_payload_preview")
+    if not isinstance(payload_preview, dict):
+        payload_preview = None
+    return build_image_payload_to_preflight_bridge(payload_preview)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

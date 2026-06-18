@@ -1069,6 +1069,59 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocked_reasons": [],
                 "next_machine_action": "prepare_image_payload_to_preflight_bridge",
             },
+            "image_payload_to_preflight_bridge": {
+                "version": "image_payload_to_preflight_bridge_v1",
+                "status": "BRIDGE_SCHEMA_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "payload_write_allowed": False,
+                "preflight_write_allowed": False,
+                "bridge_ready": True,
+                "preflight_image_section_preview": {
+                    "primary_image": {
+                        "status": "READY_FOR_PREFLIGHT",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "preflight_write_allowed": False,
+                        "source_section": "main_images",
+                        "source_contract": "main_image_generation_result",
+                    },
+                    "gallery_images": {
+                        "status": "READY_FOR_PREFLIGHT",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "preflight_write_allowed": False,
+                        "source_section": "upload_ready_images",
+                        "source_contract": "final_upload_ready_images_manifest",
+                    },
+                    "localized_images": {
+                        "status": "READY_FOR_PREFLIGHT",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "preflight_write_allowed": False,
+                        "source_section": "localized_images",
+                        "source_contract": "localized_images_manifest",
+                    },
+                    "quality_evidence": {
+                        "status": "READY_FOR_PREFLIGHT",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "preflight_write_allowed": False,
+                        "source_section": "quality_reports",
+                        "source_contract": "localized_image_quality_report",
+                    },
+                    "ozon_rule_check_evidence": {
+                        "status": "READY_FOR_PREFLIGHT",
+                        "section_present": True,
+                        "payload_write_allowed": False,
+                        "preflight_write_allowed": False,
+                        "source_section": "ozon_rule_check_results",
+                        "source_contract": "ozon_main_image_rule_check_result",
+                    },
+                },
+                "blocked_reasons": [],
+                "next_machine_action": "prepare_image_preflight_integration_check",
+            },
         },
     )
 
@@ -1631,6 +1684,77 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["guarded_listing_image_payload_preview"]
         == guarded_listing_image_payload_preview
+    )
+    image_payload_to_preflight_bridge = saved_report["summary"][
+        "image_payload_to_preflight_bridge"
+    ]
+    serialized_image_payload_to_preflight_bridge = json.dumps(
+        image_payload_to_preflight_bridge, ensure_ascii=False
+    )
+    assert (
+        image_payload_to_preflight_bridge
+        == overview["image_payload_to_preflight_bridge"]
+    )
+    assert (
+        image_payload_to_preflight_bridge["version"]
+        == "image_payload_to_preflight_bridge_v1"
+    )
+    assert image_payload_to_preflight_bridge["status"] == "BRIDGE_SCHEMA_ONLY"
+    assert image_payload_to_preflight_bridge["execution_allowed"] is False
+    assert image_payload_to_preflight_bridge["real_execution_allowed"] is False
+    assert image_payload_to_preflight_bridge["payload_write_allowed"] is False
+    assert (
+        image_payload_to_preflight_bridge["preflight_write_allowed"] is False
+    )
+    assert image_payload_to_preflight_bridge["bridge_ready"] is True
+    assert image_payload_to_preflight_bridge["blocked_reasons"] == []
+    assert set(
+        image_payload_to_preflight_bridge["preflight_image_section_preview"]
+    ) == set(listing_image_payload_schema["required_payload_sections"])
+    assert (
+        image_payload_to_preflight_bridge["next_machine_action"]
+        == "prepare_image_preflight_integration_check"
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        '"payload_write_allowed": true'
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        '"preflight_write_allowed": true'
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        "operator_authorization_required"
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        "operator_review_required"
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        "requires_human_review"
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert "human_review" not in serialized_image_payload_to_preflight_bridge
+    assert (
+        "needs_human_decision"
+        not in serialized_image_payload_to_preflight_bridge
+    )
+    assert (
+        candidate_queue["candidate_queue"][0]["image_payload_to_preflight_bridge"]
+        == image_payload_to_preflight_bridge
+    )
+    assert (
+        saved_report["image_payload_to_preflight_bridge"]
+        == image_payload_to_preflight_bridge
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

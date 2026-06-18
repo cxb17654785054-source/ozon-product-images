@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
@@ -1647,3 +1648,84 @@ def test_build_guarded_listing_image_payload_preview_blocks_failed_preflight():
     assert preview["payload_preview"]["primary_image"]["section_present"] is False
     assert preview["payload_preview"]["primary_image"]["payload_write_allowed"] is False
     assert preview["payload_preview"]["primary_image"]["upload_allowed"] is False
+
+
+def test_build_image_payload_to_preflight_bridge_builds_schema_only_bridge():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+
+    bridge = build_image_payload_to_preflight_bridge(preview)
+    serialized = json.dumps(bridge, ensure_ascii=False)
+
+    assert bridge["version"] == "image_payload_to_preflight_bridge_v1"
+    assert bridge["status"] == "BRIDGE_SCHEMA_ONLY"
+    assert bridge["execution_allowed"] is False
+    assert bridge["real_execution_allowed"] is False
+    assert bridge["payload_write_allowed"] is False
+    assert bridge["preflight_write_allowed"] is False
+    assert bridge["bridge_ready"] is True
+    assert bridge["blocked_reasons"] == []
+    assert set(bridge["preflight_image_section_preview"]) == set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert all(
+        section_preview["payload_write_allowed"] is False
+        for section_preview in bridge["preflight_image_section_preview"].values()
+    )
+    assert all(
+        section_preview["preflight_write_allowed"] is False
+        for section_preview in bridge["preflight_image_section_preview"].values()
+    )
+    assert (
+        bridge["next_machine_action"]
+        == "prepare_image_preflight_integration_check"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert '"preflight_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_image_payload_to_preflight_bridge_blocks_failed_preview():
+    listing_payload_schema = build_listing_image_payload_schema()
+    del listing_payload_schema["payload_schema"]["gallery_images"]
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+
+    bridge = build_image_payload_to_preflight_bridge(preview)
+
+    assert bridge["execution_allowed"] is False
+    assert bridge["real_execution_allowed"] is False
+    assert bridge["payload_write_allowed"] is False
+    assert bridge["preflight_write_allowed"] is False
+    assert bridge["bridge_ready"] is False
+    assert "missing_payload_section:gallery_images" in bridge["blocked_reasons"]
+    assert (
+        bridge["preflight_image_section_preview"]["gallery_images"]["status"]
+        == "BLOCKED"
+    )
+    assert (
+        bridge["preflight_image_section_preview"]["gallery_images"][
+            "preflight_write_allowed"
+        ]
+        is False
+    )
