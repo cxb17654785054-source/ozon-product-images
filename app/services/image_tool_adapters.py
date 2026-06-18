@@ -231,3 +231,85 @@ def build_image_adapter_readiness_check(task_map: dict, manifest: dict | None = 
         "safe_to_proceed_with_planning": len(unsupported_tasks) == 0,
         "real_execution_allowed": False,
     }
+
+
+def build_image_execution_plan_v2(
+    image_localization_plan: dict | None = None,
+    ozon_main_image_generation_plan: dict | None = None,
+    image_execution_readiness_gate: dict | None = None,
+    image_adapter_readiness_check: dict | None = None,
+    automation_gap_routing: dict | None = None,
+) -> dict:
+    """Build a contract-only machine plan for the future real image execution path."""
+    image_localization_plan = image_localization_plan or {}
+    ozon_main_image_generation_plan = ozon_main_image_generation_plan or {}
+    image_execution_readiness_gate = image_execution_readiness_gate or {}
+    image_adapter_readiness_check = image_adapter_readiness_check or {}
+    automation_gap_routing = automation_gap_routing or {}
+
+    stage_sources = [
+        ("resolve_image_assets", "automation_gap_routing"),
+        ("detect_cjk_text", "image_localization_plan"),
+        ("translate_text_blocks", "image_localization_plan"),
+        ("replace_or_overlay_text", "image_localization_plan"),
+        ("check_localized_image_quality", "image_localization_plan"),
+        ("generate_main_image", "ozon_main_image_generation_plan"),
+        ("check_ozon_main_image_rules", "ozon_main_image_generation_plan"),
+    ]
+    execution_sequence = [
+        {
+            "stage": stage,
+            "status": "PLANNED_ONLY",
+            "execution_allowed": False,
+            "real_execution_allowed": False,
+            "requires_real_execution_authorization": True,
+            "source": source,
+        }
+        for stage, source in stage_sources
+    ]
+
+    blocked_execution_reasons = [
+        "image_execution_not_authorized",
+        "real_image_read_blocked",
+        "ocr_vision_provider_execution_blocked",
+        "image_processing_generation_blocked",
+        "ozon_upload_blocked",
+    ]
+    if image_adapter_readiness_check.get("unsupported_tasks"):
+        blocked_execution_reasons.append("unsupported_image_adapter_tasks")
+    if image_execution_readiness_gate.get("blocking_reasons"):
+        blocked_execution_reasons.extend(image_execution_readiness_gate.get("blocking_reasons") or [])
+    blocked_execution_reasons = list(dict.fromkeys(blocked_execution_reasons))
+
+    required_authorizations = list(image_execution_readiness_gate.get("missing_authorizations") or [])
+    if not required_authorizations:
+        required_authorizations = [
+            "image_asset_read_authorization",
+            "ocr_authorization",
+            "vision_authorization",
+            "ai_provider_authorization",
+            "image_processing_authorization",
+            "artifact_write_authorization",
+            "ozon_upload_authorization",
+        ]
+
+    return {
+        "version": "image_execution_plan_v2",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "safe_to_proceed_with_planning": bool(
+            image_adapter_readiness_check.get("safe_to_proceed_with_planning", True)
+        ),
+        "source_plan_status": {
+            "image_localization_plan": image_localization_plan.get("status"),
+            "ozon_main_image_generation_plan": ozon_main_image_generation_plan.get("status"),
+            "image_execution_readiness_gate": image_execution_readiness_gate.get("status"),
+            "image_adapter_readiness_check": image_adapter_readiness_check.get("status"),
+            "automation_gap_routing": automation_gap_routing.get("version"),
+        },
+        "execution_sequence": execution_sequence,
+        "blocked_execution_reasons": blocked_execution_reasons,
+        "required_authorizations_before_real_execution": required_authorizations,
+    }

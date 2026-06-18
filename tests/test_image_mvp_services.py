@@ -15,6 +15,7 @@ from app.services.image_tool_adapters import (
     TranslationAdapterContract,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
+    build_image_execution_plan_v2,
     build_image_tool_adapter_contracts,
 )
 from app.services.main_image_generator import (
@@ -255,6 +256,84 @@ def test_build_image_adapter_readiness_check_uses_custom_manifest():
     assert check["adapter_contract_status"]["ocr"] == "ready_for_planning"
     assert check["adapter_contract_status"]["translation"] == "blocked"
     assert check["safe_to_proceed_with_planning"] is False
+
+
+def test_build_image_execution_plan_v2_reports_planned_only_sequence():
+    task_map = make_image_adapter_preparation_task_map()
+    readiness_check = build_image_adapter_readiness_check(task_map)
+    gate = {
+        "status": "BLOCKED",
+        "execution_allowed": False,
+        "blocking_reasons": ["image_execution_not_authorized"],
+        "missing_authorizations": [
+            "ocr_authorization",
+            "vision_authorization",
+            "ai_provider_authorization",
+            "image_processing_authorization",
+            "artifact_write_authorization",
+        ],
+    }
+
+    plan = build_image_execution_plan_v2(
+        image_localization_plan={"status": "PLANNED_ONLY", "execution_allowed": False},
+        ozon_main_image_generation_plan={"status": "PLANNED_ONLY", "execution_allowed": False},
+        image_execution_readiness_gate=gate,
+        image_adapter_readiness_check=readiness_check,
+        automation_gap_routing={"version": "image_mvp_automation_gap_routing_v1", "execution_allowed": False},
+    )
+
+    assert plan["version"] == "image_execution_plan_v2"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["safe_to_execute"] is False
+    assert plan["safe_to_proceed_with_planning"] is True
+    assert [stage["stage"] for stage in plan["execution_sequence"]] == [
+        "resolve_image_assets",
+        "detect_cjk_text",
+        "translate_text_blocks",
+        "replace_or_overlay_text",
+        "check_localized_image_quality",
+        "generate_main_image",
+        "check_ozon_main_image_rules",
+    ]
+    assert all(stage["execution_allowed"] is False for stage in plan["execution_sequence"])
+    assert all(stage["real_execution_allowed"] is False for stage in plan["execution_sequence"])
+    assert "image_execution_not_authorized" in plan["blocked_execution_reasons"]
+    assert "ocr_authorization" in plan["required_authorizations_before_real_execution"]
+
+
+def test_build_image_execution_plan_v2_handles_missing_inputs_safely():
+    plan = build_image_execution_plan_v2()
+
+    assert plan["version"] == "image_execution_plan_v2"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["safe_to_execute"] is False
+    assert plan["safe_to_proceed_with_planning"] is True
+    assert plan["execution_sequence"]
+    assert plan["blocked_execution_reasons"]
+    assert plan["required_authorizations_before_real_execution"]
+
+
+def test_build_image_execution_plan_v2_keeps_all_stages_blocked():
+    plan = build_image_execution_plan_v2(
+        image_adapter_readiness_check={
+            "status": "CONTRACT_ONLY",
+            "safe_to_proceed_with_planning": False,
+            "unsupported_tasks": ["execute_real_image_generation"],
+        }
+    )
+
+    assert plan["safe_to_proceed_with_planning"] is False
+    assert "unsupported_image_adapter_tasks" in plan["blocked_execution_reasons"]
+    assert all(stage["status"] == "PLANNED_ONLY" for stage in plan["execution_sequence"])
+    assert all(stage["execution_allowed"] is False for stage in plan["execution_sequence"])
+    serialized_plan = json.dumps(plan, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized_plan
+    assert '"real_execution_allowed": true' not in serialized_plan
+    assert '"safe_to_execute": true' not in serialized_plan
 
 
 def test_contract_classes_are_independently_callable():

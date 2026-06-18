@@ -17,6 +17,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
     build_product_38_image_adapter_readiness_check,
+    build_product_38_image_execution_plan_v2,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
     build_product_38_ozon_main_image_generation_plan,
@@ -1668,6 +1669,55 @@ def test_product_38_image_adapter_readiness_check_handles_missing_routing_safely
     assert check["checked_task_count"] == 0
     assert check["unsupported_tasks"] == []
     assert check["safe_to_proceed_with_planning"] is True
+
+
+def test_product_38_proposal_surfaces_image_execution_plan_v2(tmp_path):
+    """Surface planned-only image execution plan without unlocking real execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    plan = proposal["image_execution_plan_v2"]
+
+    assert plan["version"] == "image_execution_plan_v2"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["safe_to_execute"] is False
+    assert plan["safe_to_proceed_with_planning"] is True
+    assert plan["source_plan_status"]["image_adapter_readiness_check"] == "CONTRACT_ONLY"
+    assert plan["source_plan_status"]["image_execution_readiness_gate"] == "BLOCKED"
+    assert [stage["stage"] for stage in plan["execution_sequence"]] == [
+        "resolve_image_assets",
+        "detect_cjk_text",
+        "translate_text_blocks",
+        "replace_or_overlay_text",
+        "check_localized_image_quality",
+        "generate_main_image",
+        "check_ozon_main_image_rules",
+    ]
+    assert all(stage["execution_allowed"] is False for stage in plan["execution_sequence"])
+    assert plan["blocked_execution_reasons"]
+    assert plan["required_authorizations_before_real_execution"]
+    serialized_plan = json.dumps(plan, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized_plan
+    assert '"real_execution_allowed": true' not in serialized_plan
+    assert '"safe_to_execute": true' not in serialized_plan
+
+
+def test_product_38_image_execution_plan_v2_handles_missing_inputs_safely():
+    """Missing Product 38 image planning inputs keep the v2 execution plan blocked."""
+    plan = build_product_38_image_execution_plan_v2({})
+
+    assert plan["version"] == "image_execution_plan_v2"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["real_execution_allowed"] is False
+    assert plan["safe_to_execute"] is False
+    assert plan["execution_sequence"]
+    assert all(stage["execution_allowed"] is False for stage in plan["execution_sequence"])
 
 
 # Tests for build_product_38_operator_review_export

@@ -607,6 +607,46 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "safe_to_proceed_with_planning": True,
                 "real_execution_allowed": False,
             },
+            "image_execution_plan_v2": {
+                "version": "image_execution_plan_v2",
+                "status": "PLANNED_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "safe_to_proceed_with_planning": True,
+                "source_plan_status": {
+                    "image_localization_plan": "PLANNED_ONLY",
+                    "ozon_main_image_generation_plan": "PLANNED_ONLY",
+                    "image_execution_readiness_gate": "BLOCKED",
+                    "image_adapter_readiness_check": "CONTRACT_ONLY",
+                    "automation_gap_routing": "image_mvp_automation_gap_routing_v1",
+                },
+                "execution_sequence": [
+                    {"stage": "resolve_image_assets", "status": "PLANNED_ONLY", "execution_allowed": False},
+                    {"stage": "detect_cjk_text", "status": "PLANNED_ONLY", "execution_allowed": False},
+                    {"stage": "translate_text_blocks", "status": "PLANNED_ONLY", "execution_allowed": False},
+                    {"stage": "replace_or_overlay_text", "status": "PLANNED_ONLY", "execution_allowed": False},
+                    {
+                        "stage": "check_localized_image_quality",
+                        "status": "PLANNED_ONLY",
+                        "execution_allowed": False,
+                    },
+                    {"stage": "generate_main_image", "status": "PLANNED_ONLY", "execution_allowed": False},
+                    {
+                        "stage": "check_ozon_main_image_rules",
+                        "status": "PLANNED_ONLY",
+                        "execution_allowed": False,
+                    },
+                ],
+                "blocked_execution_reasons": ["image_execution_not_authorized"],
+                "required_authorizations_before_real_execution": [
+                    "ocr_authorization",
+                    "vision_authorization",
+                    "ai_provider_authorization",
+                    "image_processing_authorization",
+                    "artifact_write_authorization",
+                ],
+            },
         },
     )
 
@@ -723,6 +763,28 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert image_adapter_readiness_check["adapter_contract_status"]["template_renderer"] == "ready_for_planning"
     assert candidate_queue["candidate_queue"][0]["image_adapter_readiness_check"] == image_adapter_readiness_check
     assert saved_report["image_adapter_readiness_check"] == image_adapter_readiness_check
+    image_execution_plan_v2 = saved_report["summary"]["image_execution_plan_v2"]
+    assert image_execution_plan_v2 == overview["image_execution_plan_v2"]
+    assert image_execution_plan_v2["version"] == "image_execution_plan_v2"
+    assert image_execution_plan_v2["status"] == "PLANNED_ONLY"
+    assert image_execution_plan_v2["execution_allowed"] is False
+    assert image_execution_plan_v2["real_execution_allowed"] is False
+    assert image_execution_plan_v2["safe_to_execute"] is False
+    assert image_execution_plan_v2["safe_to_proceed_with_planning"] is True
+    assert [stage["stage"] for stage in image_execution_plan_v2["execution_sequence"]] == [
+        "resolve_image_assets",
+        "detect_cjk_text",
+        "translate_text_blocks",
+        "replace_or_overlay_text",
+        "check_localized_image_quality",
+        "generate_main_image",
+        "check_ozon_main_image_rules",
+    ]
+    assert all(stage["execution_allowed"] is False for stage in image_execution_plan_v2["execution_sequence"])
+    assert image_execution_plan_v2["blocked_execution_reasons"]
+    assert image_execution_plan_v2["required_authorizations_before_real_execution"]
+    assert candidate_queue["candidate_queue"][0]["image_execution_plan_v2"] == image_execution_plan_v2
+    assert saved_report["image_execution_plan_v2"] == image_execution_plan_v2
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
