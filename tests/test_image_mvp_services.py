@@ -1,6 +1,7 @@
 import json
 
 from app.services.image_localization import (
+    build_cjk_text_detection_plan,
     build_image_localization_plan,
     classify_image_roles,
 )
@@ -94,10 +95,51 @@ def test_image_localization_plan_is_pure_planning_schema():
     ]
     assert plan["source_image_summary"]["selected_count"] == 2
     assert plan["image_role_classification"]["status"] == "PLANNED_CLASSIFICATION_ONLY"
+    assert plan["cjk_text_detection_plan"]["status"] == "PLANNED_ONLY"
+    assert plan["cjk_text_detection_plan"]["execution_allowed"] is False
     assert plan["tool_contracts"]["ocr"]["execution_allowed"] is False
     assert plan["tool_contracts"]["translation"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
     assert '"execution_allowed": true' not in serialized_plan
+
+
+def test_cjk_text_detection_plan_is_non_executable_ocr_schema():
+    product_context = {
+        "product_id": 38,
+        "selected_images": [
+            {"path": "images/hero.jpg"},
+            {"path": "images/detail-with-text.jpg"},
+        ],
+    }
+
+    plan = build_cjk_text_detection_plan(product_context)
+
+    assert plan["version"] == "cjk_text_detection_plan_v1"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["ocr_adapter"] == "PaddleOCR"
+    assert set(plan["text_block_schema"]) >= {
+        "image_id",
+        "text",
+        "language_hint",
+        "bbox",
+        "confidence",
+        "contains_cjk",
+        "text_density",
+        "needs_translation",
+        "needs_inpainting",
+    }
+    assert plan["planned_detection_steps"] == [
+        "accept_selected_image_metadata",
+        "plan_ocr_text_block_detection",
+        "flag_cjk_text_blocks",
+        "estimate_translation_and_inpainting_needs",
+        "prepare_detection_report_schema",
+    ]
+    assert plan["safety_guards"]["image_file_read_blocked"] is True
+    assert plan["safety_guards"]["ocr_execution_blocked"] is True
+    assert plan["safety_guards"]["external_api_blocked"] is True
+    assert plan["safety_guards"]["artifact_write_blocked"] is True
 
 
 def test_classify_image_roles_uses_selected_order_and_filename_rules():

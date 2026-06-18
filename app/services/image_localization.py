@@ -12,6 +12,26 @@ IMAGE_ROLE_CLASSIFICATION_RULES = [
     "missing_identifier_routes_to_unknown",
 ]
 
+CJK_TEXT_BLOCK_SCHEMA_FIELDS = [
+    "image_id",
+    "text",
+    "language_hint",
+    "bbox",
+    "confidence",
+    "contains_cjk",
+    "text_density",
+    "needs_translation",
+    "needs_inpainting",
+]
+
+CJK_TEXT_DETECTION_STEPS = [
+    "accept_selected_image_metadata",
+    "plan_ocr_text_block_detection",
+    "flag_cjk_text_blocks",
+    "estimate_translation_and_inpainting_needs",
+    "prepare_detection_report_schema",
+]
+
 
 def _source_image_summary(product_context: dict) -> dict:
     images_summary = product_context.get("images_summary")
@@ -119,10 +139,53 @@ def classify_image_roles(product_context: dict) -> dict:
     }
 
 
+def build_cjk_text_detection_plan(product_context: dict) -> dict:
+    """Return the planned CJK text-block detection schema without OCR execution."""
+    return {
+        "version": "cjk_text_detection_plan_v1",
+        "status": "PLANNED_ONLY",
+        "execution_allowed": False,
+        "product_id": product_context.get("product_id"),
+        "ocr_adapter": "PaddleOCR",
+        "selected_image_count": len(_selected_images(product_context)),
+        "text_block_schema": list(CJK_TEXT_BLOCK_SCHEMA_FIELDS),
+        "planned_detection_steps": list(CJK_TEXT_DETECTION_STEPS),
+        "planned_inputs": [
+            "selected_image_metadata",
+            "image_role_classification",
+            "future_local_image_paths",
+        ],
+        "planned_outputs": [
+            "detected_text_blocks",
+            "cjk_text_block_candidates",
+            "text_detection_report",
+        ],
+        "safety_guards": {
+            "image_file_read_blocked": True,
+            "ocr_execution_blocked": True,
+            "vision_blocked": True,
+            "ai_provider_blocked": True,
+            "external_api_blocked": True,
+            "image_processing_blocked": True,
+            "artifact_write_blocked": True,
+        },
+        "forbidden_actions": [
+            "read_image_binary",
+            "run_ocr",
+            "call_vision_provider",
+            "call_ai_provider",
+            "call_external_api",
+            "process_image_pixels",
+            "write_artifact",
+        ],
+    }
+
+
 def build_image_localization_plan(product_context: dict) -> dict:
     """Return an Image Localization v1 plan without executing image work."""
     contracts = build_image_tool_adapter_contracts()
     image_role_classification = classify_image_roles(product_context)
+    cjk_text_detection_plan = build_cjk_text_detection_plan(product_context)
     return {
         "version": "image_localization_v1",
         "status": "PLANNED_ONLY",
@@ -130,6 +193,7 @@ def build_image_localization_plan(product_context: dict) -> dict:
         "product_id": product_context.get("product_id"),
         "source_image_summary": _source_image_summary(product_context),
         "image_role_classification": image_role_classification,
+        "cjk_text_detection_plan": cjk_text_detection_plan,
         "future_inputs": [
             "manual_selection.json",
             "local_image_paths",
