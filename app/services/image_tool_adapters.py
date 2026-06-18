@@ -1490,3 +1490,39 @@ def build_image_mvp_completion_report(
             "requires_explicit_authorization": True,
         },
     }
+
+
+def build_real_adapter_implementation_authorization_gate() -> dict:
+    """Gate the next adapter implementation phase without enabling execution."""
+    return {
+        "version": "real_adapter_implementation_authorization_gate_v1",
+        "status": "AUTHORIZATION_REQUIRED",
+        "phase": "real_adapter_implementation_phase",
+        "authorization_required": True,
+        "explicit_authorization_present": False,
+        "implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "human_intervention_required": False,
+        "blocked_reasons": [
+            "explicit_authorization_missing",
+            "real_adapter_implementation_not_started",
+            "provider_execution_disabled",
+            "image_processing_disabled",
+        ],
+        "allowed_scope_after_authorization": [
+            "adapter_contract_to_implementation_mapping",
+            "mocked_provider_boundary_tests",
+            "artifact_writer_dry_run_tests",
+            "no_real_provider_execution_without_second_gate",
+        ],
+        "forbidden_scope": [
+            "real_ozon_api",
+            "real_image_generation",
+            "real_ocr",
+            "real_vision",
+            "real_provider_call",
+            "db_write",
+            "image_file_read",
+        ],
+    }
