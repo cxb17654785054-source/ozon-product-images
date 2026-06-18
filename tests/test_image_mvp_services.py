@@ -13,6 +13,7 @@ from app.services.image_tool_adapters import (
     OCRAdapterContract,
     TemplateRendererContract,
     TranslationAdapterContract,
+    build_autonomous_image_execution_simulation,
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
@@ -458,6 +459,71 @@ def test_build_image_autonomous_execution_policy_has_no_true_execution_or_routin
     assert "operator_authorization_required" not in serialized_policy
     assert "operator_review_required" not in serialized_policy
     assert "requires_human_review" not in serialized_policy
+
+
+def test_build_autonomous_image_execution_simulation_reports_simulated_only_steps():
+    execution_plan = build_image_execution_plan_v2()
+    dry_run_package = build_image_real_execution_dry_run_package(execution_plan)
+    policy = build_image_autonomous_execution_policy(
+        dry_run_package=dry_run_package,
+        execution_plan_v2=execution_plan,
+    )
+
+    simulation = build_autonomous_image_execution_simulation(
+        image_execution_plan_v2=execution_plan,
+        dry_run_package=dry_run_package,
+        autonomous_execution_policy=policy,
+    )
+
+    assert simulation["version"] == "autonomous_image_execution_simulation_v1"
+    assert simulation["status"] == "SIMULATED_ONLY"
+    assert simulation["execution_allowed"] is False
+    assert simulation["real_execution_allowed"] is False
+    assert simulation["safe_to_execute"] is False
+    assert simulation["autonomous_mode"] is True
+    assert simulation["human_intervention_required"] is False
+    assert simulation["human_intervention_mode"] == "exception_only"
+    assert [step["stage"] for step in simulation["simulated_steps"]] == [
+        stage["stage"] for stage in execution_plan["execution_sequence"]
+    ]
+    assert all(step["execution_allowed"] is False for step in simulation["simulated_steps"])
+    assert all(step["real_execution_allowed"] is False for step in simulation["simulated_steps"])
+    assert all(step["safe_to_execute"] is False for step in simulation["simulated_steps"])
+    assert all(step["simulated_only"] is True for step in simulation["simulated_steps"])
+    assert simulation["simulation_blockers"]
+    assert simulation["next_machine_action"] == "prepare_exception_only_execution_gate"
+    assert "operator_authorization_required" not in simulation
+    assert "operator_review_required" not in simulation
+    assert "requires_human_review" not in simulation
+
+
+def test_build_autonomous_image_execution_simulation_handles_missing_inputs_safely():
+    simulation = build_autonomous_image_execution_simulation()
+
+    assert simulation["version"] == "autonomous_image_execution_simulation_v1"
+    assert simulation["status"] == "SIMULATED_ONLY"
+    assert simulation["execution_allowed"] is False
+    assert simulation["real_execution_allowed"] is False
+    assert simulation["safe_to_execute"] is False
+    assert simulation["human_intervention_required"] is False
+    assert simulation["human_intervention_mode"] == "exception_only"
+    assert simulation["simulated_steps"] == []
+    assert "image_execution_plan_v2_missing_or_incomplete" in simulation["simulation_blockers"]
+
+
+def test_build_autonomous_image_execution_simulation_keeps_all_steps_blocked():
+    simulation = build_autonomous_image_execution_simulation(
+        image_execution_plan_v2=build_image_execution_plan_v2()
+    )
+    serialized_simulation = json.dumps(simulation)
+
+    assert '"execution_allowed": true' not in serialized_simulation
+    assert '"real_execution_allowed": true' not in serialized_simulation
+    assert '"safe_to_execute": true' not in serialized_simulation
+    assert '"simulated_only": false' not in serialized_simulation
+    assert "operator_authorization_required" not in serialized_simulation
+    assert "operator_review_required" not in serialized_simulation
+    assert "requires_human_review" not in serialized_simulation
 
 
 def test_contract_classes_are_independently_callable():

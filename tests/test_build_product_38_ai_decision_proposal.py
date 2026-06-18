@@ -16,6 +16,7 @@ from tools.build_product_38_ai_decision_proposal import (
     evaluate_product_38_auto_approval,
     build_local_sell_price_proposal,
     build_product_38_guarded_dry_run_package,
+    build_product_38_autonomous_image_execution_simulation,
     build_product_38_image_adapter_readiness_check,
     build_product_38_image_autonomous_execution_policy,
     build_product_38_image_execution_plan_v2,
@@ -1820,6 +1821,54 @@ def test_product_38_image_autonomous_execution_policy_handles_missing_inputs_saf
     assert "operator_authorization_required" not in policy
     assert "operator_review_required" not in policy
     assert "requires_human_review" not in policy
+
+
+def test_product_38_proposal_surfaces_autonomous_image_execution_simulation(tmp_path):
+    """Surface simulated-only autonomous image execution without routine human authorization."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    simulation = proposal["autonomous_image_execution_simulation"]
+
+    assert simulation["version"] == "autonomous_image_execution_simulation_v1"
+    assert simulation["status"] == "SIMULATED_ONLY"
+    assert simulation["execution_allowed"] is False
+    assert simulation["real_execution_allowed"] is False
+    assert simulation["safe_to_execute"] is False
+    assert simulation["autonomous_mode"] is True
+    assert simulation["human_intervention_required"] is False
+    assert simulation["human_intervention_mode"] == "exception_only"
+    assert simulation["simulated_steps"]
+    assert all(step["execution_allowed"] is False for step in simulation["simulated_steps"])
+    assert all(step["real_execution_allowed"] is False for step in simulation["simulated_steps"])
+    assert all(step["safe_to_execute"] is False for step in simulation["simulated_steps"])
+    assert all(step["simulated_only"] is True for step in simulation["simulated_steps"])
+    assert simulation["simulation_blockers"]
+    assert simulation["next_machine_action"] == "prepare_exception_only_execution_gate"
+    assert "operator_authorization_required" not in simulation
+    assert "operator_review_required" not in simulation
+    assert "requires_human_review" not in simulation
+
+
+def test_product_38_autonomous_image_execution_simulation_handles_missing_inputs_safely():
+    """Missing Product 38 image execution inputs keep simulation blocked and safe."""
+    simulation = build_product_38_autonomous_image_execution_simulation({})
+
+    assert simulation["version"] == "autonomous_image_execution_simulation_v1"
+    assert simulation["status"] == "SIMULATED_ONLY"
+    assert simulation["execution_allowed"] is False
+    assert simulation["real_execution_allowed"] is False
+    assert simulation["safe_to_execute"] is False
+    assert simulation["human_intervention_required"] is False
+    assert simulation["human_intervention_mode"] == "exception_only"
+    assert simulation["simulated_steps"] == []
+    assert "image_execution_plan_v2_missing_or_incomplete" in simulation["simulation_blockers"]
+    assert "operator_authorization_required" not in simulation
+    assert "operator_review_required" not in simulation
+    assert "requires_human_review" not in simulation
 
 
 # Tests for build_product_38_operator_review_export

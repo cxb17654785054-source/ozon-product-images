@@ -449,3 +449,67 @@ def build_image_autonomous_execution_policy(
         "exception_triggers": exception_triggers,
         "next_machine_action": "prepare_autonomous_image_execution_simulation",
     }
+
+
+def build_autonomous_image_execution_simulation(
+    image_execution_plan_v2: dict | None = None,
+    dry_run_package: dict | None = None,
+    autonomous_execution_policy: dict | None = None,
+) -> dict:
+    """Build a simulated-only autonomous image execution report."""
+    image_execution_plan_v2 = image_execution_plan_v2 or {}
+    dry_run_package = dry_run_package or {}
+    autonomous_execution_policy = autonomous_execution_policy or {}
+
+    execution_sequence = image_execution_plan_v2.get("execution_sequence")
+    if not isinstance(execution_sequence, list):
+        execution_sequence = []
+    dry_run_steps = [
+        step
+        for step in dry_run_package.get("planned_execution_steps") or []
+        if isinstance(step, dict)
+    ]
+    dry_run_steps_by_stage = {step.get("stage"): step for step in dry_run_steps}
+
+    simulated_steps = []
+    for step_index, stage in enumerate(execution_sequence, start=1):
+        if not isinstance(stage, dict):
+            continue
+        dry_run_step = dry_run_steps_by_stage.get(stage.get("stage"), {})
+        simulated_steps.append(
+            {
+                "step_index": step_index,
+                "stage": stage.get("stage"),
+                "status": "SIMULATED_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "simulated_only": True,
+                "source_plan_status": stage.get("status"),
+                "source_dry_run_status": dry_run_step.get("status"),
+            }
+        )
+
+    simulation_blockers = []
+    simulation_blockers.extend(image_execution_plan_v2.get("blocked_execution_reasons") or [])
+    simulation_blockers.extend(dry_run_package.get("blocked_execution_reasons") or [])
+    simulation_blockers.extend(autonomous_execution_policy.get("blocked_execution_reasons") or [])
+    if not simulated_steps:
+        simulation_blockers.append("image_execution_plan_v2_missing_or_incomplete")
+    simulation_blockers = list(dict.fromkeys(simulation_blockers))
+    if not simulation_blockers:
+        simulation_blockers = ["real_execution_disabled_in_simulation"]
+
+    return {
+        "version": "autonomous_image_execution_simulation_v1",
+        "status": "SIMULATED_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "autonomous_mode": bool(autonomous_execution_policy.get("autonomous_mode", True)),
+        "human_intervention_required": False,
+        "human_intervention_mode": "exception_only",
+        "simulated_steps": simulated_steps,
+        "simulation_blockers": simulation_blockers,
+        "next_machine_action": "prepare_exception_only_execution_gate",
+    }
