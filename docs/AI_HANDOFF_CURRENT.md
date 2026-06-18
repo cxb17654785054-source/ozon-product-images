@@ -89,6 +89,37 @@ Commit `98d851e feat: add goal image mvp phase boundary report` 已落地 `goal_
 
 Daily workflow 只 passthrough/sanitize Product 38 proposal 中的 `goal_image_mvp_phase_boundary_report`，不 recompute、不运行 real preflight、不读/处理真实图片、不调用 OCR/vision/provider/API、不写 DB、不执行 Ozon 操作。
 
+### Mock Adapter Validation Report（2026-06-19）
+
+Commit `8d65af5 feat: surface mock adapter validation in product 38 proposal` 已将 `mock_image_adapter_validation_report` 接入 Product 38 proposal。
+
+字段：
+- `proposal["mock_image_adapter_validation_report"]`，来自 `build_mock_image_adapter_validation_report()`
+
+Contract-only readiness field：
+- `validated_adapter_count=6`
+- `failed_adapter_count=0`
+- `failed_adapters=[]`
+- `ready_for_mock_adapter_validation=True`
+- `ready_for_real_execution=False`
+
+False 语义保持：
+- `execution_allowed=False`
+- `real_execution_allowed=False`
+- `provider_execution_allowed=False`
+- `image_file_read_allowed=False`
+- `human_intervention_required=False`
+
+Daily workflow 仍未接入；若接入，只能 passthrough + sanitize，不能 recompute、不能放行。
+
+真实 adapter implementation 未开始；需要明确授权 + 第二道安全 gate 才能进入。
+
+禁止：
+- 真实图片读取/处理/生成
+- OCR / vision / AI / provider / 外部 API
+- DB 读写
+- Ozon/API 写操作
+
 ---
 
 ## Product 38 当前定位
