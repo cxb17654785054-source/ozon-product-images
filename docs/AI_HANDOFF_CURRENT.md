@@ -179,6 +179,49 @@ Daily sanitize 强制 false：
 
 Real adapter implementation 未开始；real image execution 禁止；未触碰真实图片 / OCR / vision / provider / DB / Ozon/API；未新增常规人工 review 主流程。
 
+### Real Adapter Implementation Authorization Plan（2026-06-19）
+
+新增纯 planning-only 授权规划 report：明确 real adapter implementation 未授权、real image execution 禁止、未来实现需要哪些单独授权。
+
+新增字段：
+- `proposal["real_adapter_implementation_authorization_plan"]`，来自 `build_real_adapter_implementation_authorization_plan(...)`
+
+Daily passthrough 路径（来源 proposal，不重算）：
+- `readiness_overview["real_adapter_implementation_authorization_plan"]`
+- `report["summary"]["real_adapter_implementation_authorization_plan"]`
+- `report["real_adapter_implementation_authorization_plan"]`
+- `candidate_queue["candidate_queue"][0]["real_adapter_implementation_authorization_plan"]`
+
+State：
+- `version=real_adapter_implementation_authorization_plan_v1`
+- `status=REAL_ADAPTER_IMPLEMENTATION_NOT_AUTHORIZED`
+- `mock_contract_chain_closed=True`
+- `mock_validation_passed=True`
+- `ready_for_real_adapter_implementation_planning=True`
+- `ready_for_real_adapter_implementation=False`
+- `ready_for_real_execution=False`
+
+Daily sanitize 强制 false：
+- `execution_allowed=False`
+- `real_execution_allowed=False`
+- `provider_execution_allowed=False`
+- `image_file_read_allowed=False`
+- `human_intervention_required=False`
+- `real_adapter_implementation_allowed=False`
+- `implementation_started=False`
+- `real_adapter_code_created=False`
+
+授权路径：
+- `authorization_required_before_implementation` 包含：`real_adapter_implementation`、`image_file_read`、`provider_or_local_tool_selection`、`per_adapter_execution_scope`、`test_fixture_policy`、`rollback_policy`
+
+adapter 候选：
+- `background_removal`、`template_renderer`、`ocr`、`translation`、`inpainting`、`safety_validator`（均 `implementation_status=NOT_STARTED`、`implementation_allowed=False`、`execution_allowed=False`）
+
+blocked_until_authorized：
+- `real_image_file_read`、`real_image_processing`、`ocr_execution`、`vision_execution`、`provider_execution`、`external_api_execution`、`real_adapter_runtime_execution`
+
+Real adapter implementation 未开始；real image execution 禁止；未触碰真实图片 / OCR / vision / provider / DB / Ozon/API；未新增常规人工 review 主流程。
+
 ---
 
 ## Product 38 当前定位
