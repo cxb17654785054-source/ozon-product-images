@@ -3,6 +3,7 @@ import json
 from app.services.image_localization import (
     build_cjk_text_detection_plan,
     build_image_localization_plan,
+    build_localized_image_quality_check_plan,
     build_translation_replacement_plan,
     classify_image_roles,
 )
@@ -100,6 +101,8 @@ def test_image_localization_plan_is_pure_planning_schema():
     assert plan["cjk_text_detection_plan"]["execution_allowed"] is False
     assert plan["translation_replacement_plan"]["status"] == "PLANNED_ONLY"
     assert plan["translation_replacement_plan"]["execution_allowed"] is False
+    assert plan["localized_image_quality_check_plan"]["status"] == "PLANNED_ONLY"
+    assert plan["localized_image_quality_check_plan"]["execution_allowed"] is False
     assert plan["tool_contracts"]["ocr"]["execution_allowed"] is False
     assert plan["tool_contracts"]["translation"]["execution_allowed"] is False
     assert "write_artifact" in serialized_plan
@@ -183,6 +186,44 @@ def test_translation_replacement_plan_is_non_executable_schema():
     assert plan["safety_guards"]["translation_api_blocked"] is True
     assert plan["safety_guards"]["image_file_read_blocked"] is True
     assert plan["safety_guards"]["image_processing_blocked"] is True
+    assert plan["safety_guards"]["artifact_write_blocked"] is True
+
+
+def test_localized_image_quality_check_plan_is_non_executable_schema():
+    product_context = {
+        "product_id": 38,
+        "selected_images": [
+            {"path": "images/hero.jpg"},
+            {"path": "images/localized-detail-plan.jpg"},
+        ],
+    }
+
+    plan = build_localized_image_quality_check_plan(product_context)
+
+    assert plan["version"] == "localized_image_quality_check_plan_v1"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["quality_check_steps"] == [
+        "check_no_cjk_text_remaining",
+        "check_russian_text_fit",
+        "check_text_readability",
+        "check_product_visibility",
+        "check_ozon_image_rule_alignment",
+    ]
+    assert set(plan["quality_result_schema"]) >= {
+        "image_id",
+        "contains_cjk_after",
+        "russian_text_overflow",
+        "readability_score",
+        "product_visibility_ok",
+        "ozon_rule_alignment_status",
+        "needs_rework",
+        "review_reasons",
+    }
+    assert plan["safety_guards"]["image_file_read_blocked"] is True
+    assert plan["safety_guards"]["ocr_execution_blocked"] is True
+    assert plan["safety_guards"]["vision_blocked"] is True
+    assert plan["safety_guards"]["external_api_blocked"] is True
     assert plan["safety_guards"]["artifact_write_blocked"] is True
 
 
