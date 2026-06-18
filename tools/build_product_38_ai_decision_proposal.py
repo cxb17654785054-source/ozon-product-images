@@ -36,6 +36,7 @@ from app.services.image_tool_adapters import (
     build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
+    build_mock_image_adapter_validation_report,
     build_real_adapter_implementation_authorization_gate,
     build_listing_image_payload_schema,
 )
@@ -1257,6 +1258,9 @@ def build_proposal(
     )
     proposal["goal_image_mvp_phase_boundary_report"] = (
         build_product_38_goal_image_mvp_phase_boundary_report(proposal)
+    )
+    proposal["mock_image_adapter_validation_report"] = (
+        build_mock_image_adapter_validation_report()
     )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 

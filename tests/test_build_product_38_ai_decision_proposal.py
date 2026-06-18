@@ -133,6 +133,30 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert automation_summary["ready_for_real_image_execution"] is False
     assert automation_summary["human_intervention_required"] is False
     assert automation_summary["human_intervention_reasons"] == []
+    mock_validation = proposal["mock_image_adapter_validation_report"]
+    assert mock_validation["version"] == "mock_image_adapter_validation_report_v1"
+    assert mock_validation["execution_allowed"] is False
+    assert mock_validation["real_execution_allowed"] is False
+    assert mock_validation["provider_execution_allowed"] is False
+    assert mock_validation["image_file_read_allowed"] is False
+    assert mock_validation["human_intervention_required"] is False
+    assert mock_validation["validated_adapter_count"] == 6
+    assert mock_validation["failed_adapter_count"] == 0
+    assert mock_validation["failed_adapters"] == []
+    assert set(mock_validation["validated_adapters"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+    assert mock_validation["validation_summary"]["ready_for_mock_adapter_validation"] is True
+    assert mock_validation["validation_summary"]["ready_for_real_execution"] is False
+    assert '"execution_allowed": true' not in serialized_proposal
+    assert '"real_execution_allowed": true' not in serialized_proposal
+    assert '"provider_execution_allowed": true' not in serialized_proposal
+    assert '"image_file_read_allowed": true' not in serialized_proposal
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
