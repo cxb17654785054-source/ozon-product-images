@@ -904,6 +904,60 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "downstream_consumers": ["daily_ozon_workflow"],
                 "next_machine_action": "prepare_listing_image_payload_schema",
             },
+            "listing_image_payload_schema": {
+                "version": "listing_image_payload_schema_v1",
+                "status": "SCHEMA_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "payload_write_allowed": False,
+                "source_manifest_version": "image_output_manifest_schema_v1",
+                "source_manifest_status": "SCHEMA_ONLY",
+                "required_payload_sections": [
+                    "primary_image",
+                    "gallery_images",
+                    "localized_images",
+                    "quality_evidence",
+                    "ozon_rule_check_evidence",
+                ],
+                "payload_schema": {
+                    "primary_image": {
+                        "source_section": "main_images",
+                        "source_contract": "main_image_generation_result",
+                        "payload_write_allowed": False,
+                        "required_fields": ["product_id", "generated_main_image_id"],
+                    },
+                    "gallery_images": {
+                        "source_section": "upload_ready_images",
+                        "source_contract": "final_upload_ready_images_manifest",
+                        "payload_write_allowed": False,
+                        "required_fields": ["product_id", "upload_ready_images"],
+                    },
+                    "localized_images": {
+                        "source_section": "localized_images",
+                        "source_contract": "localized_images_manifest",
+                        "payload_write_allowed": False,
+                        "required_fields": ["product_id", "localized_image_items"],
+                    },
+                    "quality_evidence": {
+                        "source_section": "quality_reports",
+                        "source_contract": "localized_image_quality_report",
+                        "payload_write_allowed": False,
+                        "required_fields": ["product_id", "quality_checks"],
+                    },
+                    "ozon_rule_check_evidence": {
+                        "source_section": "ozon_rule_check_results",
+                        "source_contract": "ozon_main_image_rule_check_result",
+                        "payload_write_allowed": False,
+                        "required_fields": ["product_id", "rule_checks"],
+                    },
+                },
+                "downstream_consumers": [
+                    "listing_preflight",
+                    "guarded_dry_run_package",
+                    "future_ozon_upload_payload",
+                ],
+                "next_machine_action": "prepare_image_payload_preflight_check",
+            },
         },
     )
 
@@ -1300,6 +1354,52 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["image_output_manifest_schema"]
         == image_output_manifest_schema
+    )
+    listing_image_payload_schema = saved_report["summary"][
+        "listing_image_payload_schema"
+    ]
+    serialized_listing_payload_schema = json.dumps(
+        listing_image_payload_schema, ensure_ascii=False
+    )
+    assert listing_image_payload_schema == overview["listing_image_payload_schema"]
+    assert (
+        listing_image_payload_schema["version"] == "listing_image_payload_schema_v1"
+    )
+    assert listing_image_payload_schema["status"] == "SCHEMA_ONLY"
+    assert listing_image_payload_schema["execution_allowed"] is False
+    assert listing_image_payload_schema["real_execution_allowed"] is False
+    assert listing_image_payload_schema["payload_write_allowed"] is False
+    assert listing_image_payload_schema["required_payload_sections"] == [
+        "primary_image",
+        "gallery_images",
+        "localized_images",
+        "quality_evidence",
+        "ozon_rule_check_evidence",
+    ]
+    assert set(listing_image_payload_schema["payload_schema"]) >= set(
+        listing_image_payload_schema["required_payload_sections"]
+    )
+    assert all(
+        section_schema["payload_write_allowed"] is False
+        for section_schema in listing_image_payload_schema["payload_schema"].values()
+    )
+    assert (
+        listing_image_payload_schema["next_machine_action"]
+        == "prepare_image_payload_preflight_check"
+    )
+    assert '"execution_allowed": true' not in serialized_listing_payload_schema
+    assert '"real_execution_allowed": true' not in serialized_listing_payload_schema
+    assert '"payload_write_allowed": true' not in serialized_listing_payload_schema
+    assert "operator_authorization_required" not in serialized_listing_payload_schema
+    assert "operator_review_required" not in serialized_listing_payload_schema
+    assert "requires_human_review" not in serialized_listing_payload_schema
+    assert (
+        candidate_queue["candidate_queue"][0]["listing_image_payload_schema"]
+        == listing_image_payload_schema
+    )
+    assert (
+        saved_report["listing_image_payload_schema"]
+        == listing_image_payload_schema
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

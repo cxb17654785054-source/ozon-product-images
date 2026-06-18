@@ -28,6 +28,7 @@ from app.services.image_tool_adapters import (
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
     build_image_real_execution_dry_run_package,
+    build_listing_image_payload_schema,
 )
 from app.services.main_image_generator import build_template_main_image_generation_plan
 
@@ -1218,6 +1219,9 @@ def build_proposal(
     proposal["image_output_manifest_schema"] = build_product_38_image_output_manifest_schema(
         proposal
     )
+    proposal["listing_image_payload_schema"] = build_product_38_listing_image_payload_schema(
+        proposal
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1931,6 +1935,14 @@ def build_product_38_image_output_manifest_schema(proposal_or_payload: dict) -> 
     if not isinstance(contracts, dict):
         contracts = None
     return build_image_output_manifest_schema(contracts)
+
+
+def build_product_38_listing_image_payload_schema(proposal_or_payload: dict) -> dict:
+    """Build Product 38 Listing Image Payload Schema v1 without writing payloads."""
+    manifest_schema = proposal_or_payload.get("image_output_manifest_schema")
+    if not isinstance(manifest_schema, dict):
+        manifest_schema = None
+    return build_listing_image_payload_schema(manifest_schema)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

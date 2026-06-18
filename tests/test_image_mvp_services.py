@@ -24,6 +24,7 @@ from app.services.image_tool_adapters import (
     build_image_output_manifest_schema,
     build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
+    build_listing_image_payload_schema,
 )
 from app.services.main_image_generator import (
     build_main_image_meta_schema,
@@ -1393,4 +1394,101 @@ def test_build_image_output_manifest_schema_handles_missing_contracts_safely():
     assert all(
         section_schema["write_allowed"] is False
         for section_schema in manifest_schema["manifest_schema"].values()
+    )
+
+
+def test_build_listing_image_payload_schema_defines_schema_only_payload():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    serialized = json.dumps(listing_payload_schema, ensure_ascii=False)
+
+    assert listing_payload_schema["version"] == "listing_image_payload_schema_v1"
+    assert listing_payload_schema["status"] == "SCHEMA_ONLY"
+    assert listing_payload_schema["execution_allowed"] is False
+    assert listing_payload_schema["real_execution_allowed"] is False
+    assert listing_payload_schema["payload_write_allowed"] is False
+    assert (
+        listing_payload_schema["source_manifest_version"]
+        == "image_output_manifest_schema_v1"
+    )
+    assert listing_payload_schema["required_payload_sections"] == [
+        "primary_image",
+        "gallery_images",
+        "localized_images",
+        "quality_evidence",
+        "ozon_rule_check_evidence",
+    ]
+    assert set(listing_payload_schema["payload_schema"]) >= set(
+        listing_payload_schema["required_payload_sections"]
+    )
+    assert (
+        listing_payload_schema["payload_schema"]["primary_image"]["source_section"]
+        == "main_images"
+    )
+    assert (
+        listing_payload_schema["payload_schema"]["gallery_images"]["source_section"]
+        == "upload_ready_images"
+    )
+    assert (
+        listing_payload_schema["payload_schema"]["localized_images"]["source_section"]
+        == "localized_images"
+    )
+    assert (
+        listing_payload_schema["payload_schema"]["quality_evidence"]["source_section"]
+        == "quality_reports"
+    )
+    assert (
+        listing_payload_schema["payload_schema"]["ozon_rule_check_evidence"][
+            "source_section"
+        ]
+        == "ozon_rule_check_results"
+    )
+    assert all(
+        section_schema["payload_write_allowed"] is False
+        for section_schema in listing_payload_schema["payload_schema"].values()
+    )
+    assert listing_payload_schema["downstream_consumers"] == [
+        "listing_preflight",
+        "guarded_dry_run_package",
+        "future_ozon_upload_payload",
+    ]
+    assert (
+        listing_payload_schema["next_machine_action"]
+        == "prepare_image_payload_preflight_check"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+
+
+def test_build_listing_image_payload_schema_handles_missing_manifest_safely():
+    listing_payload_schema = build_listing_image_payload_schema()
+
+    assert listing_payload_schema["version"] == "listing_image_payload_schema_v1"
+    assert listing_payload_schema["status"] == "SCHEMA_ONLY"
+    assert listing_payload_schema["execution_allowed"] is False
+    assert listing_payload_schema["real_execution_allowed"] is False
+    assert listing_payload_schema["payload_write_allowed"] is False
+    assert listing_payload_schema["source_manifest_version"] is None
+    assert listing_payload_schema["source_manifest_status"] is None
+    assert listing_payload_schema["required_payload_sections"] == [
+        "primary_image",
+        "gallery_images",
+        "localized_images",
+        "quality_evidence",
+        "ozon_rule_check_evidence",
+    ]
+    assert all(
+        section_schema["payload_write_allowed"] is False
+        for section_schema in listing_payload_schema["payload_schema"].values()
     )

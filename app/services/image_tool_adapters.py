@@ -856,3 +856,73 @@ def build_image_output_manifest_schema(
         "downstream_consumers": sorted(set(downstream_consumers)),
         "next_machine_action": "prepare_listing_image_payload_schema",
     }
+
+
+def build_listing_image_payload_schema(
+    image_output_manifest_schema: dict | None = None,
+) -> dict:
+    """Define the future Listing Image Payload Schema v1 without allowing writes.
+
+    This is a SCHEMA_ONLY contract that names every image-related field a future
+    listing preflight, guarded dry-run package, or Ozon upload payload would need
+    to consume. It does not read images, does not call providers, does not write
+    any artifact, and never enables execution.
+    """
+    manifest_schema_input = (
+        image_output_manifest_schema
+        if isinstance(image_output_manifest_schema, dict)
+        else {}
+    )
+
+    section_contract_sources = {
+        "primary_image": "main_images",
+        "gallery_images": "upload_ready_images",
+        "localized_images": "localized_images",
+        "quality_evidence": "quality_reports",
+        "ozon_rule_check_evidence": "ozon_rule_check_results",
+    }
+
+    payload_schema: dict[str, dict] = {}
+    for payload_section, source_section in section_contract_sources.items():
+        section_contract = manifest_schema_input.get("manifest_schema", {}).get(
+            source_section, {}
+        )
+        payload_schema[payload_section] = {
+            "source_section": source_section,
+            "source_contract": section_contract.get("source_contract"),
+            "status": "SCHEMA_ONLY",
+            "payload_write_allowed": False,
+            "required_fields": list(section_contract.get("required_fields") or []),
+            "expected_path_pattern": section_contract.get("expected_path_pattern"),
+            "downstream_consumers": [
+                consumer
+                for consumer in section_contract.get("downstream_consumers") or []
+                if isinstance(consumer, str)
+            ],
+        }
+
+    required_payload_sections = [
+        "primary_image",
+        "gallery_images",
+        "localized_images",
+        "quality_evidence",
+        "ozon_rule_check_evidence",
+    ]
+
+    return {
+        "version": "listing_image_payload_schema_v1",
+        "status": "SCHEMA_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "source_manifest_version": manifest_schema_input.get("version"),
+        "source_manifest_status": manifest_schema_input.get("status"),
+        "payload_schema": payload_schema,
+        "required_payload_sections": required_payload_sections,
+        "downstream_consumers": [
+            "listing_preflight",
+            "guarded_dry_run_package",
+            "future_ozon_upload_payload",
+        ],
+        "next_machine_action": "prepare_image_payload_preflight_check",
+    }

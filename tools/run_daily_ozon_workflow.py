@@ -608,6 +608,40 @@ def _build_image_output_manifest_schema(proposal: dict[str, Any]) -> dict[str, A
     }
 
 
+def _build_listing_image_payload_schema(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    listing_payload_schema = proposal.get("listing_image_payload_schema")
+    if not isinstance(listing_payload_schema, dict):
+        return {}
+    sanitized_payload_sections = {}
+    for section_name, section_schema in (
+        listing_payload_schema.get("payload_schema") or {}
+    ).items():
+        if not isinstance(section_name, str) or not isinstance(section_schema, dict):
+            continue
+        sanitized_section = dict(section_schema)
+        sanitized_section["payload_write_allowed"] = False
+        sanitized_payload_sections[section_name] = sanitized_section
+    return {
+        "version": listing_payload_schema.get("version"),
+        "status": listing_payload_schema.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "payload_write_allowed": False,
+        "source_manifest_version": listing_payload_schema.get("source_manifest_version"),
+        "source_manifest_status": listing_payload_schema.get("source_manifest_status"),
+        "payload_schema": sanitized_payload_sections,
+        "required_payload_sections": list(
+            listing_payload_schema.get("required_payload_sections") or []
+        ),
+        "downstream_consumers": list(
+            listing_payload_schema.get("downstream_consumers") or []
+        ),
+        "next_machine_action": listing_payload_schema.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -725,6 +759,7 @@ def _build_product_readiness_overview(
     autonomous_image_execution_manifest = _build_autonomous_image_execution_manifest(ai_decision_proposal)
     image_output_artifact_contracts = _build_image_output_artifact_contracts(ai_decision_proposal)
     image_output_manifest_schema = _build_image_output_manifest_schema(ai_decision_proposal)
+    listing_image_payload_schema = _build_listing_image_payload_schema(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -837,6 +872,7 @@ def _build_product_readiness_overview(
         "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "image_output_artifact_contracts": image_output_artifact_contracts,
         "image_output_manifest_schema": image_output_manifest_schema,
+        "listing_image_payload_schema": listing_image_payload_schema,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -943,6 +979,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_output_manifest_schema = readiness_overview.get("image_output_manifest_schema")
     if not isinstance(image_output_manifest_schema, dict):
         image_output_manifest_schema = {}
+    listing_image_payload_schema = readiness_overview.get("listing_image_payload_schema")
+    if not isinstance(listing_image_payload_schema, dict):
+        listing_image_payload_schema = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -969,6 +1008,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "image_output_artifact_contracts": image_output_artifact_contracts,
             "image_output_manifest_schema": image_output_manifest_schema,
+            "listing_image_payload_schema": listing_image_payload_schema,
             "blockers": blockers,
         }
     ]
@@ -1033,6 +1073,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
             "image_output_artifact_contracts": image_output_artifact_contracts,
             "image_output_manifest_schema": image_output_manifest_schema,
+            "listing_image_payload_schema": listing_image_payload_schema,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1051,6 +1092,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "autonomous_image_execution_manifest": autonomous_image_execution_manifest,
         "image_output_artifact_contracts": image_output_artifact_contracts,
         "image_output_manifest_schema": image_output_manifest_schema,
+        "listing_image_payload_schema": listing_image_payload_schema,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,
