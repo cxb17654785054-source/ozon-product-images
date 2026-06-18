@@ -338,6 +338,25 @@ def _build_image_execution_readiness_gate_status(proposal: dict[str, Any]) -> di
     }
 
 
+def _build_image_mvp_automation_gap_routing(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    readiness_summary = proposal.get("image_mvp_automation_readiness_summary")
+    if not isinstance(readiness_summary, dict):
+        return {}
+    routing = readiness_summary.get("automation_gap_routing")
+    if not isinstance(routing, dict):
+        return {}
+    return {
+        "version": routing.get("version"),
+        "routing_mode": routing.get("routing_mode"),
+        "routine_human_review_required": bool(routing.get("routine_human_review_required")),
+        "gap_codes": list(routing.get("gap_codes") or []),
+        "next_machine_action": routing.get("next_machine_action"),
+        "execution_allowed": False,
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -445,6 +464,7 @@ def _build_product_readiness_overview(
         "generation_tasks",
     )
     image_execution_readiness_gate_status = _build_image_execution_readiness_gate_status(ai_decision_proposal)
+    image_mvp_automation_gap_routing = _build_image_mvp_automation_gap_routing(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -547,6 +567,7 @@ def _build_product_readiness_overview(
         "image_localization_plan": image_localization_plan_status,
         "ozon_main_image_generation_plan": ozon_main_image_generation_plan_status,
         "image_execution_readiness_gate": image_execution_readiness_gate_status,
+        "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -623,6 +644,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_execution_readiness_gate = readiness_overview.get("image_execution_readiness_gate")
     if not isinstance(image_execution_readiness_gate, dict):
         image_execution_readiness_gate = {}
+    image_mvp_automation_gap_routing = readiness_overview.get("image_mvp_automation_gap_routing")
+    if not isinstance(image_mvp_automation_gap_routing, dict):
+        image_mvp_automation_gap_routing = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -639,6 +663,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_localization_plan": image_localization_plan,
             "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
             "image_execution_readiness_gate": image_execution_readiness_gate,
+            "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
             "blockers": blockers,
         }
     ]
@@ -693,6 +718,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_localization_plan": image_localization_plan,
             "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
             "image_execution_readiness_gate": image_execution_readiness_gate,
+            "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -701,6 +727,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "image_localization_plan": image_localization_plan,
         "ozon_main_image_generation_plan": ozon_main_image_generation_plan,
         "image_execution_readiness_gate": image_execution_readiness_gate,
+        "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

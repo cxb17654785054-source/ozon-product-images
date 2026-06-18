@@ -539,6 +539,28 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "artifact_write_authorization",
                 ],
             },
+            "image_mvp_automation_readiness_summary": {
+                "version": "image_mvp_automation_readiness_summary_v1",
+                "execution_allowed": False,
+                "human_intervention_required": False,
+                "human_intervention_reasons": [],
+                "automation_gap_routing": {
+                    "version": "image_mvp_automation_gap_routing_v1",
+                    "routing_mode": "exception_only",
+                    "routine_human_review_required": False,
+                    "gap_codes": [
+                        "image_input_missing",
+                        "translation_adapter_missing",
+                        "replacement_adapter_missing",
+                        "quality_check_adapter_missing",
+                        "main_image_generation_adapter_missing",
+                        "ozon_rule_check_adapter_missing",
+                        "real_execution_still_forbidden",
+                    ],
+                    "next_machine_action": "prepare_image_input_adapter",
+                    "execution_allowed": False,
+                },
+            },
         },
     )
 
@@ -612,6 +634,21 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert candidate_queue["candidate_queue"][0]["image_localization_plan"] == image_localization_plan
     assert candidate_queue["candidate_queue"][0]["ozon_main_image_generation_plan"] == ozon_main_image_generation_plan
     assert candidate_queue["candidate_queue"][0]["image_execution_readiness_gate"] == image_execution_readiness_gate
+    image_mvp_automation_gap_routing = saved_report["summary"]["image_mvp_automation_gap_routing"]
+    assert image_mvp_automation_gap_routing == overview["image_mvp_automation_gap_routing"]
+    assert image_mvp_automation_gap_routing["version"] == "image_mvp_automation_gap_routing_v1"
+    assert image_mvp_automation_gap_routing["routing_mode"] == "exception_only"
+    assert image_mvp_automation_gap_routing["routine_human_review_required"] is False
+    assert image_mvp_automation_gap_routing["gap_codes"]
+    assert image_mvp_automation_gap_routing["next_machine_action"]
+    assert image_mvp_automation_gap_routing["execution_allowed"] is False
+    assert "operator_review_required" not in image_mvp_automation_gap_routing
+    assert "requires_human_review" not in image_mvp_automation_gap_routing
+    serialized_image_routing = json.dumps(image_mvp_automation_gap_routing, ensure_ascii=False)
+    assert "operator_review_required" not in serialized_image_routing
+    assert "requires_human_review" not in serialized_image_routing
+    assert candidate_queue["candidate_queue"][0]["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
+    assert saved_report["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
