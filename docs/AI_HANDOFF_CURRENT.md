@@ -120,6 +120,34 @@ Daily workflow 仍未接入；若接入，只能 passthrough + sanitize，不能
 - DB 读写
 - Ozon/API 写操作
 
+### Mock Adapter Validation Daily Integration（2026-06-19）
+
+Daily workflow 已接入 Product 38 proposal 中的 `mock_image_adapter_validation_report`，来源是 proposal passthrough，不在 daily 内重算 builder。
+
+新增字段路径：
+- `readiness_overview["mock_image_adapter_validation_report"]`
+- `report["summary"]["mock_image_adapter_validation_report"]`
+- `report["mock_image_adapter_validation_report"]`
+- `candidate_queue["candidate_queue"][0]["mock_image_adapter_validation_report"]`
+
+Daily sanitize 强制保持 false：
+- `execution_allowed=False`
+- `real_execution_allowed=False`
+- `provider_execution_allowed=False`
+- `image_file_read_allowed=False`
+- `human_intervention_required=False`
+- `validation_summary["ready_for_real_execution"]=False`
+
+允许保留 mock readiness：
+- `ready_for_mock_adapter_validation=True`
+- `validated_adapter_count=6`
+- `failed_adapter_count=0`
+- `failed_adapters=[]`
+
+真实 adapter implementation 未开始；real image execution 仍禁止。
+
+本 sprint 未触碰真实图片 / OCR / vision / provider / DB / Ozon/API；未新增常规人工 review 主流程。
+
 ---
 
 ## Product 38 当前定位

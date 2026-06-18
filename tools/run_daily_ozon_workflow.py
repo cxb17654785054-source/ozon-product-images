@@ -942,6 +942,47 @@ def _build_goal_image_mvp_phase_boundary_report(
     }
 
 
+def _build_mock_image_adapter_validation_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough mock adapter validation report from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("mock_image_adapter_validation_report")
+    if not isinstance(report_input, dict):
+        return {}
+    validation_summary = report_input.get("validation_summary")
+    if not isinstance(validation_summary, dict):
+        validation_summary = {}
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "validated_adapter_count": int(report_input.get("validated_adapter_count") or 0),
+        "failed_adapter_count": int(report_input.get("failed_adapter_count") or 0),
+        "validated_adapters": list(report_input.get("validated_adapters") or []),
+        "failed_adapters": list(report_input.get("failed_adapters") or []),
+        "validation_summary": {
+            "all_adapters_have_boundary_contracts": (
+                validation_summary.get("all_adapters_have_boundary_contracts") is True
+            ),
+            "all_adapters_have_output_sample_contracts": (
+                validation_summary.get("all_adapters_have_output_sample_contracts") is True
+            ),
+            "ready_for_mock_adapter_validation": (
+                validation_summary.get("ready_for_mock_adapter_validation") is True
+            ),
+            "ready_for_real_execution": False,
+        },
+        "real_execution_blockers": list(report_input.get("real_execution_blockers") or []),
+        "blocked_capabilities": list(report_input.get("blocked_capabilities") or []),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1085,6 +1126,9 @@ def _build_product_readiness_overview(
     goal_image_mvp_phase_boundary_report = (
         _build_goal_image_mvp_phase_boundary_report(ai_decision_proposal)
     )
+    mock_image_adapter_validation_report = (
+        _build_mock_image_adapter_validation_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1211,6 +1255,7 @@ def _build_product_readiness_overview(
             real_adapter_implementation_authorization_gate
         ),
         "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
+        "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1361,6 +1406,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(goal_image_mvp_phase_boundary_report, dict):
         goal_image_mvp_phase_boundary_report = {}
+    mock_image_adapter_validation_report = readiness_overview.get(
+        "mock_image_adapter_validation_report"
+    )
+    if not isinstance(mock_image_adapter_validation_report, dict):
+        mock_image_adapter_validation_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1402,6 +1452,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "goal_image_mvp_phase_boundary_report": (
                 goal_image_mvp_phase_boundary_report
+            ),
+            "mock_image_adapter_validation_report": (
+                mock_image_adapter_validation_report
             ),
             "blockers": blockers,
         }
@@ -1483,6 +1536,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "goal_image_mvp_phase_boundary_report": (
                 goal_image_mvp_phase_boundary_report
             ),
+            "mock_image_adapter_validation_report": (
+                mock_image_adapter_validation_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1515,6 +1571,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             real_adapter_implementation_authorization_gate
         ),
         "goal_image_mvp_phase_boundary_report": goal_image_mvp_phase_boundary_report,
+        "mock_image_adapter_validation_report": mock_image_adapter_validation_report,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

@@ -1389,6 +1389,48 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "real_execution_blocked": False,
                 },
             },
+            "mock_image_adapter_validation_report": {
+                "version": "mock_image_adapter_validation_report_v1",
+                "status": "MOCK_ADAPTER_CONTRACTS_VALIDATED",
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "human_intervention_required": True,
+                "validated_adapter_count": 6,
+                "failed_adapter_count": 0,
+                "validated_adapters": [
+                    "ocr_adapter",
+                    "translation_adapter",
+                    "background_removal_adapter",
+                    "template_renderer_adapter",
+                    "inpainting_adapter",
+                    "artifact_writer_adapter",
+                ],
+                "failed_adapters": [],
+                "validation_summary": {
+                    "all_adapters_have_boundary_contracts": True,
+                    "all_adapters_have_output_sample_contracts": True,
+                    "ready_for_mock_adapter_validation": True,
+                    "ready_for_real_execution": True,
+                },
+                "real_execution_blockers": [
+                    "mock_contract_only",
+                    "real_adapter_implementation_missing",
+                    "explicit_authorization_required",
+                    "second_gate_required_before_provider_execution",
+                ],
+                "blocked_capabilities": [
+                    "real_image_file_read",
+                    "real_image_processing",
+                    "real_ocr",
+                    "real_vision",
+                    "real_provider_call",
+                    "external_api_call",
+                    "db_write",
+                    "ozon_api_write",
+                ],
+            },
         },
     )
 
@@ -2536,6 +2578,38 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         saved_report["goal_image_mvp_phase_boundary_report"]
         == goal_image_mvp_phase_boundary_report
     )
+    # mock_image_adapter_validation_report assertions
+    mock_validation = saved_report["summary"]["mock_image_adapter_validation_report"]
+    assert mock_validation["version"] == "mock_image_adapter_validation_report_v1"
+    assert mock_validation["execution_allowed"] is False
+    assert mock_validation["real_execution_allowed"] is False
+    assert mock_validation["provider_execution_allowed"] is False
+    assert mock_validation["image_file_read_allowed"] is False
+    assert mock_validation["human_intervention_required"] is False
+    assert mock_validation["validated_adapter_count"] == 6
+    assert mock_validation["failed_adapter_count"] == 0
+    assert mock_validation["failed_adapters"] == []
+    assert set(mock_validation["validated_adapters"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+    assert mock_validation["validation_summary"]["ready_for_mock_adapter_validation"] is True
+    assert mock_validation["validation_summary"]["ready_for_real_execution"] is False
+    serialized_mock_validation = json.dumps(mock_validation, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized_mock_validation
+    assert '"real_execution_allowed": true' not in serialized_mock_validation
+    assert '"provider_execution_allowed": true' not in serialized_mock_validation
+    assert '"image_file_read_allowed": true' not in serialized_mock_validation
+    assert (
+        candidate_queue["candidate_queue"][0]["mock_image_adapter_validation_report"]
+        == mock_validation
+    )
+    assert saved_report["mock_image_adapter_validation_report"] == mock_validation
+    assert mock_validation == overview["mock_image_adapter_validation_report"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
