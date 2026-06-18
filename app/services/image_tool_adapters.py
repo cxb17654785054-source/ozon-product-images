@@ -1201,3 +1201,89 @@ def build_image_preflight_integration_check(
         "blocked_reasons": blocked_reasons,
         "next_machine_action": "prepare_image_preflight_compatibility_summary",
     }
+
+
+def build_image_preflight_compatibility_summary(
+    listing_image_payload_schema: dict | None = None,
+    image_payload_preflight_check: dict | None = None,
+    guarded_listing_image_payload_preview: dict | None = None,
+    image_payload_to_preflight_bridge: dict | None = None,
+    image_preflight_integration_check: dict | None = None,
+) -> dict:
+    """Summarize image preflight compatibility from existing schema components."""
+    components = {
+        "listing_image_payload_schema": {
+            "payload": listing_image_payload_schema,
+            "ready_field": None,
+            "expected_status": "SCHEMA_ONLY",
+        },
+        "image_payload_preflight_check": {
+            "payload": image_payload_preflight_check,
+            "ready_field": "preflight_passed",
+            "expected_status": "SCHEMA_CHECK_ONLY",
+        },
+        "guarded_listing_image_payload_preview": {
+            "payload": guarded_listing_image_payload_preview,
+            "ready_field": "preflight_passed",
+            "expected_status": "PREVIEW_ONLY",
+        },
+        "image_payload_to_preflight_bridge": {
+            "payload": image_payload_to_preflight_bridge,
+            "ready_field": "bridge_ready",
+            "expected_status": "BRIDGE_SCHEMA_ONLY",
+        },
+        "image_preflight_integration_check": {
+            "payload": image_preflight_integration_check,
+            "ready_field": "integration_ready",
+            "expected_status": "INTEGRATION_CHECK_ONLY",
+        },
+    }
+
+    component_statuses: dict[str, dict] = {}
+    blocked_reasons: list[str] = []
+    for component_name, component_config in components.items():
+        component_payload = component_config["payload"]
+        if not isinstance(component_payload, dict):
+            component_statuses[component_name] = {
+                "status": "MISSING",
+                "component_ready": False,
+                "blocked_reasons": [f"missing_component:{component_name}"],
+            }
+            blocked_reasons.append(f"missing_component:{component_name}")
+            continue
+
+        component_blocked_reasons = [
+            reason
+            for reason in component_payload.get("blocked_reasons") or []
+            if isinstance(reason, str)
+        ]
+        ready_field = component_config["ready_field"]
+        if ready_field is None:
+            ready_value = component_payload.get("status") == component_config[
+                "expected_status"
+            ]
+        else:
+            ready_value = component_payload.get(ready_field) is True
+        component_ready = bool(ready_value) and not component_blocked_reasons
+        if not component_ready:
+            blocked_reasons.append(f"blocked_component:{component_name}")
+        blocked_reasons.extend(component_blocked_reasons)
+        component_statuses[component_name] = {
+            "version": component_payload.get("version"),
+            "status": component_payload.get("status"),
+            "component_ready": component_ready,
+            "blocked_reasons": component_blocked_reasons,
+        }
+
+    return {
+        "version": "image_preflight_compatibility_summary_v1",
+        "status": "COMPATIBILITY_SUMMARY_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "preflight_execution_allowed": False,
+        "payload_write_allowed": False,
+        "compatibility_ready": not blocked_reasons,
+        "component_statuses": component_statuses,
+        "blocked_reasons": list(dict.fromkeys(blocked_reasons)),
+        "next_machine_action": "prepare_image_mvp_autonomous_readiness_summary",
+    }

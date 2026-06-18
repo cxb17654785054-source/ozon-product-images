@@ -1196,6 +1196,39 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocked_reasons": [],
                 "next_machine_action": "prepare_image_preflight_compatibility_summary",
             },
+            "image_preflight_compatibility_summary": {
+                "version": "image_preflight_compatibility_summary_v1",
+                "status": "COMPATIBILITY_SUMMARY_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "preflight_execution_allowed": False,
+                "payload_write_allowed": False,
+                "compatibility_ready": True,
+                "component_statuses": {
+                    "listing_image_payload_schema": {
+                        "status": "SCHEMA_ONLY",
+                        "component_ready": True,
+                    },
+                    "image_payload_preflight_check": {
+                        "status": "SCHEMA_CHECK_ONLY",
+                        "component_ready": True,
+                    },
+                    "guarded_listing_image_payload_preview": {
+                        "status": "PREVIEW_ONLY",
+                        "component_ready": True,
+                    },
+                    "image_payload_to_preflight_bridge": {
+                        "status": "BRIDGE_SCHEMA_ONLY",
+                        "component_ready": True,
+                    },
+                    "image_preflight_integration_check": {
+                        "status": "INTEGRATION_CHECK_ONLY",
+                        "component_ready": True,
+                    },
+                },
+                "blocked_reasons": [],
+                "next_machine_action": "prepare_image_mvp_autonomous_readiness_summary",
+            },
         },
     )
 
@@ -1898,6 +1931,87 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         saved_report["image_preflight_integration_check"]
         == image_preflight_integration_check
+    )
+    image_preflight_compatibility_summary = saved_report["summary"][
+        "image_preflight_compatibility_summary"
+    ]
+    serialized_image_preflight_compatibility_summary = json.dumps(
+        image_preflight_compatibility_summary, ensure_ascii=False
+    )
+    assert (
+        image_preflight_compatibility_summary
+        == overview["image_preflight_compatibility_summary"]
+    )
+    assert (
+        image_preflight_compatibility_summary["version"]
+        == "image_preflight_compatibility_summary_v1"
+    )
+    assert (
+        image_preflight_compatibility_summary["status"]
+        == "COMPATIBILITY_SUMMARY_ONLY"
+    )
+    assert image_preflight_compatibility_summary["execution_allowed"] is False
+    assert image_preflight_compatibility_summary["real_execution_allowed"] is False
+    assert (
+        image_preflight_compatibility_summary["preflight_execution_allowed"]
+        is False
+    )
+    assert image_preflight_compatibility_summary["payload_write_allowed"] is False
+    assert image_preflight_compatibility_summary["compatibility_ready"] is True
+    assert image_preflight_compatibility_summary["blocked_reasons"] == []
+    assert set(image_preflight_compatibility_summary["component_statuses"]) == {
+        "listing_image_payload_schema",
+        "image_payload_preflight_check",
+        "guarded_listing_image_payload_preview",
+        "image_payload_to_preflight_bridge",
+        "image_preflight_integration_check",
+    }
+    assert (
+        image_preflight_compatibility_summary["next_machine_action"]
+        == "prepare_image_mvp_autonomous_readiness_summary"
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        '"preflight_execution_allowed": true'
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        '"payload_write_allowed": true'
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        "operator_authorization_required"
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        "operator_review_required"
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        "requires_human_review"
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert "human_review" not in serialized_image_preflight_compatibility_summary
+    assert (
+        "needs_human_decision"
+        not in serialized_image_preflight_compatibility_summary
+    )
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "image_preflight_compatibility_summary"
+        ]
+        == image_preflight_compatibility_summary
+    )
+    assert (
+        saved_report["image_preflight_compatibility_summary"]
+        == image_preflight_compatibility_summary
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

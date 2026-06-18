@@ -26,6 +26,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_localization_plan,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
+    build_product_38_image_preflight_compatibility_summary,
     build_product_38_image_preflight_integration_check,
     build_product_38_image_payload_to_preflight_bridge,
     build_product_38_image_payload_preflight_check,
@@ -2661,3 +2662,79 @@ def test_product_38_image_preflight_integration_check_blocks_failed_bridge():
     assert "missing_payload_section:primary_image" in integration_check[
         "blocked_reasons"
     ]
+
+
+def test_product_38_proposal_surfaces_image_preflight_compatibility_summary(tmp_path):
+    """Surface summary-only image preflight compatibility without execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    summary = proposal["image_preflight_compatibility_summary"]
+    serialized = json.dumps(summary, ensure_ascii=False)
+
+    assert summary["version"] == "image_preflight_compatibility_summary_v1"
+    assert summary["status"] == "COMPATIBILITY_SUMMARY_ONLY"
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["preflight_execution_allowed"] is False
+    assert summary["payload_write_allowed"] is False
+    assert summary["compatibility_ready"] is True
+    assert summary["blocked_reasons"] == []
+    assert set(summary["component_statuses"]) == {
+        "listing_image_payload_schema",
+        "image_payload_preflight_check",
+        "guarded_listing_image_payload_preview",
+        "image_payload_to_preflight_bridge",
+        "image_preflight_integration_check",
+    }
+    assert (
+        summary["next_machine_action"]
+        == "prepare_image_mvp_autonomous_readiness_summary"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"preflight_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_product_38_image_preflight_compatibility_summary_blocks_missing_component():
+    listing_schema = build_product_38_listing_image_payload_schema({})
+    preflight_check = build_product_38_image_payload_preflight_check(
+        {"listing_image_payload_schema": listing_schema}
+    )
+    payload_preview = build_product_38_guarded_listing_image_payload_preview(
+        {
+            "listing_image_payload_schema": listing_schema,
+            "image_payload_preflight_check": preflight_check,
+        }
+    )
+    bridge = build_product_38_image_payload_to_preflight_bridge(
+        {"guarded_listing_image_payload_preview": payload_preview}
+    )
+
+    summary = build_product_38_image_preflight_compatibility_summary(
+        {
+            "listing_image_payload_schema": listing_schema,
+            "image_payload_preflight_check": preflight_check,
+            "guarded_listing_image_payload_preview": payload_preview,
+            "image_payload_to_preflight_bridge": bridge,
+        }
+    )
+
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["preflight_execution_allowed"] is False
+    assert summary["payload_write_allowed"] is False
+    assert summary["compatibility_ready"] is False
+    assert (
+        "missing_component:image_preflight_integration_check"
+        in summary["blocked_reasons"]
+    )

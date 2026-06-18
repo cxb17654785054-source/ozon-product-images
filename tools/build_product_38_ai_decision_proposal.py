@@ -28,6 +28,7 @@ from app.services.image_tool_adapters import (
     build_guarded_listing_image_payload_preview,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_preflight_compatibility_summary,
     build_image_preflight_integration_check,
     build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
@@ -1238,6 +1239,9 @@ def build_proposal(
     proposal["image_preflight_integration_check"] = (
         build_product_38_image_preflight_integration_check(proposal)
     )
+    proposal["image_preflight_compatibility_summary"] = (
+        build_product_38_image_preflight_compatibility_summary(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -2003,6 +2007,34 @@ def build_product_38_image_preflight_integration_check(
     if not isinstance(bridge, dict):
         bridge = None
     return build_image_preflight_integration_check(bridge)
+
+
+def build_product_38_image_preflight_compatibility_summary(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 image preflight compatibility summary without execution."""
+    listing_schema = proposal_or_payload.get("listing_image_payload_schema")
+    if not isinstance(listing_schema, dict):
+        listing_schema = None
+    preflight_check = proposal_or_payload.get("image_payload_preflight_check")
+    if not isinstance(preflight_check, dict):
+        preflight_check = None
+    payload_preview = proposal_or_payload.get("guarded_listing_image_payload_preview")
+    if not isinstance(payload_preview, dict):
+        payload_preview = None
+    bridge = proposal_or_payload.get("image_payload_to_preflight_bridge")
+    if not isinstance(bridge, dict):
+        bridge = None
+    integration_check = proposal_or_payload.get("image_preflight_integration_check")
+    if not isinstance(integration_check, dict):
+        integration_check = None
+    return build_image_preflight_compatibility_summary(
+        listing_schema,
+        preflight_check,
+        payload_preview,
+        bridge,
+        integration_check,
+    )
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

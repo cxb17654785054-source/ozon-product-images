@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
+    build_image_preflight_compatibility_summary,
     build_image_preflight_integration_check,
     build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
@@ -1814,4 +1815,98 @@ def test_build_image_preflight_integration_check_blocks_failed_bridge():
             "preflight_execution_allowed"
         ]
         is False
+    )
+
+
+def test_build_image_preflight_compatibility_summary_passes_ready_components():
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "READY_FOR_AUTONOMOUS_PLANNING",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+    integration_check = build_image_preflight_integration_check(bridge)
+
+    summary = build_image_preflight_compatibility_summary(
+        listing_payload_schema,
+        preflight_check,
+        preview,
+        bridge,
+        integration_check,
+    )
+    serialized = json.dumps(summary, ensure_ascii=False)
+
+    assert summary["version"] == "image_preflight_compatibility_summary_v1"
+    assert summary["status"] == "COMPATIBILITY_SUMMARY_ONLY"
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["preflight_execution_allowed"] is False
+    assert summary["payload_write_allowed"] is False
+    assert summary["compatibility_ready"] is True
+    assert summary["blocked_reasons"] == []
+    assert set(summary["component_statuses"]) == {
+        "listing_image_payload_schema",
+        "image_payload_preflight_check",
+        "guarded_listing_image_payload_preview",
+        "image_payload_to_preflight_bridge",
+        "image_preflight_integration_check",
+    }
+    assert all(
+        component["component_ready"] is True
+        for component in summary["component_statuses"].values()
+    )
+    assert (
+        summary["next_machine_action"]
+        == "prepare_image_mvp_autonomous_readiness_summary"
+    )
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"preflight_execution_allowed": true' not in serialized
+    assert '"payload_write_allowed": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized
+
+
+def test_build_image_preflight_compatibility_summary_blocks_missing_component():
+    listing_payload_schema = build_listing_image_payload_schema()
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+
+    summary = build_image_preflight_compatibility_summary(
+        listing_payload_schema,
+        preflight_check,
+        preview,
+        bridge,
+        None,
+    )
+
+    assert summary["execution_allowed"] is False
+    assert summary["real_execution_allowed"] is False
+    assert summary["preflight_execution_allowed"] is False
+    assert summary["payload_write_allowed"] is False
+    assert summary["compatibility_ready"] is False
+    assert (
+        summary["component_statuses"]["image_preflight_integration_check"][
+            "component_ready"
+        ]
+        is False
+    )
+    assert (
+        "missing_component:image_preflight_integration_check"
+        in summary["blocked_reasons"]
     )
