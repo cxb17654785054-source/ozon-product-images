@@ -1515,15 +1515,38 @@ def test_image_mvp_automation_readiness_summary_detects_schema_chain_without_hum
     assert routing["routine_human_review_required"] is False
     assert routing["gap_codes"] == [
         "image_input_missing",
+        "ocr_adapter_missing",
+        "image_asset_path_resolver_missing",
         "translation_adapter_missing",
         "replacement_adapter_missing",
         "quality_check_adapter_missing",
         "main_image_generation_adapter_missing",
+        "localized_image_output_contract_missing",
+        "main_image_output_contract_missing",
         "ozon_rule_check_adapter_missing",
         "real_execution_still_forbidden",
     ]
+    for gap_code in [
+        "ocr_adapter_missing",
+        "image_asset_path_resolver_missing",
+        "localized_image_output_contract_missing",
+        "main_image_output_contract_missing",
+    ]:
+        assert gap_code in routing["gap_codes"]
+    task_map = routing["image_adapter_preparation_task_map"]
+    assert isinstance(task_map, dict)
+    assert task_map
+    assert set(task_map) <= set(routing["gap_codes"])
+    assert "safe_to_execute" not in routing
     assert routing["next_machine_action"] == "prepare_image_input_adapter"
+    assert isinstance(routing["next_machine_action_targets"], list)
+    assert routing["next_machine_action_targets"]
+    assert routing["next_machine_action_targets"][0] == routing["next_machine_action"]
+    assert routing["next_machine_action"] in routing["next_machine_action_targets"]
+    assert routing["safe_to_proceed_with_planning"] is True
     assert routing["execution_allowed"] is False
+    assert "operator_review_required" not in routing
+    assert "requires_human_review" not in routing
     assert all(summary["safety_guards"].values())
 
     broken_summary = build_image_mvp_automation_readiness_summary({})

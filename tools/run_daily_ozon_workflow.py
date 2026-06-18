@@ -353,6 +353,9 @@ def _build_image_mvp_automation_gap_routing(proposal: dict[str, Any]) -> dict[st
         "routine_human_review_required": bool(routing.get("routine_human_review_required")),
         "gap_codes": list(routing.get("gap_codes") or []),
         "next_machine_action": routing.get("next_machine_action"),
+        "image_adapter_preparation_task_map": dict(routing.get("image_adapter_preparation_task_map") or {}),
+        "next_machine_action_targets": list(routing.get("next_machine_action_targets") or []),
+        "safe_to_proceed_with_planning": bool(routing.get("safe_to_proceed_with_planning")),
         "execution_allowed": False,
     }
 

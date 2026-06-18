@@ -550,14 +550,37 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "routine_human_review_required": False,
                     "gap_codes": [
                         "image_input_missing",
+                        "ocr_adapter_missing",
+                        "image_asset_path_resolver_missing",
                         "translation_adapter_missing",
                         "replacement_adapter_missing",
                         "quality_check_adapter_missing",
                         "main_image_generation_adapter_missing",
+                        "localized_image_output_contract_missing",
+                        "main_image_output_contract_missing",
                         "ozon_rule_check_adapter_missing",
                         "real_execution_still_forbidden",
                     ],
                     "next_machine_action": "prepare_image_input_adapter",
+                    "image_adapter_preparation_task_map": {
+                        "image_input_missing": "prepare_image_input_adapter",
+                        "ocr_adapter_missing": "prepare_ocr_adapter_contract",
+                        "image_asset_path_resolver_missing": "prepare_image_asset_path_resolver",
+                        "translation_adapter_missing": "prepare_translation_adapter_contract",
+                        "replacement_adapter_missing": "prepare_inpainting_or_overlay_adapter_contract",
+                        "quality_check_adapter_missing": "prepare_localized_image_quality_check_contract",
+                        "main_image_generation_adapter_missing": "prepare_main_image_generation_contract",
+                        "localized_image_output_contract_missing": "prepare_localized_image_output_contract",
+                        "main_image_output_contract_missing": "prepare_main_image_output_contract",
+                        "ozon_rule_check_adapter_missing": "prepare_ozon_image_rule_check_contract",
+                        "real_execution_still_forbidden": "keep_real_execution_blocked",
+                    },
+                    "next_machine_action_targets": [
+                        "prepare_image_input_adapter",
+                        "prepare_ocr_adapter_contract",
+                        "prepare_image_asset_path_resolver",
+                    ],
+                    "safe_to_proceed_with_planning": True,
                     "execution_allowed": False,
                 },
             },
@@ -641,12 +664,24 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert image_mvp_automation_gap_routing["routine_human_review_required"] is False
     assert image_mvp_automation_gap_routing["gap_codes"]
     assert image_mvp_automation_gap_routing["next_machine_action"]
+    task_map = image_mvp_automation_gap_routing["image_adapter_preparation_task_map"]
+    assert isinstance(task_map, dict)
+    assert task_map
+    assert set(task_map) <= set(image_mvp_automation_gap_routing["gap_codes"])
+    assert isinstance(image_mvp_automation_gap_routing["next_machine_action_targets"], list)
+    assert image_mvp_automation_gap_routing["next_machine_action_targets"]
+    assert image_mvp_automation_gap_routing["next_machine_action"] in (
+        image_mvp_automation_gap_routing["next_machine_action_targets"]
+    )
+    assert image_mvp_automation_gap_routing["safe_to_proceed_with_planning"] is True
     assert image_mvp_automation_gap_routing["execution_allowed"] is False
     assert "operator_review_required" not in image_mvp_automation_gap_routing
     assert "requires_human_review" not in image_mvp_automation_gap_routing
+    assert "safe_to_execute" not in image_mvp_automation_gap_routing
     serialized_image_routing = json.dumps(image_mvp_automation_gap_routing, ensure_ascii=False)
     assert "operator_review_required" not in serialized_image_routing
     assert "requires_human_review" not in serialized_image_routing
+    assert "safe_to_execute" not in serialized_image_routing
     assert candidate_queue["candidate_queue"][0]["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
     assert saved_report["image_mvp_automation_gap_routing"] == image_mvp_automation_gap_routing
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
