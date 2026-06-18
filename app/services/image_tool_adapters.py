@@ -1416,3 +1416,77 @@ def build_image_mvp_autonomous_readiness_summary(
         "blocked_reasons": list(dict.fromkeys(blocked_reasons)),
         "next_machine_action": "prepare_image_mvp_completion_report",
     }
+
+
+def build_image_mvp_completion_report(
+    image_mvp_autonomous_readiness_summary: dict | None = None,
+) -> dict:
+    """Summarize Image MVP schema completion while keeping execution blocked."""
+    readiness_summary = (
+        image_mvp_autonomous_readiness_summary
+        if isinstance(image_mvp_autonomous_readiness_summary, dict)
+        else {}
+    )
+    component_statuses = readiness_summary.get("component_statuses")
+    if not isinstance(component_statuses, dict):
+        component_statuses = {}
+
+    completed_components = [
+        component_name
+        for component_name, component_status in component_statuses.items()
+        if isinstance(component_name, str)
+        and isinstance(component_status, dict)
+        and component_status.get("component_ready") is True
+    ]
+    autonomous_schema_ready = (
+        readiness_summary.get("schema_ready") is True
+        and readiness_summary.get("planning_ready") is True
+        and readiness_summary.get("preflight_compatibility_ready") is True
+        and len(completed_components) == len(component_statuses)
+        and not readiness_summary.get("blocked_reasons")
+    )
+    preflight_compatible = (
+        readiness_summary.get("preflight_compatibility_ready") is True
+        and not readiness_summary.get("blocked_reasons")
+    )
+    execution_blocked_reasons = [
+        "adapter_implementations_missing",
+        "real_image_execution_disabled",
+        "safe_artifact_writer_missing_or_contract_only",
+        "provider_execution_disabled",
+    ]
+    for reason in readiness_summary.get("blocked_reasons") or []:
+        if isinstance(reason, str) and reason not in execution_blocked_reasons:
+            execution_blocked_reasons.append(reason)
+
+    return {
+        "version": "image_mvp_completion_report_v1",
+        "status": (
+            "SCHEMA_READY_EXECUTION_BLOCKED"
+            if autonomous_schema_ready and preflight_compatible
+            else "SCHEMA_INCOMPLETE_EXECUTION_BLOCKED"
+        ),
+        "goal": "GOAL-IMAGE-MVP",
+        "completed_components": completed_components,
+        "autonomous_schema_ready": autonomous_schema_ready,
+        "preflight_compatible": preflight_compatible,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "human_intervention_required": False,
+        "execution_blocked_reasons": execution_blocked_reasons,
+        "missing_adapter_implementations": [
+            "image_asset_path_resolver",
+            "ocr_adapter",
+            "translation_adapter",
+            "inpainting_or_overlay_adapter",
+            "background_removal_adapter",
+            "template_renderer_adapter",
+            "safe_artifact_writer",
+            "provider_execution_adapter",
+        ],
+        "next_phase": {
+            "name": "real_adapter_implementation_phase",
+            "allowed_now": False,
+            "requires_explicit_authorization": True,
+        },
+    }

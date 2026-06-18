@@ -20,6 +20,7 @@ from app.services.image_tool_adapters import (
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
     build_image_execution_plan_v2,
+    build_image_mvp_completion_report,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
     build_image_mvp_autonomous_readiness_summary,
@@ -2013,3 +2014,82 @@ def test_build_image_mvp_autonomous_readiness_summary_blocks_missing_component()
         "blocked_component:image_preflight_compatibility_summary"
         in summary["blocked_reasons"]
     )
+
+
+def test_build_image_mvp_completion_report_summarizes_ready_schema_without_execution():
+    image_plan = build_image_execution_plan_v2()
+    dry_run_package = build_image_real_execution_dry_run_package(image_plan)
+    policy = build_image_autonomous_execution_policy(dry_run_package, image_plan)
+    simulation = build_autonomous_image_execution_simulation(
+        image_plan,
+        dry_run_package,
+        policy,
+    )
+    artifact_contracts = build_image_output_artifact_contracts(
+        {
+            "version": "autonomous_image_execution_manifest_v1",
+            "status": "BLOCKED_BY_IMAGE_EXCEPTION",
+        }
+    )
+    manifest_schema = build_image_output_manifest_schema(artifact_contracts)
+    listing_payload_schema = build_listing_image_payload_schema(manifest_schema)
+    preflight_check = build_image_payload_preflight_check(listing_payload_schema)
+    preview = build_guarded_listing_image_payload_preview(
+        listing_payload_schema,
+        preflight_check,
+    )
+    bridge = build_image_payload_to_preflight_bridge(preview)
+    integration_check = build_image_preflight_integration_check(bridge)
+    compatibility_summary = build_image_preflight_compatibility_summary(
+        listing_payload_schema,
+        preflight_check,
+        preview,
+        bridge,
+        integration_check,
+    )
+    readiness_summary = build_image_mvp_autonomous_readiness_summary(
+        image_plan,
+        dry_run_package,
+        policy,
+        simulation,
+        artifact_contracts,
+        manifest_schema,
+        listing_payload_schema,
+        compatibility_summary,
+    )
+
+    report = build_image_mvp_completion_report(readiness_summary)
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report["version"] == "image_mvp_completion_report_v1"
+    assert report["status"] == "SCHEMA_READY_EXECUTION_BLOCKED"
+    assert report["goal"] == "GOAL-IMAGE-MVP"
+    assert report["autonomous_schema_ready"] is True
+    assert report["preflight_compatible"] is True
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert set(report["completed_components"]) == set(
+        readiness_summary["component_statuses"]
+    )
+    assert report["execution_blocked_reasons"] == [
+        "adapter_implementations_missing",
+        "real_image_execution_disabled",
+        "safe_artifact_writer_missing_or_contract_only",
+        "provider_execution_disabled",
+    ]
+    assert "safe_artifact_writer" in report["missing_adapter_implementations"]
+    assert "provider_execution_adapter" in report["missing_adapter_implementations"]
+    assert report["next_phase"] == {
+        "name": "real_adapter_implementation_phase",
+        "allowed_now": False,
+        "requires_explicit_authorization": True,
+    }
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized

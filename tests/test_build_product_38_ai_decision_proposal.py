@@ -25,6 +25,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
     build_product_38_image_mvp_autonomous_readiness_summary,
+    build_product_38_image_mvp_completion_report,
     build_product_38_image_output_artifact_contracts,
     build_product_38_image_output_manifest_schema,
     build_product_38_image_preflight_compatibility_summary,
@@ -2800,3 +2801,46 @@ def test_product_38_image_mvp_autonomous_readiness_summary_blocks_missing_compon
         "missing_component:image_execution_plan_v2"
         in summary["blocked_reasons"]
     )
+
+
+def test_product_38_proposal_surfaces_image_mvp_completion_report(tmp_path):
+    """Surface Image MVP completion report without enabling execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    report = proposal["image_mvp_completion_report"]
+    wrapper_report = build_product_38_image_mvp_completion_report(proposal)
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report == wrapper_report
+    assert report["version"] == "image_mvp_completion_report_v1"
+    assert report["status"] == "SCHEMA_READY_EXECUTION_BLOCKED"
+    assert report["goal"] == "GOAL-IMAGE-MVP"
+    assert report["autonomous_schema_ready"] is True
+    assert report["preflight_compatible"] is True
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert "image_output_manifest_schema" in report["completed_components"]
+    assert "image_preflight_compatibility_summary" in report["completed_components"]
+    assert report["execution_blocked_reasons"] == [
+        "adapter_implementations_missing",
+        "real_image_execution_disabled",
+        "safe_artifact_writer_missing_or_contract_only",
+        "provider_execution_disabled",
+    ]
+    assert "safe_artifact_writer" in report["missing_adapter_implementations"]
+    assert report["next_phase"]["name"] == "real_adapter_implementation_phase"
+    assert report["next_phase"]["allowed_now"] is False
+    assert report["next_phase"]["requires_explicit_authorization"] is True
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert "operator_authorization_required" not in serialized
+    assert "operator_review_required" not in serialized
+    assert "requires_human_review" not in serialized
+    assert "human_review" not in serialized
+    assert "needs_human_decision" not in serialized

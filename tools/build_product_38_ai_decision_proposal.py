@@ -27,6 +27,7 @@ from app.services.image_tool_adapters import (
     build_image_execution_plan_v2,
     build_guarded_listing_image_payload_preview,
     build_image_mvp_autonomous_readiness_summary,
+    build_image_mvp_completion_report,
     build_image_output_artifact_contracts,
     build_image_output_manifest_schema,
     build_image_preflight_compatibility_summary,
@@ -1246,6 +1247,9 @@ def build_proposal(
     proposal["image_mvp_autonomous_readiness_summary"] = (
         build_product_38_image_mvp_autonomous_readiness_summary(proposal)
     )
+    proposal["image_mvp_completion_report"] = (
+        build_product_38_image_mvp_completion_report(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -2081,6 +2085,14 @@ def build_product_38_image_mvp_autonomous_readiness_summary(
         listing_schema,
         compatibility_summary,
     )
+
+
+def build_product_38_image_mvp_completion_report(proposal_or_payload: dict) -> dict:
+    """Build Product 38 Image MVP completion report without execution."""
+    readiness_summary = proposal_or_payload.get("image_mvp_autonomous_readiness_summary")
+    if not isinstance(readiness_summary, dict):
+        readiness_summary = None
+    return build_image_mvp_completion_report(readiness_summary)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

@@ -1276,6 +1276,47 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "blocked_reasons": [],
                 "next_machine_action": "prepare_image_mvp_completion_report",
             },
+            "image_mvp_completion_report": {
+                "version": "image_mvp_completion_report_v1",
+                "status": "SCHEMA_READY_EXECUTION_BLOCKED",
+                "goal": "GOAL-IMAGE-MVP",
+                "completed_components": [
+                    "image_execution_plan_v2",
+                    "image_real_execution_dry_run_package",
+                    "image_autonomous_execution_policy",
+                    "autonomous_image_execution_simulation",
+                    "image_output_artifact_contracts",
+                    "image_output_manifest_schema",
+                    "listing_image_payload_schema",
+                    "image_preflight_compatibility_summary",
+                ],
+                "autonomous_schema_ready": True,
+                "preflight_compatible": True,
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "human_intervention_required": False,
+                "execution_blocked_reasons": [
+                    "adapter_implementations_missing",
+                    "real_image_execution_disabled",
+                    "safe_artifact_writer_missing_or_contract_only",
+                    "provider_execution_disabled",
+                ],
+                "missing_adapter_implementations": [
+                    "image_asset_path_resolver",
+                    "ocr_adapter",
+                    "translation_adapter",
+                    "inpainting_or_overlay_adapter",
+                    "background_removal_adapter",
+                    "template_renderer_adapter",
+                    "safe_artifact_writer",
+                    "provider_execution_adapter",
+                ],
+                "next_phase": {
+                    "name": "real_adapter_implementation_phase",
+                    "allowed_now": False,
+                    "requires_explicit_authorization": True,
+                },
+            },
         },
     )
 
@@ -2145,6 +2186,80 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         saved_report["image_mvp_autonomous_readiness_summary"]
         == image_mvp_autonomous_readiness_summary
     )
+    image_mvp_completion_report = saved_report["summary"][
+        "image_mvp_completion_report"
+    ]
+    serialized_image_mvp_completion_report = json.dumps(
+        image_mvp_completion_report, ensure_ascii=False
+    )
+    assert image_mvp_completion_report == overview["image_mvp_completion_report"]
+    assert (
+        image_mvp_completion_report["version"]
+        == "image_mvp_completion_report_v1"
+    )
+    assert (
+        image_mvp_completion_report["status"]
+        == "SCHEMA_READY_EXECUTION_BLOCKED"
+    )
+    assert image_mvp_completion_report["goal"] == "GOAL-IMAGE-MVP"
+    assert image_mvp_completion_report["autonomous_schema_ready"] is True
+    assert image_mvp_completion_report["preflight_compatible"] is True
+    assert image_mvp_completion_report["execution_allowed"] is False
+    assert image_mvp_completion_report["real_execution_allowed"] is False
+    assert image_mvp_completion_report["human_intervention_required"] is False
+    assert set(image_mvp_completion_report["completed_components"]) == {
+        "image_execution_plan_v2",
+        "image_real_execution_dry_run_package",
+        "image_autonomous_execution_policy",
+        "autonomous_image_execution_simulation",
+        "image_output_artifact_contracts",
+        "image_output_manifest_schema",
+        "listing_image_payload_schema",
+        "image_preflight_compatibility_summary",
+    }
+    assert set(image_mvp_completion_report["execution_blocked_reasons"]) == {
+        "adapter_implementations_missing",
+        "real_image_execution_disabled",
+        "safe_artifact_writer_missing_or_contract_only",
+        "provider_execution_disabled",
+    }
+    assert set(image_mvp_completion_report["missing_adapter_implementations"]) == {
+        "image_asset_path_resolver",
+        "ocr_adapter",
+        "translation_adapter",
+        "inpainting_or_overlay_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "safe_artifact_writer",
+        "provider_execution_adapter",
+    }
+    assert image_mvp_completion_report["next_phase"] == {
+        "name": "real_adapter_implementation_phase",
+        "allowed_now": False,
+        "requires_explicit_authorization": True,
+    }
+    assert '"execution_allowed": true' not in serialized_image_mvp_completion_report
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_image_mvp_completion_report
+    )
+    assert (
+        '"human_intervention_required": true'
+        not in serialized_image_mvp_completion_report
+    )
+    assert (
+        "operator_authorization_required"
+        not in serialized_image_mvp_completion_report
+    )
+    assert "operator_review_required" not in serialized_image_mvp_completion_report
+    assert "requires_human_review" not in serialized_image_mvp_completion_report
+    assert "human_review" not in serialized_image_mvp_completion_report
+    assert "needs_human_decision" not in serialized_image_mvp_completion_report
+    assert (
+        candidate_queue["candidate_queue"][0]["image_mvp_completion_report"]
+        == image_mvp_completion_report
+    )
+    assert saved_report["image_mvp_completion_report"] == image_mvp_completion_report
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
