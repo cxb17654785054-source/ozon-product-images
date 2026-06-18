@@ -35,6 +35,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
     build_product_38_image_real_execution_dry_run_package,
+    build_product_38_real_adapter_implementation_authorization_gate,
     build_product_38_ozon_main_image_generation_plan,
     build_product_38_operator_review_export,
     build_product_38_preflight_compatible_preview,
@@ -2844,3 +2845,55 @@ def test_product_38_proposal_surfaces_image_mvp_completion_report(tmp_path):
     assert "requires_human_review" not in serialized
     assert "human_review" not in serialized
     assert "needs_human_decision" not in serialized
+
+
+def test_product_38_proposal_surfaces_real_adapter_authorization_gate(tmp_path):
+    """Surface real adapter implementation authorization gate without execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    gate = proposal["real_adapter_implementation_authorization_gate"]
+    wrapper_gate = build_product_38_real_adapter_implementation_authorization_gate(
+        proposal
+    )
+    serialized = json.dumps(gate, ensure_ascii=False)
+
+    assert gate == wrapper_gate
+    assert gate["version"] == "real_adapter_implementation_authorization_gate_v1"
+    assert gate["status"] == "AUTHORIZATION_REQUIRED"
+    assert gate["phase"] == "real_adapter_implementation_phase"
+    assert gate["authorization_required"] is True
+    assert gate["explicit_authorization_present"] is False
+    assert gate["implementation_allowed"] is False
+    assert gate["execution_allowed"] is False
+    assert gate["real_execution_allowed"] is False
+    assert gate["human_intervention_required"] is False
+    assert set(gate["blocked_reasons"]) == {
+        "explicit_authorization_missing",
+        "real_adapter_implementation_not_started",
+        "provider_execution_disabled",
+        "image_processing_disabled",
+    }
+    assert set(gate["allowed_scope_after_authorization"]) == {
+        "adapter_contract_to_implementation_mapping",
+        "mocked_provider_boundary_tests",
+        "artifact_writer_dry_run_tests",
+        "no_real_provider_execution_without_second_gate",
+    }
+    assert set(gate["forbidden_scope"]) == {
+        "real_ozon_api",
+        "real_image_generation",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "db_write",
+        "image_file_read",
+    }
+    assert '"implementation_allowed": true' not in serialized
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert '"explicit_authorization_present": true' not in serialized

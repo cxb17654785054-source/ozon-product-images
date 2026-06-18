@@ -865,6 +865,32 @@ def _build_image_mvp_completion_report(
     }
 
 
+def _build_real_adapter_implementation_authorization_gate(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    gate_input = proposal.get("real_adapter_implementation_authorization_gate")
+    if not isinstance(gate_input, dict):
+        return {}
+    return {
+        "version": gate_input.get("version"),
+        "status": gate_input.get("status"),
+        "phase": gate_input.get("phase"),
+        "authorization_required": gate_input.get("authorization_required") is True,
+        "explicit_authorization_present": False,
+        "implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "human_intervention_required": False,
+        "blocked_reasons": list(gate_input.get("blocked_reasons") or []),
+        "allowed_scope_after_authorization": list(
+            gate_input.get("allowed_scope_after_authorization") or []
+        ),
+        "forbidden_scope": list(gate_input.get("forbidden_scope") or []),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1002,6 +1028,9 @@ def _build_product_readiness_overview(
     image_mvp_completion_report = _build_image_mvp_completion_report(
         ai_decision_proposal
     )
+    real_adapter_implementation_authorization_gate = (
+        _build_real_adapter_implementation_authorization_gate(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1124,6 +1153,9 @@ def _build_product_readiness_overview(
             image_mvp_autonomous_readiness_summary
         ),
         "image_mvp_completion_report": image_mvp_completion_report,
+        "real_adapter_implementation_authorization_gate": (
+            real_adapter_implementation_authorization_gate
+        ),
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -1264,6 +1296,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_mvp_completion_report = readiness_overview.get("image_mvp_completion_report")
     if not isinstance(image_mvp_completion_report, dict):
         image_mvp_completion_report = {}
+    real_adapter_implementation_authorization_gate = readiness_overview.get(
+        "real_adapter_implementation_authorization_gate"
+    )
+    if not isinstance(real_adapter_implementation_authorization_gate, dict):
+        real_adapter_implementation_authorization_gate = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1300,6 +1337,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
                 image_mvp_autonomous_readiness_summary
             ),
             "image_mvp_completion_report": image_mvp_completion_report,
+            "real_adapter_implementation_authorization_gate": (
+                real_adapter_implementation_authorization_gate
+            ),
             "blockers": blockers,
         }
     ]
@@ -1374,6 +1414,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
                 image_mvp_autonomous_readiness_summary
             ),
             "image_mvp_completion_report": image_mvp_completion_report,
+            "real_adapter_implementation_authorization_gate": (
+                real_adapter_implementation_authorization_gate
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1402,6 +1445,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             image_mvp_autonomous_readiness_summary
         ),
         "image_mvp_completion_report": image_mvp_completion_report,
+        "real_adapter_implementation_authorization_gate": (
+            real_adapter_implementation_authorization_gate
+        ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

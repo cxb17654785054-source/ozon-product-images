@@ -1317,6 +1317,38 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "requires_explicit_authorization": True,
                 },
             },
+            "real_adapter_implementation_authorization_gate": {
+                "version": "real_adapter_implementation_authorization_gate_v1",
+                "status": "AUTHORIZATION_REQUIRED",
+                "phase": "real_adapter_implementation_phase",
+                "authorization_required": True,
+                "explicit_authorization_present": True,
+                "implementation_allowed": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "human_intervention_required": True,
+                "blocked_reasons": [
+                    "explicit_authorization_missing",
+                    "real_adapter_implementation_not_started",
+                    "provider_execution_disabled",
+                    "image_processing_disabled",
+                ],
+                "allowed_scope_after_authorization": [
+                    "adapter_contract_to_implementation_mapping",
+                    "mocked_provider_boundary_tests",
+                    "artifact_writer_dry_run_tests",
+                    "no_real_provider_execution_without_second_gate",
+                ],
+                "forbidden_scope": [
+                    "real_ozon_api",
+                    "real_image_generation",
+                    "real_ocr",
+                    "real_vision",
+                    "real_provider_call",
+                    "db_write",
+                    "image_file_read",
+                ],
+            },
         },
     )
 
@@ -2260,6 +2292,99 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         == image_mvp_completion_report
     )
     assert saved_report["image_mvp_completion_report"] == image_mvp_completion_report
+    real_adapter_implementation_authorization_gate = saved_report["summary"][
+        "real_adapter_implementation_authorization_gate"
+    ]
+    serialized_real_adapter_implementation_authorization_gate = json.dumps(
+        real_adapter_implementation_authorization_gate, ensure_ascii=False
+    )
+    assert (
+        real_adapter_implementation_authorization_gate
+        == overview["real_adapter_implementation_authorization_gate"]
+    )
+    assert (
+        real_adapter_implementation_authorization_gate["version"]
+        == "real_adapter_implementation_authorization_gate_v1"
+    )
+    assert (
+        real_adapter_implementation_authorization_gate["status"]
+        == "AUTHORIZATION_REQUIRED"
+    )
+    assert (
+        real_adapter_implementation_authorization_gate["phase"]
+        == "real_adapter_implementation_phase"
+    )
+    assert real_adapter_implementation_authorization_gate["authorization_required"] is True
+    assert (
+        real_adapter_implementation_authorization_gate[
+            "explicit_authorization_present"
+        ]
+        is False
+    )
+    assert real_adapter_implementation_authorization_gate["implementation_allowed"] is False
+    assert real_adapter_implementation_authorization_gate["execution_allowed"] is False
+    assert real_adapter_implementation_authorization_gate["real_execution_allowed"] is False
+    assert (
+        real_adapter_implementation_authorization_gate[
+            "human_intervention_required"
+        ]
+        is False
+    )
+    assert set(real_adapter_implementation_authorization_gate["blocked_reasons"]) == {
+        "explicit_authorization_missing",
+        "real_adapter_implementation_not_started",
+        "provider_execution_disabled",
+        "image_processing_disabled",
+    }
+    assert set(
+        real_adapter_implementation_authorization_gate[
+            "allowed_scope_after_authorization"
+        ]
+    ) == {
+        "adapter_contract_to_implementation_mapping",
+        "mocked_provider_boundary_tests",
+        "artifact_writer_dry_run_tests",
+        "no_real_provider_execution_without_second_gate",
+    }
+    assert set(real_adapter_implementation_authorization_gate["forbidden_scope"]) == {
+        "real_ozon_api",
+        "real_image_generation",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "db_write",
+        "image_file_read",
+    }
+    assert (
+        '"implementation_allowed": true'
+        not in serialized_real_adapter_implementation_authorization_gate
+    )
+    assert (
+        '"execution_allowed": true'
+        not in serialized_real_adapter_implementation_authorization_gate
+    )
+    assert (
+        '"real_execution_allowed": true'
+        not in serialized_real_adapter_implementation_authorization_gate
+    )
+    assert (
+        '"human_intervention_required": true'
+        not in serialized_real_adapter_implementation_authorization_gate
+    )
+    assert (
+        '"explicit_authorization_present": true'
+        not in serialized_real_adapter_implementation_authorization_gate
+    )
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "real_adapter_implementation_authorization_gate"
+        ]
+        == real_adapter_implementation_authorization_gate
+    )
+    assert (
+        saved_report["real_adapter_implementation_authorization_gate"]
+        == real_adapter_implementation_authorization_gate
+    )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

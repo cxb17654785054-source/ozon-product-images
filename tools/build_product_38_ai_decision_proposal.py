@@ -35,6 +35,7 @@ from app.services.image_tool_adapters import (
     build_image_payload_to_preflight_bridge,
     build_image_payload_preflight_check,
     build_image_real_execution_dry_run_package,
+    build_real_adapter_implementation_authorization_gate,
     build_listing_image_payload_schema,
 )
 from app.services.main_image_generator import build_template_main_image_generation_plan
@@ -1250,6 +1251,9 @@ def build_proposal(
     proposal["image_mvp_completion_report"] = (
         build_product_38_image_mvp_completion_report(proposal)
     )
+    proposal["real_adapter_implementation_authorization_gate"] = (
+        build_product_38_real_adapter_implementation_authorization_gate(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -2093,6 +2097,13 @@ def build_product_38_image_mvp_completion_report(proposal_or_payload: dict) -> d
     if not isinstance(readiness_summary, dict):
         readiness_summary = None
     return build_image_mvp_completion_report(readiness_summary)
+
+
+def build_product_38_real_adapter_implementation_authorization_gate(
+    proposal_or_payload: dict,
+) -> dict:
+    """Build Product 38 real adapter implementation authorization gate."""
+    return build_real_adapter_implementation_authorization_gate()
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:
