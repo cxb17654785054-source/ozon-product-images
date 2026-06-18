@@ -402,6 +402,45 @@ def _build_image_execution_plan_v2(proposal: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _build_image_real_execution_dry_run_package(proposal: dict[str, Any]) -> dict[str, Any]:
+    if not proposal:
+        return {}
+    package = proposal.get("image_real_execution_dry_run_package")
+    if not isinstance(package, dict):
+        return {}
+    return {
+        "version": package.get("version"),
+        "status": package.get("status"),
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "source_plan_version": package.get("source_plan_version"),
+        "planned_execution_steps": [
+            {
+                **dict(step),
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+            }
+            for step in package.get("planned_execution_steps") or []
+            if isinstance(step, dict)
+        ],
+        "required_operator_authorizations": list(
+            package.get("required_operator_authorizations") or []
+        ),
+        "blocked_execution_reasons": list(package.get("blocked_execution_reasons") or []),
+        "expected_artifact_contracts": [
+            {
+                **dict(artifact),
+                "execution_allowed": False,
+            }
+            for artifact in package.get("expected_artifact_contracts") or []
+            if isinstance(artifact, dict)
+        ],
+        "next_machine_action": package.get("next_machine_action"),
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -512,6 +551,7 @@ def _build_product_readiness_overview(
     image_mvp_automation_gap_routing = _build_image_mvp_automation_gap_routing(ai_decision_proposal)
     image_adapter_readiness_check = _build_image_adapter_readiness_check(ai_decision_proposal)
     image_execution_plan_v2 = _build_image_execution_plan_v2(ai_decision_proposal)
+    image_real_execution_dry_run_package = _build_image_real_execution_dry_run_package(ai_decision_proposal)
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -617,6 +657,7 @@ def _build_product_readiness_overview(
         "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
         "image_adapter_readiness_check": image_adapter_readiness_check,
         "image_execution_plan_v2": image_execution_plan_v2,
+        "image_real_execution_dry_run_package": image_real_execution_dry_run_package,
         "gate_status": {
             "human_review_ready": human_review_ready,
             "dry_run_ready": dry_run_ready,
@@ -702,6 +743,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     image_execution_plan_v2 = readiness_overview.get("image_execution_plan_v2")
     if not isinstance(image_execution_plan_v2, dict):
         image_execution_plan_v2 = {}
+    image_real_execution_dry_run_package = readiness_overview.get("image_real_execution_dry_run_package")
+    if not isinstance(image_real_execution_dry_run_package, dict):
+        image_real_execution_dry_run_package = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -721,6 +765,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
             "image_adapter_readiness_check": image_adapter_readiness_check,
             "image_execution_plan_v2": image_execution_plan_v2,
+            "image_real_execution_dry_run_package": image_real_execution_dry_run_package,
             "blockers": blockers,
         }
     ]
@@ -778,6 +823,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
             "image_adapter_readiness_check": image_adapter_readiness_check,
             "image_execution_plan_v2": image_execution_plan_v2,
+            "image_real_execution_dry_run_package": image_real_execution_dry_run_package,
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -789,6 +835,7 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         "image_mvp_automation_gap_routing": image_mvp_automation_gap_routing,
         "image_adapter_readiness_check": image_adapter_readiness_check,
         "image_execution_plan_v2": image_execution_plan_v2,
+        "image_real_execution_dry_run_package": image_real_execution_dry_run_package,
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
         "next_manual_actions": next_manual_actions,

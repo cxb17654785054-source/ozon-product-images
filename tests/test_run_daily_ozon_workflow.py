@@ -647,6 +647,48 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "artifact_write_authorization",
                 ],
             },
+            "image_real_execution_dry_run_package": {
+                "version": "image_real_execution_dry_run_package_v1",
+                "status": "DRY_RUN_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "source_plan_version": "image_execution_plan_v2",
+                "planned_execution_steps": [
+                    {
+                        "step_index": 1,
+                        "stage": "resolve_image_assets",
+                        "status": "DRY_RUN_ONLY",
+                        "execution_allowed": False,
+                        "real_execution_allowed": False,
+                        "safe_to_execute": False,
+                    },
+                    {
+                        "step_index": 2,
+                        "stage": "detect_cjk_text",
+                        "status": "DRY_RUN_ONLY",
+                        "execution_allowed": False,
+                        "real_execution_allowed": False,
+                        "safe_to_execute": False,
+                    },
+                ],
+                "required_operator_authorizations": [
+                    "ocr_authorization",
+                    "vision_authorization",
+                    "ai_provider_authorization",
+                    "image_processing_authorization",
+                    "artifact_write_authorization",
+                ],
+                "blocked_execution_reasons": ["image_execution_not_authorized"],
+                "expected_artifact_contracts": [
+                    {
+                        "artifact": "localized_image_artifact",
+                        "status": "CONTRACT_ONLY",
+                        "execution_allowed": False,
+                    }
+                ],
+                "next_machine_action": "await_operator_authorization_for_real_image_execution",
+            },
         },
     )
 
@@ -785,6 +827,44 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert image_execution_plan_v2["required_authorizations_before_real_execution"]
     assert candidate_queue["candidate_queue"][0]["image_execution_plan_v2"] == image_execution_plan_v2
     assert saved_report["image_execution_plan_v2"] == image_execution_plan_v2
+    image_real_execution_dry_run_package = saved_report["summary"][
+        "image_real_execution_dry_run_package"
+    ]
+    assert image_real_execution_dry_run_package == overview["image_real_execution_dry_run_package"]
+    assert (
+        image_real_execution_dry_run_package["version"]
+        == "image_real_execution_dry_run_package_v1"
+    )
+    assert image_real_execution_dry_run_package["status"] == "DRY_RUN_ONLY"
+    assert image_real_execution_dry_run_package["execution_allowed"] is False
+    assert image_real_execution_dry_run_package["real_execution_allowed"] is False
+    assert image_real_execution_dry_run_package["safe_to_execute"] is False
+    assert image_real_execution_dry_run_package["source_plan_version"] == "image_execution_plan_v2"
+    assert image_real_execution_dry_run_package["planned_execution_steps"]
+    assert all(
+        step["execution_allowed"] is False
+        for step in image_real_execution_dry_run_package["planned_execution_steps"]
+    )
+    assert all(
+        step["real_execution_allowed"] is False
+        for step in image_real_execution_dry_run_package["planned_execution_steps"]
+    )
+    assert all(
+        step["safe_to_execute"] is False
+        for step in image_real_execution_dry_run_package["planned_execution_steps"]
+    )
+    assert image_real_execution_dry_run_package["required_operator_authorizations"]
+    assert image_real_execution_dry_run_package["blocked_execution_reasons"]
+    assert image_real_execution_dry_run_package["expected_artifact_contracts"]
+    assert (
+        image_real_execution_dry_run_package["next_machine_action"]
+        == "await_operator_authorization_for_real_image_execution"
+    )
+    assert (
+        candidate_queue["candidate_queue"][0]["image_real_execution_dry_run_package"]
+        == image_real_execution_dry_run_package
+    )
+    assert saved_report["image_real_execution_dry_run_package"] == image_real_execution_dry_run_package
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

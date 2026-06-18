@@ -20,6 +20,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_execution_plan_v2,
     build_product_38_image_execution_readiness_gate,
     build_product_38_image_localization_plan,
+    build_product_38_image_real_execution_dry_run_package,
     build_product_38_ozon_main_image_generation_plan,
     build_product_38_operator_review_export,
     build_product_38_preflight_compatible_preview,
@@ -1718,6 +1719,54 @@ def test_product_38_image_execution_plan_v2_handles_missing_inputs_safely():
     assert plan["safe_to_execute"] is False
     assert plan["execution_sequence"]
     assert all(stage["execution_allowed"] is False for stage in plan["execution_sequence"])
+
+
+def test_product_38_proposal_surfaces_image_real_execution_dry_run_package(tmp_path):
+    """Surface dry-run-only real image execution package without unlocking execution."""
+    attribute_path = tmp_path / "product_38_attribute_draft_v3.md"
+    listing_path = tmp_path / "product_38_listing_fields_draft.md"
+    attribute_path.write_text(ATTRIBUTE_DRAFT, encoding="utf-8")
+    listing_path.write_text(RUSSIAN_LISTING_DRAFT, encoding="utf-8")
+
+    proposal = build_proposal(attribute_path=attribute_path, listing_fields_path=listing_path)
+    plan = proposal["image_execution_plan_v2"]
+    package = proposal["image_real_execution_dry_run_package"]
+
+    assert package["version"] == "image_real_execution_dry_run_package_v1"
+    assert package["status"] == "DRY_RUN_ONLY"
+    assert package["execution_allowed"] is False
+    assert package["real_execution_allowed"] is False
+    assert package["safe_to_execute"] is False
+    assert package["source_plan_version"] == "image_execution_plan_v2"
+    assert [step["stage"] for step in package["planned_execution_steps"]] == [
+        stage["stage"] for stage in plan["execution_sequence"]
+    ]
+    assert all(step["execution_allowed"] is False for step in package["planned_execution_steps"])
+    assert all(step["real_execution_allowed"] is False for step in package["planned_execution_steps"])
+    assert all(step["safe_to_execute"] is False for step in package["planned_execution_steps"])
+    assert package["required_operator_authorizations"]
+    assert package["blocked_execution_reasons"]
+    assert package["expected_artifact_contracts"]
+    assert package["next_machine_action"] == "await_operator_authorization_for_real_image_execution"
+    serialized_package = json.dumps(package)
+    assert '"execution_allowed": true' not in serialized_package
+    assert '"real_execution_allowed": true' not in serialized_package
+    assert '"safe_to_execute": true' not in serialized_package
+
+
+def test_product_38_image_real_execution_dry_run_package_handles_missing_plan_safely():
+    """Missing Product 38 v2 plan still returns a blocked dry-run package."""
+    package = build_product_38_image_real_execution_dry_run_package({})
+
+    assert package["version"] == "image_real_execution_dry_run_package_v1"
+    assert package["status"] == "DRY_RUN_ONLY"
+    assert package["execution_allowed"] is False
+    assert package["real_execution_allowed"] is False
+    assert package["safe_to_execute"] is False
+    assert package["source_plan_version"] is None
+    assert package["planned_execution_steps"] == []
+    assert package["required_operator_authorizations"]
+    assert package["blocked_execution_reasons"]
 
 
 # Tests for build_product_38_operator_review_export

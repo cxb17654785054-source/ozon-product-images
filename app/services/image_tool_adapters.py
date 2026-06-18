@@ -313,3 +313,90 @@ def build_image_execution_plan_v2(
         "blocked_execution_reasons": blocked_execution_reasons,
         "required_authorizations_before_real_execution": required_authorizations,
     }
+
+
+def build_image_real_execution_dry_run_package(
+    image_execution_plan_v2: dict | None = None,
+) -> dict:
+    """Build a dry-run-only package for future authorized real image execution."""
+    image_execution_plan_v2 = image_execution_plan_v2 or {}
+    execution_sequence = image_execution_plan_v2.get("execution_sequence")
+    if not isinstance(execution_sequence, list):
+        execution_sequence = []
+
+    planned_execution_steps = []
+    for step_index, stage in enumerate(execution_sequence, start=1):
+        if not isinstance(stage, dict):
+            continue
+        planned_execution_steps.append(
+            {
+                "step_index": step_index,
+                "stage": stage.get("stage"),
+                "status": "DRY_RUN_ONLY",
+                "execution_allowed": False,
+                "real_execution_allowed": False,
+                "safe_to_execute": False,
+                "source_status": stage.get("status"),
+                "requires_real_execution_authorization": bool(
+                    stage.get("requires_real_execution_authorization", True)
+                ),
+            }
+        )
+
+    required_authorizations = list(
+        image_execution_plan_v2.get("required_authorizations_before_real_execution") or []
+    )
+    if not required_authorizations:
+        required_authorizations = [
+            "image_asset_read_authorization",
+            "ocr_authorization",
+            "vision_authorization",
+            "ai_provider_authorization",
+            "image_processing_authorization",
+            "artifact_write_authorization",
+            "ozon_upload_authorization",
+        ]
+
+    blocked_execution_reasons = list(image_execution_plan_v2.get("blocked_execution_reasons") or [])
+    if not blocked_execution_reasons:
+        blocked_execution_reasons = [
+            "image_execution_plan_v2_missing_or_incomplete",
+            "real_image_execution_not_authorized",
+        ]
+
+    expected_artifact_contracts = [
+        {
+            "artifact": "localized_image_artifact",
+            "status": CONTRACT_ONLY_STATUS,
+            "execution_allowed": False,
+        },
+        {
+            "artifact": "main_image_artifact",
+            "status": CONTRACT_ONLY_STATUS,
+            "execution_allowed": False,
+        },
+        {
+            "artifact": "image_execution_trace",
+            "status": CONTRACT_ONLY_STATUS,
+            "execution_allowed": False,
+        },
+        {
+            "artifact": "ozon_image_rule_check_result",
+            "status": CONTRACT_ONLY_STATUS,
+            "execution_allowed": False,
+        },
+    ]
+
+    return {
+        "version": "image_real_execution_dry_run_package_v1",
+        "status": "DRY_RUN_ONLY",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "safe_to_execute": False,
+        "source_plan_version": image_execution_plan_v2.get("version"),
+        "planned_execution_steps": planned_execution_steps,
+        "required_operator_authorizations": required_authorizations,
+        "blocked_execution_reasons": blocked_execution_reasons,
+        "expected_artifact_contracts": expected_artifact_contracts,
+        "next_machine_action": "await_operator_authorization_for_real_image_execution",
+    }

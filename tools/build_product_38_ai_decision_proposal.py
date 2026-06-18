@@ -21,6 +21,7 @@ from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
     build_image_execution_plan_v2,
+    build_image_real_execution_dry_run_package,
 )
 from app.services.main_image_generator import build_template_main_image_generation_plan
 
@@ -1192,6 +1193,9 @@ def build_proposal(
     proposal["image_mvp_automation_readiness_summary"] = build_image_mvp_automation_readiness_summary(proposal)
     proposal["image_adapter_readiness_check"] = build_product_38_image_adapter_readiness_check(proposal)
     proposal["image_execution_plan_v2"] = build_product_38_image_execution_plan_v2(proposal)
+    proposal["image_real_execution_dry_run_package"] = (
+        build_product_38_image_real_execution_dry_run_package(proposal)
+    )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
 
     # Add overview fields for direct visibility
@@ -1811,6 +1815,14 @@ def build_product_38_image_execution_plan_v2(proposal_or_payload: dict) -> dict:
         image_adapter_readiness_check=image_adapter_readiness_check,
         automation_gap_routing=routing,
     )
+
+
+def build_product_38_image_real_execution_dry_run_package(proposal_or_payload: dict) -> dict:
+    """Build Product 38 dry-run-only image execution package from the v2 plan."""
+    image_execution_plan = proposal_or_payload.get("image_execution_plan_v2")
+    if not isinstance(image_execution_plan, dict):
+        image_execution_plan = {}
+    return build_image_real_execution_dry_run_package(image_execution_plan)
 
 
 def evaluate_product_38_auto_approval(proposal: dict) -> dict:

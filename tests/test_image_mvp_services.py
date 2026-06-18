@@ -16,6 +16,7 @@ from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
     build_image_adapter_readiness_manifest,
     build_image_execution_plan_v2,
+    build_image_real_execution_dry_run_package,
     build_image_tool_adapter_contracts,
 )
 from app.services.main_image_generator import (
@@ -334,6 +335,56 @@ def test_build_image_execution_plan_v2_keeps_all_stages_blocked():
     assert '"execution_allowed": true' not in serialized_plan
     assert '"real_execution_allowed": true' not in serialized_plan
     assert '"safe_to_execute": true' not in serialized_plan
+
+
+def test_build_image_real_execution_dry_run_package_reports_blocked_steps():
+    plan = build_image_execution_plan_v2()
+
+    package = build_image_real_execution_dry_run_package(plan)
+
+    assert package["version"] == "image_real_execution_dry_run_package_v1"
+    assert package["status"] == "DRY_RUN_ONLY"
+    assert package["execution_allowed"] is False
+    assert package["real_execution_allowed"] is False
+    assert package["safe_to_execute"] is False
+    assert package["source_plan_version"] == "image_execution_plan_v2"
+    assert [step["stage"] for step in package["planned_execution_steps"]] == [
+        stage["stage"] for stage in plan["execution_sequence"]
+    ]
+    assert all(step["execution_allowed"] is False for step in package["planned_execution_steps"])
+    assert all(step["real_execution_allowed"] is False for step in package["planned_execution_steps"])
+    assert all(step["safe_to_execute"] is False for step in package["planned_execution_steps"])
+    assert package["required_operator_authorizations"]
+    assert package["blocked_execution_reasons"]
+    assert package["expected_artifact_contracts"]
+    assert all(
+        artifact["execution_allowed"] is False
+        for artifact in package["expected_artifact_contracts"]
+    )
+    assert package["next_machine_action"] == "await_operator_authorization_for_real_image_execution"
+
+
+def test_build_image_real_execution_dry_run_package_handles_missing_plan_safely():
+    package = build_image_real_execution_dry_run_package()
+
+    assert package["version"] == "image_real_execution_dry_run_package_v1"
+    assert package["status"] == "DRY_RUN_ONLY"
+    assert package["execution_allowed"] is False
+    assert package["real_execution_allowed"] is False
+    assert package["safe_to_execute"] is False
+    assert package["source_plan_version"] is None
+    assert package["planned_execution_steps"] == []
+    assert package["required_operator_authorizations"]
+    assert package["blocked_execution_reasons"]
+
+
+def test_build_image_real_execution_dry_run_package_keeps_all_steps_blocked():
+    package = build_image_real_execution_dry_run_package(build_image_execution_plan_v2())
+    serialized_package = json.dumps(package)
+
+    assert '"execution_allowed": true' not in serialized_package
+    assert '"real_execution_allowed": true' not in serialized_package
+    assert '"safe_to_execute": true' not in serialized_package
 
 
 def test_contract_classes_are_independently_callable():
