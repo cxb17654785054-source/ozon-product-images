@@ -20,6 +20,7 @@ from app.services.image_tool_adapters import (
     build_image_adapter_readiness_check,
     build_mock_image_adapter_boundary_contracts,
     build_mock_image_adapter_contract_bundle,
+    build_mock_image_adapter_validation_report,
     build_mock_image_adapter_output_sample_contracts,
     build_image_adapter_readiness_manifest,
     build_image_autonomous_execution_policy,
@@ -292,6 +293,64 @@ def test_build_mock_image_adapter_contract_bundle_all_adapters_have_contracts():
     assert sorted(boundary_names) == sorted(matrix_names)
     assert sorted(sample_names) == sorted(matrix_names)
     assert len(matrix_names) == 6
+
+
+def test_build_mock_image_adapter_validation_report_validates_all_contracts():
+    report = build_mock_image_adapter_validation_report()
+
+    assert report["version"] == "mock_image_adapter_validation_report_v1"
+    assert report["status"] == "MOCK_ADAPTER_CONTRACTS_VALIDATED"
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["provider_execution_allowed"] is False
+    assert report["image_file_read_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert report["validated_adapter_count"] == 6
+    assert report["failed_adapter_count"] == 0
+    assert set(report["validated_adapters"]) == {
+        "ocr_adapter",
+        "translation_adapter",
+        "background_removal_adapter",
+        "template_renderer_adapter",
+        "inpainting_adapter",
+        "artifact_writer_adapter",
+    }
+    assert report["failed_adapters"] == []
+    assert report["validation_summary"]["all_adapters_have_boundary_contracts"] is True
+    assert report["validation_summary"]["all_adapters_have_output_sample_contracts"] is True
+    assert report["validation_summary"]["ready_for_mock_adapter_validation"] is True
+    assert report["validation_summary"]["ready_for_real_execution"] is False
+    assert set(report["real_execution_blockers"]) == {
+        "mock_contract_only",
+        "real_adapter_implementation_missing",
+        "explicit_authorization_required",
+        "second_gate_required_before_provider_execution",
+    }
+    assert set(report["blocked_capabilities"]) == {
+        "real_image_file_read",
+        "real_image_processing",
+        "real_ocr",
+        "real_vision",
+        "real_provider_call",
+        "external_api_call",
+        "db_write",
+        "ozon_api_write",
+    }
+
+    serialized = json.dumps(report, ensure_ascii=False)
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+
+
+def test_build_mock_image_adapter_validation_report_counts_match_matrix():
+    report = build_mock_image_adapter_validation_report()
+    bundle = build_mock_image_adapter_contract_bundle()
+    matrix_names = list(bundle["adapter_contract_matrix"].keys())
+
+    assert report["validated_adapter_count"] == len(matrix_names)
+    assert sorted(report["validated_adapters"]) == sorted(matrix_names)
 
 
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():

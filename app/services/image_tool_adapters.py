@@ -383,6 +383,70 @@ def build_mock_image_adapter_contract_bundle() -> dict:
     }
 
 
+def build_mock_image_adapter_validation_report() -> dict:
+    bundle = build_mock_image_adapter_contract_bundle()
+    matrix = bundle.get("adapter_contract_matrix") or {}
+    validated_adapters = [
+        adapter_name
+        for adapter_name, entry in matrix.items()
+        if entry.get("has_boundary_contract") is True
+        and entry.get("has_output_sample_contract") is True
+        and entry.get("ready_for_mock_validation") is True
+        and entry.get("real_execution_allowed") is False
+    ]
+    failed_adapters = [
+        adapter_name
+        for adapter_name in matrix
+        if adapter_name not in validated_adapters
+    ]
+    validation_summary = dict(bundle.get("contract_closure") or {})
+
+    return {
+        "version": "mock_image_adapter_validation_report_v1",
+        "status": "MOCK_ADAPTER_CONTRACTS_VALIDATED",
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "validated_adapter_count": len(validated_adapters),
+        "failed_adapter_count": len(failed_adapters),
+        "validated_adapters": validated_adapters,
+        "failed_adapters": failed_adapters,
+        "validation_summary": {
+            "all_adapters_have_boundary_contracts": validation_summary.get(
+                "all_adapters_have_boundary_contracts"
+            )
+            is True,
+            "all_adapters_have_output_sample_contracts": validation_summary.get(
+                "all_adapters_have_output_sample_contracts"
+            )
+            is True,
+            "ready_for_mock_adapter_validation": validation_summary.get(
+                "ready_for_mock_adapter_validation"
+            )
+            is True,
+            "ready_for_real_execution": False,
+        },
+        "real_execution_blockers": [
+            "mock_contract_only",
+            "real_adapter_implementation_missing",
+            "explicit_authorization_required",
+            "second_gate_required_before_provider_execution",
+        ],
+        "blocked_capabilities": [
+            "real_image_file_read",
+            "real_image_processing",
+            "real_ocr",
+            "real_vision",
+            "real_provider_call",
+            "external_api_call",
+            "db_write",
+            "ozon_api_write",
+        ],
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",
