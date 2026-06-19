@@ -1230,6 +1230,67 @@ def _build_product_38_listing_readiness_reconciliation_report(
     }
 
 
+def _build_product_38_publish_authorization_boundary_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough Product 38 publish boundary from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("product_38_publish_authorization_boundary_report")
+    if not isinstance(report_input, dict):
+        return {}
+    boundaries = report_input.get("authorization_boundaries")
+    if not isinstance(boundaries, dict):
+        boundaries = {}
+    sanitized_boundaries = copy.deepcopy(boundaries)
+    operator_review = sanitized_boundaries.get("operator_review")
+    if isinstance(operator_review, dict):
+        operator_review["allowed"] = report_input.get("ready_for_operator_review") is True
+        operator_review["record_only"] = True
+    for boundary_name in (
+        "db_write",
+        "ozon_publish",
+        "image_execution",
+        "real_adapter_execution",
+    ):
+        boundary = sanitized_boundaries.get(boundary_name)
+        if isinstance(boundary, dict):
+            boundary["allowed"] = False
+
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "product_id": report_input.get("product_id"),
+        "ready_for_operator_review": (
+            report_input.get("ready_for_operator_review") is True
+        ),
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "publish_authorization_required": True,
+        "db_write_authorization_required": True,
+        "ozon_publish_authorization_required": True,
+        "image_execution_authorization_required": True,
+        "real_adapter_execution_authorization_required": True,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "real_adapter_execution_allowed": False,
+        "human_intervention_required": False,
+        "authorization_boundaries": sanitized_boundaries,
+        "required_explicit_authorizations": list(
+            report_input.get("required_explicit_authorizations") or []
+        ),
+        "blocked_until_authorized": list(
+            report_input.get("blocked_until_authorized") or []
+        ),
+        "planning_only": True,
+        "record_only": True,
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1388,6 +1449,9 @@ def _build_product_readiness_overview(
     product_38_listing_readiness_reconciliation_report = (
         _build_product_38_listing_readiness_reconciliation_report(ai_decision_proposal)
     )
+    product_38_publish_authorization_boundary_report = (
+        _build_product_38_publish_authorization_boundary_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1526,6 +1590,9 @@ def _build_product_readiness_overview(
         ),
         "product_38_listing_readiness_reconciliation_report": (
             product_38_listing_readiness_reconciliation_report
+        ),
+        "product_38_publish_authorization_boundary_report": (
+            product_38_publish_authorization_boundary_report
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1702,6 +1769,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(product_38_listing_readiness_reconciliation_report, dict):
         product_38_listing_readiness_reconciliation_report = {}
+    product_38_publish_authorization_boundary_report = readiness_overview.get(
+        "product_38_publish_authorization_boundary_report"
+    )
+    if not isinstance(product_38_publish_authorization_boundary_report, dict):
+        product_38_publish_authorization_boundary_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1758,6 +1830,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "product_38_listing_readiness_reconciliation_report": (
                 product_38_listing_readiness_reconciliation_report
+            ),
+            "product_38_publish_authorization_boundary_report": (
+                product_38_publish_authorization_boundary_report
             ),
             "blockers": blockers,
         }
@@ -1854,6 +1929,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "product_38_listing_readiness_reconciliation_report": (
                 product_38_listing_readiness_reconciliation_report
             ),
+            "product_38_publish_authorization_boundary_report": (
+                product_38_publish_authorization_boundary_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1898,6 +1976,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "product_38_listing_readiness_reconciliation_report": (
             product_38_listing_readiness_reconciliation_report
+        ),
+        "product_38_publish_authorization_boundary_report": (
+            product_38_publish_authorization_boundary_report
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,

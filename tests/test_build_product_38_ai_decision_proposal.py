@@ -36,6 +36,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
     build_product_38_listing_readiness_reconciliation_report,
+    build_product_38_publish_authorization_boundary_report,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_real_adapter_implementation_authorization_gate,
     build_product_38_ozon_main_image_generation_plan,
@@ -312,6 +313,72 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert '"human_intervention_required": true' not in serialized_reconciliation
     assert build_product_38_listing_readiness_reconciliation_report(proposal) == (
         reconciliation_report
+    )
+    publish_boundary = proposal["product_38_publish_authorization_boundary_report"]
+    assert (
+        publish_boundary["version"]
+        == "product_38_publish_authorization_boundary_report_v1"
+    )
+    assert publish_boundary["status"] == "OPERATOR_REVIEW_READY_PUBLISH_BLOCKED"
+    assert publish_boundary["product_id"] == 38
+    assert publish_boundary["ready_for_operator_review"] is True
+    assert publish_boundary["ready_for_publish"] is False
+    assert publish_boundary["ready_for_real_execution"] is False
+    assert publish_boundary["publish_authorization_required"] is True
+    assert publish_boundary["db_write_authorization_required"] is True
+    assert publish_boundary["ozon_publish_authorization_required"] is True
+    assert publish_boundary["image_execution_authorization_required"] is True
+    assert publish_boundary["real_adapter_execution_authorization_required"] is True
+    assert publish_boundary["execution_allowed"] is False
+    assert publish_boundary["real_execution_allowed"] is False
+    assert publish_boundary["ozon_publish_allowed"] is False
+    assert publish_boundary["db_write_allowed"] is False
+    assert publish_boundary["provider_execution_allowed"] is False
+    assert publish_boundary["image_file_read_allowed"] is False
+    assert publish_boundary["real_adapter_execution_allowed"] is False
+    assert publish_boundary["human_intervention_required"] is False
+    assert publish_boundary["planning_only"] is True
+    assert publish_boundary["record_only"] is True
+    assert publish_boundary["authorization_boundaries"]["operator_review"] == {
+        "status": "READY",
+        "allowed": True,
+        "record_only": True,
+    }
+    for boundary_name in (
+        "db_write",
+        "ozon_publish",
+        "image_execution",
+        "real_adapter_execution",
+    ):
+        assert boundary_name in publish_boundary["authorization_boundaries"]
+        assert (
+            publish_boundary["authorization_boundaries"][boundary_name]["allowed"]
+            is False
+        )
+    assert "operator_publish_approval" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "db_listing_field_write" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "ozon_publish_api_write" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "db_write" in publish_boundary["blocked_until_authorized"]
+    assert "ozon_publish" in publish_boundary["blocked_until_authorized"]
+    assert "real_image_execution" in publish_boundary["blocked_until_authorized"]
+    assert "real_adapter_execution" in publish_boundary["blocked_until_authorized"]
+    serialized_publish_boundary = json.dumps(publish_boundary, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_publish_boundary
+    assert '"ready_for_real_execution": true' not in serialized_publish_boundary
+    assert '"ozon_publish_allowed": true' not in serialized_publish_boundary
+    assert '"db_write_allowed": true' not in serialized_publish_boundary
+    assert '"provider_execution_allowed": true' not in serialized_publish_boundary
+    assert '"image_file_read_allowed": true' not in serialized_publish_boundary
+    assert '"real_adapter_execution_allowed": true' not in serialized_publish_boundary
+    assert '"human_intervention_required": true' not in serialized_publish_boundary
+    assert build_product_38_publish_authorization_boundary_report(proposal) == (
+        publish_boundary
     )
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]

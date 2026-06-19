@@ -1656,6 +1656,63 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "planning_only": False,
                 "record_only": False,
             },
+            "product_38_publish_authorization_boundary_report": {
+                "version": "product_38_publish_authorization_boundary_report_v1",
+                "status": "OPERATOR_REVIEW_READY_PUBLISH_BLOCKED",
+                "product_id": 38,
+                "ready_for_operator_review": True,
+                "ready_for_publish": True,
+                "ready_for_real_execution": True,
+                "publish_authorization_required": True,
+                "db_write_authorization_required": True,
+                "ozon_publish_authorization_required": True,
+                "image_execution_authorization_required": True,
+                "real_adapter_execution_authorization_required": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "ozon_publish_allowed": True,
+                "db_write_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "real_adapter_execution_allowed": True,
+                "human_intervention_required": True,
+                "authorization_boundaries": {
+                    "operator_review": {
+                        "status": "READY",
+                        "allowed": True,
+                        "record_only": False,
+                    },
+                    "db_write": {
+                        "status": "NOT_AUTHORIZED",
+                        "allowed": True,
+                    },
+                    "ozon_publish": {
+                        "status": "NOT_AUTHORIZED",
+                        "allowed": True,
+                    },
+                    "image_execution": {
+                        "status": "BLOCKED",
+                        "allowed": True,
+                    },
+                    "real_adapter_execution": {
+                        "status": "NOT_AUTHORIZED",
+                        "allowed": True,
+                    },
+                },
+                "required_explicit_authorizations": [
+                    "operator_publish_approval",
+                    "db_listing_field_write",
+                    "ozon_publish_api_write",
+                ],
+                "blocked_until_authorized": [
+                    "db_write",
+                    "ozon_publish",
+                    "real_image_execution",
+                    "real_adapter_execution",
+                ],
+                "planning_only": False,
+                "record_only": False,
+            },
         },
     )
 
@@ -3044,6 +3101,89 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     assert (
         reconciliation_report
         == overview["product_38_listing_readiness_reconciliation_report"]
+    )
+    publish_boundary = saved_report["summary"][
+        "product_38_publish_authorization_boundary_report"
+    ]
+    assert (
+        publish_boundary["version"]
+        == "product_38_publish_authorization_boundary_report_v1"
+    )
+    assert publish_boundary["status"] == "OPERATOR_REVIEW_READY_PUBLISH_BLOCKED"
+    assert publish_boundary["product_id"] == 38
+    assert publish_boundary["ready_for_operator_review"] is True
+    assert publish_boundary["ready_for_publish"] is False
+    assert publish_boundary["ready_for_real_execution"] is False
+    assert publish_boundary["publish_authorization_required"] is True
+    assert publish_boundary["db_write_authorization_required"] is True
+    assert publish_boundary["ozon_publish_authorization_required"] is True
+    assert publish_boundary["image_execution_authorization_required"] is True
+    assert publish_boundary["real_adapter_execution_authorization_required"] is True
+    assert publish_boundary["execution_allowed"] is False
+    assert publish_boundary["real_execution_allowed"] is False
+    assert publish_boundary["ozon_publish_allowed"] is False
+    assert publish_boundary["db_write_allowed"] is False
+    assert publish_boundary["provider_execution_allowed"] is False
+    assert publish_boundary["image_file_read_allowed"] is False
+    assert publish_boundary["real_adapter_execution_allowed"] is False
+    assert publish_boundary["human_intervention_required"] is False
+    assert publish_boundary["planning_only"] is True
+    assert publish_boundary["record_only"] is True
+    assert publish_boundary["authorization_boundaries"]["operator_review"] == {
+        "status": "READY",
+        "allowed": True,
+        "record_only": True,
+    }
+    for boundary_name in (
+        "db_write",
+        "ozon_publish",
+        "image_execution",
+        "real_adapter_execution",
+    ):
+        assert boundary_name in publish_boundary["authorization_boundaries"]
+        assert (
+            publish_boundary["authorization_boundaries"][boundary_name]["allowed"]
+            is False
+        )
+    assert "operator_publish_approval" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "db_listing_field_write" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "ozon_publish_api_write" in publish_boundary[
+        "required_explicit_authorizations"
+    ]
+    assert "db_write" in publish_boundary["blocked_until_authorized"]
+    assert "ozon_publish" in publish_boundary["blocked_until_authorized"]
+    assert "real_image_execution" in publish_boundary["blocked_until_authorized"]
+    assert "real_adapter_execution" in publish_boundary["blocked_until_authorized"]
+    serialized_publish_boundary = json.dumps(publish_boundary, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_publish_boundary
+    assert '"ready_for_real_execution": true' not in serialized_publish_boundary
+    assert '"execution_allowed": true' not in serialized_publish_boundary
+    assert '"real_execution_allowed": true' not in serialized_publish_boundary
+    assert '"ozon_publish_allowed": true' not in serialized_publish_boundary
+    assert '"db_write_allowed": true' not in serialized_publish_boundary
+    assert '"provider_execution_allowed": true' not in serialized_publish_boundary
+    assert '"image_file_read_allowed": true' not in serialized_publish_boundary
+    assert '"real_adapter_execution_allowed": true' not in serialized_publish_boundary
+    assert '"human_intervention_required": true' not in serialized_publish_boundary
+    assert '"planning_only": false' not in serialized_publish_boundary
+    assert '"record_only": false' not in serialized_publish_boundary
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "product_38_publish_authorization_boundary_report"
+        ]
+        == publish_boundary
+    )
+    assert (
+        saved_report["product_38_publish_authorization_boundary_report"]
+        == publish_boundary
+    )
+    assert (
+        publish_boundary
+        == overview["product_38_publish_authorization_boundary_report"]
     )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1

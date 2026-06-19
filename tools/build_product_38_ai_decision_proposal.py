@@ -1337,6 +1337,9 @@ def build_proposal(
     proposal["product_38_listing_readiness_reconciliation_report"] = (
         build_product_38_listing_readiness_reconciliation_report(proposal)
     )
+    proposal["product_38_publish_authorization_boundary_report"] = (
+        build_product_38_publish_authorization_boundary_report(proposal)
+    )
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1464,6 +1467,78 @@ def build_product_38_listing_readiness_reconciliation_report(proposal: dict) -> 
             },
         },
         "remaining_authorizations_before_publish": [
+            "operator_publish_approval",
+            "db_listing_field_write",
+            "ozon_publish_api_write",
+        ],
+        "blocked_until_authorized": [
+            "db_write",
+            "ozon_publish",
+            "real_image_execution",
+            "real_adapter_execution",
+        ],
+        "planning_only": True,
+        "record_only": True,
+    }
+
+
+def build_product_38_publish_authorization_boundary_report(proposal: dict) -> dict:
+    """Build a record-only Product 38 publish authorization boundary report."""
+    if not isinstance(proposal, dict):
+        proposal = {}
+
+    reconciliation = proposal.get("product_38_listing_readiness_reconciliation_report")
+    if not isinstance(reconciliation, dict):
+        reconciliation = {}
+
+    ready_for_operator_review = (
+        reconciliation.get("ready_for_operator_review") is True
+    )
+
+    return {
+        "version": "product_38_publish_authorization_boundary_report_v1",
+        "status": "OPERATOR_REVIEW_READY_PUBLISH_BLOCKED",
+        "product_id": PRODUCT_ID,
+        "ready_for_operator_review": ready_for_operator_review,
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "publish_authorization_required": True,
+        "db_write_authorization_required": True,
+        "ozon_publish_authorization_required": True,
+        "image_execution_authorization_required": True,
+        "real_adapter_execution_authorization_required": True,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "real_adapter_execution_allowed": False,
+        "human_intervention_required": False,
+        "authorization_boundaries": {
+            "operator_review": {
+                "status": "READY" if ready_for_operator_review else "BLOCKED",
+                "allowed": ready_for_operator_review,
+                "record_only": True,
+            },
+            "db_write": {
+                "status": "NOT_AUTHORIZED",
+                "allowed": False,
+            },
+            "ozon_publish": {
+                "status": "NOT_AUTHORIZED",
+                "allowed": False,
+            },
+            "image_execution": {
+                "status": "BLOCKED",
+                "allowed": False,
+            },
+            "real_adapter_execution": {
+                "status": "NOT_AUTHORIZED",
+                "allowed": False,
+            },
+        },
+        "required_explicit_authorizations": [
             "operator_publish_approval",
             "db_listing_field_write",
             "ozon_publish_api_write",
