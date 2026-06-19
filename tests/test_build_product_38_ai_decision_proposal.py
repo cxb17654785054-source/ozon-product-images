@@ -36,6 +36,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
     build_product_38_listing_readiness_reconciliation_report,
+    build_product_38_operator_review_packet_final,
     build_product_38_publish_authorization_boundary_report,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_real_adapter_implementation_authorization_gate,
@@ -380,6 +381,73 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert build_product_38_publish_authorization_boundary_report(proposal) == (
         publish_boundary
     )
+    operator_packet = proposal["product_38_operator_review_packet_final"]
+    assert operator_packet["version"] == "product_38_operator_review_packet_final_v1"
+    assert operator_packet["status"] == "READY_FOR_OPERATOR_REVIEW_RECORD_ONLY"
+    assert operator_packet["product_id"] == 38
+    assert operator_packet["ready_for_operator_review"] is True
+    assert operator_packet["ready_for_publish"] is False
+    assert operator_packet["ready_for_real_execution"] is False
+    assert operator_packet["record_only"] is True
+    assert operator_packet["planning_only"] is True
+    assert operator_packet["execution_allowed"] is False
+    assert operator_packet["real_execution_allowed"] is False
+    assert operator_packet["ozon_publish_allowed"] is False
+    assert operator_packet["db_write_allowed"] is False
+    assert operator_packet["provider_execution_allowed"] is False
+    assert operator_packet["image_file_read_allowed"] is False
+    assert operator_packet["real_adapter_execution_allowed"] is False
+    assert operator_packet["human_intervention_required"] is False
+    summary = operator_packet["operator_review_summary"]
+    assert summary["pricing"]["status"] == "READY"
+    assert summary["pricing"]["sell_price_rub"] == 735.0
+    assert summary["russian_content"]["status"] == "READY"
+    assert summary["russian_content"]["title_ready"] is True
+    assert summary["russian_content"]["description_ready"] is True
+    assert summary["category_attributes"]["status"] == "READY"
+    assert summary["category_attributes"]["required_attributes_ready"] is True
+    assert summary["guarded_dry_run"] == {"status": "READY", "record_only": True}
+    assert summary["operator_review_export"] == {"status": "READY", "record_only": True}
+    assert summary["image_mvp"] == {
+        "status": "FINAL_PLANNING_STATE_LOCKED",
+        "real_image_execution_allowed": False,
+    }
+    assert summary["publish_boundary"] == {
+        "status": "DEFINED",
+        "ready_for_publish": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+    }
+    assert "operator_publish_approval" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_listing_field_write" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "ozon_publish_api_write" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_write" in operator_packet["blocked_until_authorized"]
+    assert "ozon_publish" in operator_packet["blocked_until_authorized"]
+    assert "real_image_execution" in operator_packet["blocked_until_authorized"]
+    assert "real_adapter_execution" in operator_packet["blocked_until_authorized"]
+    assert operator_packet["operator_packet_decision"] == {
+        "can_review": True,
+        "can_publish": False,
+        "publish_requires_explicit_authorization": True,
+    }
+    serialized_operator_packet = json.dumps(operator_packet, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_operator_packet
+    assert '"ready_for_real_execution": true' not in serialized_operator_packet
+    assert '"execution_allowed": true' not in serialized_operator_packet
+    assert '"real_execution_allowed": true' not in serialized_operator_packet
+    assert '"ozon_publish_allowed": true' not in serialized_operator_packet
+    assert '"db_write_allowed": true' not in serialized_operator_packet
+    assert '"provider_execution_allowed": true' not in serialized_operator_packet
+    assert '"image_file_read_allowed": true' not in serialized_operator_packet
+    assert '"real_adapter_execution_allowed": true' not in serialized_operator_packet
+    assert '"human_intervention_required": true' not in serialized_operator_packet
+    assert build_product_38_operator_review_packet_final(proposal) == operator_packet
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

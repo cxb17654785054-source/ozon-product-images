@@ -1340,6 +1340,9 @@ def build_proposal(
     proposal["product_38_publish_authorization_boundary_report"] = (
         build_product_38_publish_authorization_boundary_report(proposal)
     )
+    proposal["product_38_operator_review_packet_final"] = (
+        build_product_38_operator_review_packet_final(proposal)
+    )
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1551,6 +1554,141 @@ def build_product_38_publish_authorization_boundary_report(proposal: dict) -> di
         ],
         "planning_only": True,
         "record_only": True,
+    }
+
+
+def build_product_38_operator_review_packet_final(proposal: dict) -> dict:
+    """Build a final record-only Product 38 operator review packet."""
+    if not isinstance(proposal, dict):
+        proposal = {}
+
+    reconciliation = proposal.get("product_38_listing_readiness_reconciliation_report")
+    if not isinstance(reconciliation, dict):
+        reconciliation = {}
+    publish_boundary = proposal.get("product_38_publish_authorization_boundary_report")
+    if not isinstance(publish_boundary, dict):
+        publish_boundary = {}
+    dry_run = proposal.get("guarded_dry_run_package")
+    if not isinstance(dry_run, dict):
+        dry_run = {}
+    operator_export = proposal.get("operator_review_export")
+    if not isinstance(operator_export, dict):
+        operator_export = {}
+    final_image_report = proposal.get("goal_image_mvp_final_planning_state_report")
+    if not isinstance(final_image_report, dict):
+        final_image_report = {}
+
+    payload = dry_run.get("payload_preview")
+    if not isinstance(payload, dict):
+        payload = {}
+    price_payload = payload.get("price")
+    if not isinstance(price_payload, dict):
+        price_payload = {}
+
+    try:
+        sell_price_rub = float(price_payload.get("sell_price_rub") or 0)
+    except (TypeError, ValueError):
+        sell_price_rub = 0.0
+
+    ready_for_operator_review = (
+        reconciliation.get("ready_for_operator_review") is True
+        and publish_boundary.get("ready_for_operator_review") is True
+    )
+    required_attributes_ready = bool(
+        reconciliation.get("reconciliation_items", {})
+        .get("category_attributes", {})
+        .get("required_attributes_ready")
+    )
+
+    return {
+        "version": "product_38_operator_review_packet_final_v1",
+        "status": "READY_FOR_OPERATOR_REVIEW_RECORD_ONLY",
+        "product_id": PRODUCT_ID,
+        "ready_for_operator_review": ready_for_operator_review,
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "record_only": True,
+        "planning_only": True,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "real_adapter_execution_allowed": False,
+        "human_intervention_required": False,
+        "operator_review_summary": {
+            "pricing": {
+                "status": (
+                    "READY" if reconciliation.get("pricing_reconciled") is True else "BLOCKED"
+                ),
+                "sell_price_rub": sell_price_rub,
+                "source": "local_cost_plus_proposal",
+                "db_write_required_before_publish": True,
+            },
+            "russian_content": {
+                "status": (
+                    "READY" if reconciliation.get("content_reconciled") is True else "BLOCKED"
+                ),
+                "title_ready": bool(payload.get("title_ru")),
+                "description_ready": bool(payload.get("description_ru")),
+            },
+            "category_attributes": {
+                "status": (
+                    "READY"
+                    if reconciliation.get("category_attributes_reconciled") is True
+                    else "BLOCKED"
+                ),
+                "required_attributes_ready": required_attributes_ready,
+            },
+            "guarded_dry_run": {
+                "status": (
+                    "READY" if reconciliation.get("guarded_dry_run_available") is True else "MISSING"
+                ),
+                "record_only": True,
+            },
+            "operator_review_export": {
+                "status": (
+                    "READY"
+                    if reconciliation.get("operator_review_export_available") is True
+                    else "MISSING"
+                ),
+                "record_only": True,
+            },
+            "image_mvp": {
+                "status": (
+                    "FINAL_PLANNING_STATE_LOCKED"
+                    if final_image_report.get("final_planning_state_locked") is True
+                    else "NOT_LOCKED"
+                ),
+                "real_image_execution_allowed": False,
+            },
+            "publish_boundary": {
+                "status": (
+                    "DEFINED"
+                    if publish_boundary.get("status") == "OPERATOR_REVIEW_READY_PUBLISH_BLOCKED"
+                    else "MISSING"
+                ),
+                "ready_for_publish": False,
+                "ozon_publish_allowed": False,
+                "db_write_allowed": False,
+            },
+        },
+        "remaining_authorizations_before_publish": list(
+            publish_boundary.get("required_explicit_authorizations")
+            or reconciliation.get("remaining_authorizations_before_publish")
+            or []
+        ),
+        "blocked_until_authorized": list(
+            publish_boundary.get("blocked_until_authorized")
+            or reconciliation.get("blocked_until_authorized")
+            or []
+        ),
+        "operator_packet_decision": {
+            "can_review": ready_for_operator_review,
+            "can_publish": False,
+            "publish_requires_explicit_authorization": True,
+        },
     }
 
 

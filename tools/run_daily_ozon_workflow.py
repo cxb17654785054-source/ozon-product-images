@@ -1291,6 +1291,72 @@ def _build_product_38_publish_authorization_boundary_report(
     }
 
 
+def _build_product_38_operator_review_packet_final(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough Product 38 final operator packet from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("product_38_operator_review_packet_final")
+    if not isinstance(report_input, dict):
+        return {}
+    summary = report_input.get("operator_review_summary")
+    if not isinstance(summary, dict):
+        summary = {}
+    sanitized_summary = copy.deepcopy(summary)
+    guarded_dry_run = sanitized_summary.get("guarded_dry_run")
+    if isinstance(guarded_dry_run, dict):
+        guarded_dry_run["record_only"] = True
+    operator_review_export = sanitized_summary.get("operator_review_export")
+    if isinstance(operator_review_export, dict):
+        operator_review_export["record_only"] = True
+    image_mvp = sanitized_summary.get("image_mvp")
+    if isinstance(image_mvp, dict):
+        image_mvp["real_image_execution_allowed"] = False
+    publish_boundary = sanitized_summary.get("publish_boundary")
+    if isinstance(publish_boundary, dict):
+        publish_boundary["ready_for_publish"] = False
+        publish_boundary["ozon_publish_allowed"] = False
+        publish_boundary["db_write_allowed"] = False
+
+    decision = report_input.get("operator_packet_decision")
+    if not isinstance(decision, dict):
+        decision = {}
+    sanitized_decision = copy.deepcopy(decision)
+    sanitized_decision["can_review"] = report_input.get("ready_for_operator_review") is True
+    sanitized_decision["can_publish"] = False
+    sanitized_decision["publish_requires_explicit_authorization"] = True
+
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "product_id": report_input.get("product_id"),
+        "ready_for_operator_review": (
+            report_input.get("ready_for_operator_review") is True
+        ),
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "record_only": True,
+        "planning_only": True,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "real_adapter_execution_allowed": False,
+        "human_intervention_required": False,
+        "operator_review_summary": sanitized_summary,
+        "remaining_authorizations_before_publish": list(
+            report_input.get("remaining_authorizations_before_publish") or []
+        ),
+        "blocked_until_authorized": list(
+            report_input.get("blocked_until_authorized") or []
+        ),
+        "operator_packet_decision": sanitized_decision,
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1452,6 +1518,9 @@ def _build_product_readiness_overview(
     product_38_publish_authorization_boundary_report = (
         _build_product_38_publish_authorization_boundary_report(ai_decision_proposal)
     )
+    product_38_operator_review_packet_final = (
+        _build_product_38_operator_review_packet_final(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1593,6 +1662,9 @@ def _build_product_readiness_overview(
         ),
         "product_38_publish_authorization_boundary_report": (
             product_38_publish_authorization_boundary_report
+        ),
+        "product_38_operator_review_packet_final": (
+            product_38_operator_review_packet_final
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1774,6 +1846,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(product_38_publish_authorization_boundary_report, dict):
         product_38_publish_authorization_boundary_report = {}
+    product_38_operator_review_packet_final = readiness_overview.get(
+        "product_38_operator_review_packet_final"
+    )
+    if not isinstance(product_38_operator_review_packet_final, dict):
+        product_38_operator_review_packet_final = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1833,6 +1910,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "product_38_publish_authorization_boundary_report": (
                 product_38_publish_authorization_boundary_report
+            ),
+            "product_38_operator_review_packet_final": (
+                product_38_operator_review_packet_final
             ),
             "blockers": blockers,
         }
@@ -1932,6 +2012,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "product_38_publish_authorization_boundary_report": (
                 product_38_publish_authorization_boundary_report
             ),
+            "product_38_operator_review_packet_final": (
+                product_38_operator_review_packet_final
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1979,6 +2062,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "product_38_publish_authorization_boundary_report": (
             product_38_publish_authorization_boundary_report
+        ),
+        "product_38_operator_review_packet_final": (
+            product_38_operator_review_packet_final
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,

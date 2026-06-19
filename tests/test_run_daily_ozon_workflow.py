@@ -1713,6 +1713,75 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "planning_only": False,
                 "record_only": False,
             },
+            "product_38_operator_review_packet_final": {
+                "version": "product_38_operator_review_packet_final_v1",
+                "status": "READY_FOR_OPERATOR_REVIEW_RECORD_ONLY",
+                "product_id": 38,
+                "ready_for_operator_review": True,
+                "ready_for_publish": True,
+                "ready_for_real_execution": True,
+                "record_only": False,
+                "planning_only": False,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "ozon_publish_allowed": True,
+                "db_write_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "real_adapter_execution_allowed": True,
+                "human_intervention_required": True,
+                "operator_review_summary": {
+                    "pricing": {
+                        "status": "READY",
+                        "sell_price_rub": 735.0,
+                        "source": "local_cost_plus_proposal",
+                        "db_write_required_before_publish": True,
+                    },
+                    "russian_content": {
+                        "status": "READY",
+                        "title_ready": True,
+                        "description_ready": True,
+                    },
+                    "category_attributes": {
+                        "status": "READY",
+                        "required_attributes_ready": True,
+                    },
+                    "guarded_dry_run": {
+                        "status": "READY",
+                        "record_only": False,
+                    },
+                    "operator_review_export": {
+                        "status": "READY",
+                        "record_only": False,
+                    },
+                    "image_mvp": {
+                        "status": "FINAL_PLANNING_STATE_LOCKED",
+                        "real_image_execution_allowed": True,
+                    },
+                    "publish_boundary": {
+                        "status": "DEFINED",
+                        "ready_for_publish": True,
+                        "ozon_publish_allowed": True,
+                        "db_write_allowed": True,
+                    },
+                },
+                "remaining_authorizations_before_publish": [
+                    "operator_publish_approval",
+                    "db_listing_field_write",
+                    "ozon_publish_api_write",
+                ],
+                "blocked_until_authorized": [
+                    "db_write",
+                    "ozon_publish",
+                    "real_image_execution",
+                    "real_adapter_execution",
+                ],
+                "operator_packet_decision": {
+                    "can_review": True,
+                    "can_publish": True,
+                    "publish_requires_explicit_authorization": False,
+                },
+            },
         },
     )
 
@@ -3185,6 +3254,83 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
         publish_boundary
         == overview["product_38_publish_authorization_boundary_report"]
     )
+    operator_packet = saved_report["summary"]["product_38_operator_review_packet_final"]
+    assert operator_packet["version"] == "product_38_operator_review_packet_final_v1"
+    assert operator_packet["status"] == "READY_FOR_OPERATOR_REVIEW_RECORD_ONLY"
+    assert operator_packet["product_id"] == 38
+    assert operator_packet["ready_for_operator_review"] is True
+    assert operator_packet["ready_for_publish"] is False
+    assert operator_packet["ready_for_real_execution"] is False
+    assert operator_packet["record_only"] is True
+    assert operator_packet["planning_only"] is True
+    assert operator_packet["execution_allowed"] is False
+    assert operator_packet["real_execution_allowed"] is False
+    assert operator_packet["ozon_publish_allowed"] is False
+    assert operator_packet["db_write_allowed"] is False
+    assert operator_packet["provider_execution_allowed"] is False
+    assert operator_packet["image_file_read_allowed"] is False
+    assert operator_packet["real_adapter_execution_allowed"] is False
+    assert operator_packet["human_intervention_required"] is False
+    operator_summary = operator_packet["operator_review_summary"]
+    assert operator_summary["pricing"]["status"] == "READY"
+    assert operator_summary["pricing"]["sell_price_rub"] == 735.0
+    assert operator_summary["russian_content"]["status"] == "READY"
+    assert operator_summary["category_attributes"]["status"] == "READY"
+    assert operator_summary["guarded_dry_run"] == {
+        "status": "READY",
+        "record_only": True,
+    }
+    assert operator_summary["operator_review_export"] == {
+        "status": "READY",
+        "record_only": True,
+    }
+    assert operator_summary["image_mvp"] == {
+        "status": "FINAL_PLANNING_STATE_LOCKED",
+        "real_image_execution_allowed": False,
+    }
+    assert operator_summary["publish_boundary"] == {
+        "status": "DEFINED",
+        "ready_for_publish": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+    }
+    assert "operator_publish_approval" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_listing_field_write" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "ozon_publish_api_write" in operator_packet[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_write" in operator_packet["blocked_until_authorized"]
+    assert "ozon_publish" in operator_packet["blocked_until_authorized"]
+    assert "real_image_execution" in operator_packet["blocked_until_authorized"]
+    assert "real_adapter_execution" in operator_packet["blocked_until_authorized"]
+    assert operator_packet["operator_packet_decision"] == {
+        "can_review": True,
+        "can_publish": False,
+        "publish_requires_explicit_authorization": True,
+    }
+    serialized_operator_packet = json.dumps(operator_packet, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_operator_packet
+    assert '"ready_for_real_execution": true' not in serialized_operator_packet
+    assert '"execution_allowed": true' not in serialized_operator_packet
+    assert '"real_execution_allowed": true' not in serialized_operator_packet
+    assert '"ozon_publish_allowed": true' not in serialized_operator_packet
+    assert '"db_write_allowed": true' not in serialized_operator_packet
+    assert '"provider_execution_allowed": true' not in serialized_operator_packet
+    assert '"image_file_read_allowed": true' not in serialized_operator_packet
+    assert '"real_adapter_execution_allowed": true' not in serialized_operator_packet
+    assert '"human_intervention_required": true' not in serialized_operator_packet
+    assert '"planning_only": false' not in serialized_operator_packet
+    assert '"record_only": false' not in serialized_operator_packet
+    assert (
+        candidate_queue["candidate_queue"][0]["product_38_operator_review_packet_final"]
+        == operator_packet
+    )
+    assert saved_report["product_38_operator_review_packet_final"] == operator_packet
+    assert operator_packet == overview["product_38_operator_review_packet_final"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0
