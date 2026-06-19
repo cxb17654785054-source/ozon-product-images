@@ -331,3 +331,18 @@ B. Product 38 daily dry-run:
 - No account/API write operation.
 - No OCR, vision, or AI/provider run unless explicitly authorized.
 - No 1688 batch collection unless explicitly authorized.
+
+### GOAL-IMAGE-MVP Final Planning State（2026-06-19）
+
+- Code commit: `31e24de feat: add goal image mvp final planning state report`.
+- New field: `goal_image_mvp_final_planning_state_report`.
+- Proposal path: `proposal["goal_image_mvp_final_planning_state_report"]`.
+- Daily passthrough paths:
+  - `readiness_overview["goal_image_mvp_final_planning_state_report"]`
+  - `report["summary"]["goal_image_mvp_final_planning_state_report"]`
+  - `report["goal_image_mvp_final_planning_state_report"]`
+  - `candidate_queue["candidate_queue"][0]["goal_image_mvp_final_planning_state_report"]`
+- State: planning complete; mock contract chain closed; real adapter implementation planning visible.
+- Safety locks: `ready_for_real_adapter_implementation=False`, `ready_for_real_execution=False`, real adapter implementation is not authorized, and real image execution is forbidden.
+- Daily sanitize preserves false semantics for execution/provider/image-read/implementation fields, with `planning_only=True`.
+- Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
