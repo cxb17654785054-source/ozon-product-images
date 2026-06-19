@@ -346,3 +346,22 @@ B. Product 38 daily dry-run:
 - Safety locks: `ready_for_real_adapter_implementation=False`, `ready_for_real_execution=False`, real adapter implementation is not authorized, and real image execution is forbidden.
 - Daily sanitize preserves false semantics for execution/provider/image-read/implementation fields, with `planning_only=True`.
 - Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
+
+### Product 38 Listing Readiness Reconciliation（2026-06-19）
+
+- Code commit: `2986268 feat: add product 38 listing readiness reconciliation`.
+- New field: `product_38_listing_readiness_reconciliation_report`.
+- Proposal path: `proposal["product_38_listing_readiness_reconciliation_report"]`.
+- Daily passthrough paths:
+  - `readiness_overview["product_38_listing_readiness_reconciliation_report"]`
+  - `report["summary"]["product_38_listing_readiness_reconciliation_report"]`
+  - `report["product_38_listing_readiness_reconciliation_report"]`
+  - `candidate_queue["candidate_queue"][0]["product_38_listing_readiness_reconciliation_report"]`
+- Reconciled state: pricing, Russian content, category/required attributes, guarded dry-run, operator review export, and image final planning state are visible in one report.
+- Readiness locks:
+  - `ready_for_operator_review=True`
+  - `ready_for_publish=False`
+  - `ready_for_real_execution=False`
+- Remaining authorizations before publish: DB listing-field write, Ozon publish API write, and operator publish approval.
+- Daily sanitize keeps publish/DB/Ozon/provider/image execution flags false with `planning_only=True` and `record_only=True`.
+- Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
