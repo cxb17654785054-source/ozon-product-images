@@ -384,3 +384,21 @@ B. Product 38 daily dry-run:
 - DB write, Ozon publish, image execution, and real adapter execution remain separately unauthorized/blocked.
 - Daily sanitize keeps publish/DB/Ozon/provider/image/real-adapter execution flags false with `planning_only=True` and `record_only=True`.
 - Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
+
+### Product 38 Operator Review Packet Final（2026-06-19）
+- Code commit: `df0fc36 feat: add product 38 operator review packet final`.
+- New field: `product_38_operator_review_packet_final`.
+- Proposal path: `proposal["product_38_operator_review_packet_final"]`.
+- Daily passthrough paths:
+  - `readiness_overview["product_38_operator_review_packet_final"]`
+  - `report["summary"]["product_38_operator_review_packet_final"]`
+  - `report["product_38_operator_review_packet_final"]`
+  - `candidate_queue["candidate_queue"][0]["product_38_operator_review_packet_final"]`
+- Operator packet summary covers pricing, Russian title/description, category/required attributes, guarded dry-run, operator review export, image final planning state, listing reconciliation, publish boundary, and remaining authorizations.
+- Readiness locks:
+  - `ready_for_operator_review=True`
+  - `ready_for_publish=False`
+  - `ready_for_real_execution=False`
+- DB write, Ozon publish, image execution, and real adapter execution still require separate explicit authorization.
+- Daily sanitize keeps publish/DB/Ozon/provider/image/real-adapter execution flags false with `planning_only=True`, `record_only=True`, and `human_intervention_required=False`.
+- Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
