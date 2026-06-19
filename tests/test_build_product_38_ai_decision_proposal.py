@@ -35,6 +35,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_product_38_image_payload_preflight_check,
     build_product_38_guarded_listing_image_payload_preview,
     build_product_38_listing_image_payload_schema,
+    build_product_38_listing_readiness_reconciliation_report,
     build_product_38_image_real_execution_dry_run_package,
     build_product_38_real_adapter_implementation_authorization_gate,
     build_product_38_ozon_main_image_generation_plan,
@@ -241,6 +242,77 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert final_report["final_state"]["real_image_execution"] == "BLOCKED"
     assert "real_adapter_implementation_authorization_plan" in final_report["completed_artifacts"]
     assert "external_api_execution" in final_report["blocked_until_authorized"]
+    reconciliation_report = proposal["product_38_listing_readiness_reconciliation_report"]
+    assert (
+        reconciliation_report["version"]
+        == "product_38_listing_readiness_reconciliation_report_v1"
+    )
+    assert (
+        reconciliation_report["status"]
+        == "LISTING_READY_FOR_OPERATOR_REVIEW_REAL_EXECUTION_BLOCKED"
+    )
+    assert reconciliation_report["product_id"] == 38
+    assert reconciliation_report["pricing_reconciled"] is True
+    assert reconciliation_report["content_reconciled"] is True
+    assert reconciliation_report["category_attributes_reconciled"] is True
+    assert reconciliation_report["guarded_dry_run_available"] is True
+    assert reconciliation_report["operator_review_export_available"] is True
+    assert reconciliation_report["image_final_planning_state_locked"] is True
+    assert reconciliation_report["ready_for_operator_review"] is True
+    assert reconciliation_report["ready_for_publish"] is False
+    assert reconciliation_report["ready_for_real_execution"] is False
+    assert reconciliation_report["execution_allowed"] is False
+    assert reconciliation_report["real_execution_allowed"] is False
+    assert reconciliation_report["ozon_publish_allowed"] is False
+    assert reconciliation_report["db_write_allowed"] is False
+    assert reconciliation_report["provider_execution_allowed"] is False
+    assert reconciliation_report["image_file_read_allowed"] is False
+    assert reconciliation_report["human_intervention_required"] is False
+    assert reconciliation_report["planning_only"] is True
+    assert reconciliation_report["record_only"] is True
+    assert reconciliation_report["reconciliation_items"]["pricing"]["status"] == "RECONCILED"
+    assert (
+        reconciliation_report["reconciliation_items"]["guarded_dry_run"][
+            "real_execution_allowed"
+        ]
+        is False
+    )
+    assert (
+        reconciliation_report["reconciliation_items"]["operator_review_export"][
+            "record_only"
+        ]
+        is True
+    )
+    assert (
+        reconciliation_report["reconciliation_items"]["image_mvp"][
+            "real_image_execution_allowed"
+        ]
+        is False
+    )
+    assert "operator_publish_approval" in reconciliation_report[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_listing_field_write" in reconciliation_report[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "ozon_publish_api_write" in reconciliation_report[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_write" in reconciliation_report["blocked_until_authorized"]
+    assert "ozon_publish" in reconciliation_report["blocked_until_authorized"]
+    assert "real_image_execution" in reconciliation_report["blocked_until_authorized"]
+    assert "real_adapter_execution" in reconciliation_report["blocked_until_authorized"]
+    serialized_reconciliation = json.dumps(reconciliation_report, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_reconciliation
+    assert '"ready_for_real_execution": true' not in serialized_reconciliation
+    assert '"ozon_publish_allowed": true' not in serialized_reconciliation
+    assert '"db_write_allowed": true' not in serialized_reconciliation
+    assert '"provider_execution_allowed": true' not in serialized_reconciliation
+    assert '"image_file_read_allowed": true' not in serialized_reconciliation
+    assert '"human_intervention_required": true' not in serialized_reconciliation
+    assert build_product_38_listing_readiness_reconciliation_report(proposal) == (
+        reconciliation_report
+    )
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

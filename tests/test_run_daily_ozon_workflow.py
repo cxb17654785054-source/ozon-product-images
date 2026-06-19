@@ -1594,6 +1594,68 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "real_adapter_code_created": True,
                 "planning_only": False,
             },
+            "product_38_listing_readiness_reconciliation_report": {
+                "version": "product_38_listing_readiness_reconciliation_report_v1",
+                "status": "LISTING_READY_FOR_OPERATOR_REVIEW_REAL_EXECUTION_BLOCKED",
+                "product_id": 38,
+                "pricing_reconciled": True,
+                "content_reconciled": True,
+                "category_attributes_reconciled": True,
+                "guarded_dry_run_available": True,
+                "operator_review_export_available": True,
+                "image_final_planning_state_locked": True,
+                "ready_for_operator_review": True,
+                "ready_for_publish": True,
+                "ready_for_real_execution": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "ozon_publish_allowed": True,
+                "db_write_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "human_intervention_required": True,
+                "reconciliation_items": {
+                    "pricing": {
+                        "status": "RECONCILED",
+                        "sell_price_source": "local_cost_plus_proposal",
+                        "db_write_required_before_publish": True,
+                    },
+                    "russian_content": {
+                        "status": "RECONCILED",
+                        "title_ready": True,
+                        "description_ready": True,
+                    },
+                    "category_attributes": {
+                        "status": "RECONCILED",
+                        "required_attributes_ready": True,
+                    },
+                    "guarded_dry_run": {
+                        "status": "AVAILABLE",
+                        "real_execution_allowed": True,
+                    },
+                    "operator_review_export": {
+                        "status": "AVAILABLE",
+                        "record_only": False,
+                    },
+                    "image_mvp": {
+                        "status": "FINAL_PLANNING_STATE_LOCKED",
+                        "real_image_execution_allowed": True,
+                    },
+                },
+                "remaining_authorizations_before_publish": [
+                    "operator_publish_approval",
+                    "db_listing_field_write",
+                    "ozon_publish_api_write",
+                ],
+                "blocked_until_authorized": [
+                    "db_write",
+                    "ozon_publish",
+                    "real_image_execution",
+                    "real_adapter_execution",
+                ],
+                "planning_only": False,
+                "record_only": False,
+            },
         },
     )
 
@@ -2905,6 +2967,84 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
     assert saved_report["goal_image_mvp_final_planning_state_report"] == final_report
     assert final_report == overview["goal_image_mvp_final_planning_state_report"]
+    reconciliation_report = saved_report["summary"][
+        "product_38_listing_readiness_reconciliation_report"
+    ]
+    assert (
+        reconciliation_report["version"]
+        == "product_38_listing_readiness_reconciliation_report_v1"
+    )
+    assert (
+        reconciliation_report["status"]
+        == "LISTING_READY_FOR_OPERATOR_REVIEW_REAL_EXECUTION_BLOCKED"
+    )
+    assert reconciliation_report["product_id"] == 38
+    assert reconciliation_report["pricing_reconciled"] is True
+    assert reconciliation_report["content_reconciled"] is True
+    assert reconciliation_report["category_attributes_reconciled"] is True
+    assert reconciliation_report["guarded_dry_run_available"] is True
+    assert reconciliation_report["operator_review_export_available"] is True
+    assert reconciliation_report["image_final_planning_state_locked"] is True
+    assert reconciliation_report["ready_for_operator_review"] is True
+    assert reconciliation_report["ready_for_publish"] is False
+    assert reconciliation_report["ready_for_real_execution"] is False
+    assert reconciliation_report["execution_allowed"] is False
+    assert reconciliation_report["real_execution_allowed"] is False
+    assert reconciliation_report["ozon_publish_allowed"] is False
+    assert reconciliation_report["db_write_allowed"] is False
+    assert reconciliation_report["provider_execution_allowed"] is False
+    assert reconciliation_report["image_file_read_allowed"] is False
+    assert reconciliation_report["human_intervention_required"] is False
+    assert reconciliation_report["planning_only"] is True
+    assert reconciliation_report["record_only"] is True
+    assert (
+        reconciliation_report["reconciliation_items"]["guarded_dry_run"][
+            "real_execution_allowed"
+        ]
+        is False
+    )
+    assert (
+        reconciliation_report["reconciliation_items"]["operator_review_export"][
+            "record_only"
+        ]
+        is True
+    )
+    assert (
+        reconciliation_report["reconciliation_items"]["image_mvp"][
+            "real_image_execution_allowed"
+        ]
+        is False
+    )
+    assert "operator_publish_approval" in reconciliation_report[
+        "remaining_authorizations_before_publish"
+    ]
+    assert "db_write" in reconciliation_report["blocked_until_authorized"]
+    serialized_reconciliation = json.dumps(reconciliation_report, ensure_ascii=False)
+    assert '"ready_for_publish": true' not in serialized_reconciliation
+    assert '"ready_for_real_execution": true' not in serialized_reconciliation
+    assert '"execution_allowed": true' not in serialized_reconciliation
+    assert '"real_execution_allowed": true' not in serialized_reconciliation
+    assert '"ozon_publish_allowed": true' not in serialized_reconciliation
+    assert '"db_write_allowed": true' not in serialized_reconciliation
+    assert '"provider_execution_allowed": true' not in serialized_reconciliation
+    assert '"image_file_read_allowed": true' not in serialized_reconciliation
+    assert '"human_intervention_required": true' not in serialized_reconciliation
+    assert '"planning_only": false' not in serialized_reconciliation
+    assert '"record_only": false' not in serialized_reconciliation
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "product_38_listing_readiness_reconciliation_report"
+        ]
+        == reconciliation_report
+    )
+    assert (
+        saved_report["product_38_listing_readiness_reconciliation_report"]
+        == reconciliation_report
+    )
+    assert (
+        reconciliation_report
+        == overview["product_38_listing_readiness_reconciliation_report"]
+    )
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from datetime import UTC, datetime
@@ -1164,6 +1165,71 @@ def _build_goal_image_mvp_final_planning_state_report(
     }
 
 
+def _build_product_38_listing_readiness_reconciliation_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough Product 38 listing reconciliation from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("product_38_listing_readiness_reconciliation_report")
+    if not isinstance(report_input, dict):
+        return {}
+    reconciliation_items = report_input.get("reconciliation_items")
+    if not isinstance(reconciliation_items, dict):
+        reconciliation_items = {}
+    sanitized_items = copy.deepcopy(reconciliation_items)
+    guarded_dry_run = sanitized_items.get("guarded_dry_run")
+    if isinstance(guarded_dry_run, dict):
+        guarded_dry_run["real_execution_allowed"] = False
+    operator_review_export = sanitized_items.get("operator_review_export")
+    if isinstance(operator_review_export, dict):
+        operator_review_export["record_only"] = True
+    image_mvp = sanitized_items.get("image_mvp")
+    if isinstance(image_mvp, dict):
+        image_mvp["real_image_execution_allowed"] = False
+
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "product_id": report_input.get("product_id"),
+        "pricing_reconciled": report_input.get("pricing_reconciled") is True,
+        "content_reconciled": report_input.get("content_reconciled") is True,
+        "category_attributes_reconciled": (
+            report_input.get("category_attributes_reconciled") is True
+        ),
+        "guarded_dry_run_available": (
+            report_input.get("guarded_dry_run_available") is True
+        ),
+        "operator_review_export_available": (
+            report_input.get("operator_review_export_available") is True
+        ),
+        "image_final_planning_state_locked": (
+            report_input.get("image_final_planning_state_locked") is True
+        ),
+        "ready_for_operator_review": (
+            report_input.get("ready_for_operator_review") is True
+        ),
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "reconciliation_items": sanitized_items,
+        "remaining_authorizations_before_publish": list(
+            report_input.get("remaining_authorizations_before_publish") or []
+        ),
+        "blocked_until_authorized": list(
+            report_input.get("blocked_until_authorized") or []
+        ),
+        "planning_only": True,
+        "record_only": True,
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1319,6 +1385,9 @@ def _build_product_readiness_overview(
     goal_image_mvp_final_planning_state_report = (
         _build_goal_image_mvp_final_planning_state_report(ai_decision_proposal)
     )
+    product_38_listing_readiness_reconciliation_report = (
+        _build_product_38_listing_readiness_reconciliation_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1454,6 +1523,9 @@ def _build_product_readiness_overview(
         ),
         "goal_image_mvp_final_planning_state_report": (
             goal_image_mvp_final_planning_state_report
+        ),
+        "product_38_listing_readiness_reconciliation_report": (
+            product_38_listing_readiness_reconciliation_report
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1625,6 +1697,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(goal_image_mvp_final_planning_state_report, dict):
         goal_image_mvp_final_planning_state_report = {}
+    product_38_listing_readiness_reconciliation_report = readiness_overview.get(
+        "product_38_listing_readiness_reconciliation_report"
+    )
+    if not isinstance(product_38_listing_readiness_reconciliation_report, dict):
+        product_38_listing_readiness_reconciliation_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1678,6 +1755,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "goal_image_mvp_final_planning_state_report": (
                 goal_image_mvp_final_planning_state_report
+            ),
+            "product_38_listing_readiness_reconciliation_report": (
+                product_38_listing_readiness_reconciliation_report
             ),
             "blockers": blockers,
         }
@@ -1771,6 +1851,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "goal_image_mvp_final_planning_state_report": (
                 goal_image_mvp_final_planning_state_report
             ),
+            "product_38_listing_readiness_reconciliation_report": (
+                product_38_listing_readiness_reconciliation_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1812,6 +1895,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "goal_image_mvp_final_planning_state_report": (
             goal_image_mvp_final_planning_state_report
+        ),
+        "product_38_listing_readiness_reconciliation_report": (
+            product_38_listing_readiness_reconciliation_report
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,

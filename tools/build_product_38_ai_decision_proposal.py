@@ -1207,6 +1207,7 @@ def build_proposal(
     )
     proposal["controlled_listing_draft_input"] = build_controlled_listing_draft_input(proposal)
     proposal["guarded_dry_run_package"] = build_product_38_guarded_dry_run_package(proposal)
+    proposal["operator_review_export"] = build_product_38_operator_review_export(proposal)
     proposal["preflight_compatible_preview"] = build_product_38_preflight_compatible_preview(proposal)
     proposal["image_localization_plan"] = build_product_38_image_localization_plan(proposal)
     proposal["ozon_main_image_generation_plan"] = build_product_38_ozon_main_image_generation_plan(proposal)
@@ -1333,6 +1334,9 @@ def build_proposal(
         )
     )
     proposal["auto_approval_gate"] = evaluate_product_38_auto_approval(proposal)
+    proposal["product_38_listing_readiness_reconciliation_report"] = (
+        build_product_38_listing_readiness_reconciliation_report(proposal)
+    )
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]
@@ -1343,6 +1347,136 @@ def build_proposal(
     proposal["operator_next_step"] = dry_run_pkg.get("next_step", "operator_review_dry_run_payload")
 
     return proposal
+
+
+def build_product_38_listing_readiness_reconciliation_report(proposal: dict) -> dict:
+    """Build a read-only Product 38 listing readiness reconciliation report."""
+    if not isinstance(proposal, dict):
+        proposal = {}
+
+    local_price = proposal.get("local_sell_price_proposal")
+    if not isinstance(local_price, dict):
+        local_price = {}
+    dry_run = proposal.get("guarded_dry_run_package")
+    if not isinstance(dry_run, dict):
+        dry_run = {}
+    payload = dry_run.get("payload_preview")
+    if not isinstance(payload, dict):
+        payload = {}
+    operator_export = proposal.get("operator_review_export")
+    if not isinstance(operator_export, dict):
+        operator_export = {}
+    final_image_report = proposal.get("goal_image_mvp_final_planning_state_report")
+    if not isinstance(final_image_report, dict):
+        final_image_report = {}
+
+    price_payload = payload.get("price")
+    if not isinstance(price_payload, dict):
+        price_payload = {}
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, list):
+        attributes = []
+
+    try:
+        sell_price_rub = float(price_payload.get("sell_price_rub") or 0)
+    except (TypeError, ValueError):
+        sell_price_rub = 0.0
+    pricing_reconciled = local_price.get("valid") is True or sell_price_rub > 0
+    content_reconciled = bool(
+        payload.get("title_ru") or proposal.get("recommended_title_ru", {}).get("value")
+    ) and bool(payload.get("description_ru"))
+    category_attributes_reconciled = bool(
+        payload.get("description_category_id")
+        and payload.get("type_id")
+        and attributes
+    )
+    guarded_dry_run_available = dry_run.get("dry_run_ready") is True
+    operator_review_export_available = (
+        operator_export.get("review_status") == "ready_for_operator_review"
+        and operator_export.get("record_only") is True
+    )
+    image_final_planning_state_locked = (
+        final_image_report.get("final_planning_state_locked") is True
+    )
+    ready_for_operator_review = all(
+        (
+            pricing_reconciled,
+            content_reconciled,
+            category_attributes_reconciled,
+            guarded_dry_run_available,
+            operator_review_export_available,
+            image_final_planning_state_locked,
+        )
+    )
+
+    return {
+        "version": "product_38_listing_readiness_reconciliation_report_v1",
+        "status": "LISTING_READY_FOR_OPERATOR_REVIEW_REAL_EXECUTION_BLOCKED",
+        "product_id": PRODUCT_ID,
+        "pricing_reconciled": pricing_reconciled,
+        "content_reconciled": content_reconciled,
+        "category_attributes_reconciled": category_attributes_reconciled,
+        "guarded_dry_run_available": guarded_dry_run_available,
+        "operator_review_export_available": operator_review_export_available,
+        "image_final_planning_state_locked": image_final_planning_state_locked,
+        "ready_for_operator_review": ready_for_operator_review,
+        "ready_for_publish": False,
+        "ready_for_real_execution": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "ozon_publish_allowed": False,
+        "db_write_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "reconciliation_items": {
+            "pricing": {
+                "status": "RECONCILED" if pricing_reconciled else "BLOCKED",
+                "sell_price_source": "local_cost_plus_proposal",
+                "db_write_required_before_publish": True,
+            },
+            "russian_content": {
+                "status": "RECONCILED" if content_reconciled else "BLOCKED",
+                "title_ready": bool(payload.get("title_ru")),
+                "description_ready": bool(payload.get("description_ru")),
+            },
+            "category_attributes": {
+                "status": (
+                    "RECONCILED" if category_attributes_reconciled else "BLOCKED"
+                ),
+                "required_attributes_ready": bool(attributes),
+            },
+            "guarded_dry_run": {
+                "status": "AVAILABLE" if guarded_dry_run_available else "MISSING",
+                "real_execution_allowed": False,
+            },
+            "operator_review_export": {
+                "status": "AVAILABLE" if operator_review_export_available else "MISSING",
+                "record_only": True,
+            },
+            "image_mvp": {
+                "status": (
+                    "FINAL_PLANNING_STATE_LOCKED"
+                    if image_final_planning_state_locked
+                    else "NOT_LOCKED"
+                ),
+                "real_image_execution_allowed": False,
+            },
+        },
+        "remaining_authorizations_before_publish": [
+            "operator_publish_approval",
+            "db_listing_field_write",
+            "ozon_publish_api_write",
+        ],
+        "blocked_until_authorized": [
+            "db_write",
+            "ozon_publish",
+            "real_image_execution",
+            "real_adapter_execution",
+        ],
+        "planning_only": True,
+        "record_only": True,
+    }
 
 
 def build_controlled_listing_draft_input(proposal: dict) -> dict:
