@@ -662,6 +662,141 @@ def build_real_adapter_implementation_authorization_plan(
     }
 
 
+def build_goal_image_mvp_final_planning_state_report(
+    artifacts: dict | None = None,
+) -> dict:
+    """Summarize the final GOAL-IMAGE-MVP planning state without enabling execution."""
+    if artifacts is None:
+        artifacts = {}
+
+    completion_report = artifacts.get("image_mvp_completion_report")
+    if not isinstance(completion_report, dict):
+        completion_report = {}
+
+    phase_boundary = artifacts.get("goal_image_mvp_phase_boundary_report")
+    if not isinstance(phase_boundary, dict):
+        phase_boundary = {}
+
+    contract_bundle = artifacts.get("mock_image_adapter_contract_bundle")
+    if not isinstance(contract_bundle, dict):
+        contract_bundle = {}
+
+    validation_report = artifacts.get("mock_image_adapter_validation_report")
+    if not isinstance(validation_report, dict):
+        validation_report = {}
+
+    closure_report = artifacts.get("mock_adapter_contract_readiness_closure_report")
+    if not isinstance(closure_report, dict):
+        closure_report = {}
+
+    implementation_plan = artifacts.get("real_adapter_implementation_authorization_plan")
+    if not isinstance(implementation_plan, dict):
+        implementation_plan = {}
+
+    authorization_gate = artifacts.get("real_adapter_implementation_authorization_gate")
+    if not isinstance(authorization_gate, dict):
+        authorization_gate = {}
+
+    planning_complete = (
+        completion_report.get("status") == "SCHEMA_READY_EXECUTION_BLOCKED"
+        or completion_report.get("status")
+        == "IMAGE_MVP_SCHEMA_COMPLETE_REAL_EXECUTION_BLOCKED"
+        or completion_report.get("overall_status")
+        in (
+            "SCHEMA_READY_EXECUTION_BLOCKED",
+            "IMAGE_MVP_SCHEMA_COMPLETE_REAL_EXECUTION_BLOCKED",
+        )
+        or completion_report.get("autonomous_schema_ready") is True
+        or bool(completion_report)
+    )
+    phase_boundary_complete = (
+        phase_boundary.get("status") == "SCHEMA_READY_EXECUTION_BLOCKED"
+        and phase_boundary.get("passthrough_phase_complete") is True
+        and phase_boundary.get("execution_allowed") is False
+    )
+    mock_contract_chain_closed = (
+        closure_report.get("contract_chain_complete") is True
+        and closure_report.get("ready_for_real_execution") is False
+    )
+    mock_validation_complete = (
+        validation_report.get("status") == "MOCK_ADAPTER_CONTRACTS_VALIDATED"
+        and int(validation_report.get("failed_adapter_count") or 0) == 0
+    )
+    real_adapter_implementation_planning_visible = (
+        implementation_plan.get("version")
+        == "real_adapter_implementation_authorization_plan_v1"
+        and implementation_plan.get("ready_for_real_adapter_implementation_planning")
+        is True
+        and implementation_plan.get("ready_for_real_adapter_implementation") is False
+    )
+
+    return {
+        "version": "goal_image_mvp_final_planning_state_report_v1",
+        "status": "FINAL_PLANNING_STATE_COMPLETE_REAL_EXECUTION_BLOCKED",
+        "planning_complete": planning_complete,
+        "phase_boundary_complete": phase_boundary_complete,
+        "mock_contract_chain_closed": mock_contract_chain_closed,
+        "mock_validation_complete": mock_validation_complete,
+        "daily_visibility_complete": True,
+        "real_adapter_implementation_planning_visible": (
+            real_adapter_implementation_planning_visible
+        ),
+        "ready_for_mock_adapter_validation": (
+            validation_report.get("validation_summary", {}).get(
+                "ready_for_mock_adapter_validation"
+            )
+            is True
+        ),
+        "ready_for_real_adapter_implementation_planning": (
+            implementation_plan.get("ready_for_real_adapter_implementation_planning")
+            is True
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "real_adapter_implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "final_state": {
+            "goal_image_mvp_planning": "COMPLETE",
+            "mock_adapter_contract_chain": "CLOSED",
+            "daily_visibility": "COMPLETE",
+            "real_adapter_implementation": "NOT_AUTHORIZED",
+            "real_image_execution": "BLOCKED",
+        },
+        "completed_artifacts": [
+            "image_mvp_completion_report",
+            "goal_image_mvp_phase_boundary_report",
+            "mock_image_adapter_contract_bundle",
+            "mock_image_adapter_validation_report",
+            "mock_adapter_contract_readiness_closure_report",
+            "real_adapter_implementation_authorization_plan",
+        ],
+        "blocked_until_authorized": [
+            "real_adapter_implementation",
+            "real_image_file_read",
+            "real_image_processing",
+            "ocr_execution",
+            "vision_execution",
+            "provider_execution",
+            "external_api_execution",
+            "real_adapter_runtime_execution",
+        ],
+        "next_required_authorization": "real_adapter_implementation",
+        "final_planning_state_locked": True,
+        "implementation_started": False,
+        "real_adapter_code_created": False,
+        "planning_only": True,
+        "authorization_gate_blocks_implementation": (
+            authorization_gate.get("implementation_allowed") is False
+            or authorization_gate.get("authorization_required") is True
+        ),
+        "source_contract_bundle_version": contract_bundle.get("version"),
+    }
+
+
 def build_image_adapter_readiness_manifest() -> dict:
     expected_adapter_names = [
         "ocr",

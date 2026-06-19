@@ -554,6 +554,109 @@ def test_build_real_adapter_implementation_authorization_plan_all_false():
     assert plan["real_adapter_code_created"] is False
 
 
+def test_build_goal_image_mvp_final_planning_state_report():
+    from app.services.image_tool_adapters import (
+        build_goal_image_mvp_final_planning_state_report,
+        build_goal_image_mvp_phase_boundary_report,
+        build_image_mvp_completion_report,
+        build_mock_adapter_contract_readiness_closure_report,
+        build_mock_image_adapter_contract_bundle,
+        build_mock_image_adapter_validation_report,
+        build_real_adapter_implementation_authorization_gate,
+        build_real_adapter_implementation_authorization_plan,
+    )
+
+    completion = build_image_mvp_completion_report(
+        {
+            "schema_ready": True,
+            "planning_ready": True,
+            "preflight_compatibility_ready": True,
+            "component_statuses": {
+                "schema": {"component_ready": True},
+                "planning": {"component_ready": True},
+                "preflight": {"component_ready": True},
+            },
+            "blocked_reasons": [],
+        }
+    )
+    gate = build_real_adapter_implementation_authorization_gate()
+    phase_boundary = build_goal_image_mvp_phase_boundary_report(completion, gate)
+    validation = build_mock_image_adapter_validation_report()
+    bundle = build_mock_image_adapter_contract_bundle()
+    closure = build_mock_adapter_contract_readiness_closure_report(
+        {
+            "goal_image_mvp_phase_boundary_report": phase_boundary,
+            "mock_image_adapter_contract_bundle": bundle,
+            "mock_image_adapter_validation_report": validation,
+            "real_adapter_implementation_authorization_gate": gate,
+        }
+    )
+    plan = build_real_adapter_implementation_authorization_plan(
+        {
+            "real_adapter_implementation_authorization_gate": gate,
+            "mock_adapter_contract_readiness_closure_report": closure,
+            "mock_image_adapter_validation_report": validation,
+            "mock_image_adapter_contract_bundle": bundle,
+        }
+    )
+
+    report = build_goal_image_mvp_final_planning_state_report(
+        {
+            "image_mvp_completion_report": completion,
+            "goal_image_mvp_phase_boundary_report": phase_boundary,
+            "mock_image_adapter_contract_bundle": bundle,
+            "mock_image_adapter_validation_report": validation,
+            "mock_adapter_contract_readiness_closure_report": closure,
+            "real_adapter_implementation_authorization_plan": plan,
+            "real_adapter_implementation_authorization_gate": gate,
+        }
+    )
+
+    assert report["version"] == "goal_image_mvp_final_planning_state_report_v1"
+    assert report["status"] == "FINAL_PLANNING_STATE_COMPLETE_REAL_EXECUTION_BLOCKED"
+    assert report["planning_complete"] is True
+    assert report["phase_boundary_complete"] is True
+    assert report["mock_contract_chain_closed"] is True
+    assert report["mock_validation_complete"] is True
+    assert report["daily_visibility_complete"] is True
+    assert report["real_adapter_implementation_planning_visible"] is True
+    assert report["ready_for_mock_adapter_validation"] is True
+    assert report["ready_for_real_adapter_implementation_planning"] is True
+    assert report["ready_for_real_adapter_implementation"] is False
+    assert report["ready_for_real_execution"] is False
+    assert report["real_adapter_implementation_allowed"] is False
+    assert report["execution_allowed"] is False
+    assert report["real_execution_allowed"] is False
+    assert report["provider_execution_allowed"] is False
+    assert report["image_file_read_allowed"] is False
+    assert report["human_intervention_required"] is False
+    assert report["final_state"]["goal_image_mvp_planning"] == "COMPLETE"
+    assert report["final_state"]["mock_adapter_contract_chain"] == "CLOSED"
+    assert report["final_state"]["daily_visibility"] == "COMPLETE"
+    assert report["final_state"]["real_adapter_implementation"] == "NOT_AUTHORIZED"
+    assert report["final_state"]["real_image_execution"] == "BLOCKED"
+    assert "real_adapter_implementation_authorization_plan" in report["completed_artifacts"]
+    assert "real_image_file_read" in report["blocked_until_authorized"]
+    assert "vision_execution" in report["blocked_until_authorized"]
+    assert "provider_execution" in report["blocked_until_authorized"]
+    assert report["next_required_authorization"] == "real_adapter_implementation"
+    assert report["final_planning_state_locked"] is True
+    assert report["implementation_started"] is False
+    assert report["real_adapter_code_created"] is False
+    assert report["planning_only"] is True
+
+    serialized = json.dumps(report, ensure_ascii=False)
+    assert '"ready_for_real_adapter_implementation": true' not in serialized
+    assert '"ready_for_real_execution": true' not in serialized
+    assert '"execution_allowed": true' not in serialized
+    assert '"real_execution_allowed": true' not in serialized
+    assert '"provider_execution_allowed": true' not in serialized
+    assert '"image_file_read_allowed": true' not in serialized
+    assert '"human_intervention_required": true' not in serialized
+    assert '"implementation_started": true' not in serialized
+    assert '"real_adapter_code_created": true' not in serialized
+
+
 def test_build_mock_image_adapter_boundary_contracts_are_contract_only():
     contracts = build_mock_image_adapter_boundary_contracts()
 

@@ -1098,6 +1098,72 @@ def _build_real_adapter_implementation_authorization_plan(
     }
 
 
+def _build_goal_image_mvp_final_planning_state_report(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough final planning state report from proposal with sanitize."""
+    if not proposal:
+        return {}
+    report_input = proposal.get("goal_image_mvp_final_planning_state_report")
+    if not isinstance(report_input, dict):
+        return {}
+    final_state = report_input.get("final_state")
+    if not isinstance(final_state, dict):
+        final_state = {}
+    return {
+        "version": report_input.get("version"),
+        "status": report_input.get("status"),
+        "planning_complete": report_input.get("planning_complete") is True,
+        "phase_boundary_complete": report_input.get("phase_boundary_complete") is True,
+        "mock_contract_chain_closed": (
+            report_input.get("mock_contract_chain_closed") is True
+        ),
+        "mock_validation_complete": (
+            report_input.get("mock_validation_complete") is True
+        ),
+        "daily_visibility_complete": (
+            report_input.get("daily_visibility_complete") is True
+        ),
+        "real_adapter_implementation_planning_visible": (
+            report_input.get("real_adapter_implementation_planning_visible") is True
+        ),
+        "ready_for_mock_adapter_validation": (
+            report_input.get("ready_for_mock_adapter_validation") is True
+        ),
+        "ready_for_real_adapter_implementation_planning": (
+            report_input.get("ready_for_real_adapter_implementation_planning") is True
+        ),
+        "ready_for_real_adapter_implementation": False,
+        "ready_for_real_execution": False,
+        "real_adapter_implementation_allowed": False,
+        "execution_allowed": False,
+        "real_execution_allowed": False,
+        "provider_execution_allowed": False,
+        "image_file_read_allowed": False,
+        "human_intervention_required": False,
+        "final_state": {
+            "goal_image_mvp_planning": final_state.get("goal_image_mvp_planning"),
+            "mock_adapter_contract_chain": final_state.get(
+                "mock_adapter_contract_chain"
+            ),
+            "daily_visibility": final_state.get("daily_visibility"),
+            "real_adapter_implementation": "NOT_AUTHORIZED",
+            "real_image_execution": "BLOCKED",
+        },
+        "completed_artifacts": list(report_input.get("completed_artifacts") or []),
+        "blocked_until_authorized": list(
+            report_input.get("blocked_until_authorized") or []
+        ),
+        "next_required_authorization": report_input.get("next_required_authorization"),
+        "final_planning_state_locked": (
+            report_input.get("final_planning_state_locked") is True
+        ),
+        "implementation_started": False,
+        "real_adapter_code_created": False,
+        "planning_only": True,
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1250,6 +1316,9 @@ def _build_product_readiness_overview(
     real_adapter_implementation_authorization_plan = (
         _build_real_adapter_implementation_authorization_plan(ai_decision_proposal)
     )
+    goal_image_mvp_final_planning_state_report = (
+        _build_goal_image_mvp_final_planning_state_report(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1382,6 +1451,9 @@ def _build_product_readiness_overview(
         ),
         "real_adapter_implementation_authorization_plan": (
             real_adapter_implementation_authorization_plan
+        ),
+        "goal_image_mvp_final_planning_state_report": (
+            goal_image_mvp_final_planning_state_report
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1548,6 +1620,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(real_adapter_implementation_authorization_plan, dict):
         real_adapter_implementation_authorization_plan = {}
+    goal_image_mvp_final_planning_state_report = readiness_overview.get(
+        "goal_image_mvp_final_planning_state_report"
+    )
+    if not isinstance(goal_image_mvp_final_planning_state_report, dict):
+        goal_image_mvp_final_planning_state_report = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1598,6 +1675,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "real_adapter_implementation_authorization_plan": (
                 real_adapter_implementation_authorization_plan
+            ),
+            "goal_image_mvp_final_planning_state_report": (
+                goal_image_mvp_final_planning_state_report
             ),
             "blockers": blockers,
         }
@@ -1688,6 +1768,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "real_adapter_implementation_authorization_plan": (
                 real_adapter_implementation_authorization_plan
             ),
+            "goal_image_mvp_final_planning_state_report": (
+                goal_image_mvp_final_planning_state_report
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -1726,6 +1809,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "real_adapter_implementation_authorization_plan": (
             real_adapter_implementation_authorization_plan
+        ),
+        "goal_image_mvp_final_planning_state_report": (
+            goal_image_mvp_final_planning_state_report
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,

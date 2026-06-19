@@ -1544,6 +1544,56 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                 "implementation_started": True,
                 "real_adapter_code_created": True,
             },
+            "goal_image_mvp_final_planning_state_report": {
+                "version": "goal_image_mvp_final_planning_state_report_v1",
+                "status": "FINAL_PLANNING_STATE_COMPLETE_REAL_EXECUTION_BLOCKED",
+                "planning_complete": True,
+                "phase_boundary_complete": True,
+                "mock_contract_chain_closed": True,
+                "mock_validation_complete": True,
+                "daily_visibility_complete": True,
+                "real_adapter_implementation_planning_visible": True,
+                "ready_for_mock_adapter_validation": True,
+                "ready_for_real_adapter_implementation_planning": True,
+                "ready_for_real_adapter_implementation": True,
+                "ready_for_real_execution": True,
+                "real_adapter_implementation_allowed": True,
+                "execution_allowed": True,
+                "real_execution_allowed": True,
+                "provider_execution_allowed": True,
+                "image_file_read_allowed": True,
+                "human_intervention_required": True,
+                "final_state": {
+                    "goal_image_mvp_planning": "COMPLETE",
+                    "mock_adapter_contract_chain": "CLOSED",
+                    "daily_visibility": "COMPLETE",
+                    "real_adapter_implementation": "NOT_AUTHORIZED",
+                    "real_image_execution": "BLOCKED",
+                },
+                "completed_artifacts": [
+                    "image_mvp_completion_report",
+                    "goal_image_mvp_phase_boundary_report",
+                    "mock_image_adapter_contract_bundle",
+                    "mock_image_adapter_validation_report",
+                    "mock_adapter_contract_readiness_closure_report",
+                    "real_adapter_implementation_authorization_plan",
+                ],
+                "blocked_until_authorized": [
+                    "real_adapter_implementation",
+                    "real_image_file_read",
+                    "real_image_processing",
+                    "ocr_execution",
+                    "vision_execution",
+                    "provider_execution",
+                    "external_api_execution",
+                    "real_adapter_runtime_execution",
+                ],
+                "next_required_authorization": "real_adapter_implementation",
+                "final_planning_state_locked": True,
+                "implementation_started": True,
+                "real_adapter_code_created": True,
+                "planning_only": False,
+            },
         },
     )
 
@@ -2806,6 +2856,55 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
     assert saved_report["real_adapter_implementation_authorization_plan"] == auth_plan
     assert auth_plan == overview["real_adapter_implementation_authorization_plan"]
+    # goal_image_mvp_final_planning_state_report assertions
+    final_report = saved_report["summary"]["goal_image_mvp_final_planning_state_report"]
+    assert final_report["version"] == "goal_image_mvp_final_planning_state_report_v1"
+    assert final_report["status"] == "FINAL_PLANNING_STATE_COMPLETE_REAL_EXECUTION_BLOCKED"
+    assert final_report["planning_complete"] is True
+    assert final_report["phase_boundary_complete"] is True
+    assert final_report["mock_contract_chain_closed"] is True
+    assert final_report["mock_validation_complete"] is True
+    assert final_report["daily_visibility_complete"] is True
+    assert final_report["real_adapter_implementation_planning_visible"] is True
+    assert final_report["ready_for_mock_adapter_validation"] is True
+    assert final_report["ready_for_real_adapter_implementation_planning"] is True
+    assert final_report["ready_for_real_adapter_implementation"] is False
+    assert final_report["ready_for_real_execution"] is False
+    assert final_report["real_adapter_implementation_allowed"] is False
+    assert final_report["execution_allowed"] is False
+    assert final_report["real_execution_allowed"] is False
+    assert final_report["provider_execution_allowed"] is False
+    assert final_report["image_file_read_allowed"] is False
+    assert final_report["human_intervention_required"] is False
+    assert final_report["final_state"]["goal_image_mvp_planning"] == "COMPLETE"
+    assert final_report["final_state"]["mock_adapter_contract_chain"] == "CLOSED"
+    assert final_report["final_state"]["daily_visibility"] == "COMPLETE"
+    assert final_report["final_state"]["real_adapter_implementation"] == "NOT_AUTHORIZED"
+    assert final_report["final_state"]["real_image_execution"] == "BLOCKED"
+    assert "real_adapter_implementation_authorization_plan" in final_report["completed_artifacts"]
+    assert "external_api_execution" in final_report["blocked_until_authorized"]
+    assert final_report["next_required_authorization"] == "real_adapter_implementation"
+    assert final_report["final_planning_state_locked"] is True
+    assert final_report["implementation_started"] is False
+    assert final_report["real_adapter_code_created"] is False
+    assert final_report["planning_only"] is True
+    serialized_final_report = json.dumps(final_report, ensure_ascii=False)
+    assert '"ready_for_real_adapter_implementation": true' not in serialized_final_report
+    assert '"ready_for_real_execution": true' not in serialized_final_report
+    assert '"execution_allowed": true' not in serialized_final_report
+    assert '"real_execution_allowed": true' not in serialized_final_report
+    assert '"provider_execution_allowed": true' not in serialized_final_report
+    assert '"image_file_read_allowed": true' not in serialized_final_report
+    assert '"human_intervention_required": true' not in serialized_final_report
+    assert '"implementation_started": true' not in serialized_final_report
+    assert '"real_adapter_code_created": true' not in serialized_final_report
+    assert '"planning_only": false' not in serialized_final_report
+    assert (
+        candidate_queue["candidate_queue"][0]["goal_image_mvp_final_planning_state_report"]
+        == final_report
+    )
+    assert saved_report["goal_image_mvp_final_planning_state_report"] == final_report
+    assert final_report == overview["goal_image_mvp_final_planning_state_report"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

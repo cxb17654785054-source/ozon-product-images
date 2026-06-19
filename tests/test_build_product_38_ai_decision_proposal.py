@@ -219,6 +219,28 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert '"ready_for_real_adapter_implementation": true' not in serialized_proposal
     assert '"implementation_started": true' not in serialized_proposal
     assert '"real_adapter_code_created": true' not in serialized_proposal
+    final_report = proposal["goal_image_mvp_final_planning_state_report"]
+    assert final_report["version"] == "goal_image_mvp_final_planning_state_report_v1"
+    assert final_report["status"] == "FINAL_PLANNING_STATE_COMPLETE_REAL_EXECUTION_BLOCKED"
+    assert final_report["planning_complete"] is True
+    assert final_report["mock_contract_chain_closed"] is True
+    assert final_report["mock_validation_complete"] is True
+    assert final_report["real_adapter_implementation_planning_visible"] is True
+    assert final_report["final_planning_state_locked"] is True
+    assert final_report["ready_for_real_adapter_implementation"] is False
+    assert final_report["ready_for_real_execution"] is False
+    assert final_report["real_adapter_implementation_allowed"] is False
+    assert final_report["execution_allowed"] is False
+    assert final_report["real_execution_allowed"] is False
+    assert final_report["provider_execution_allowed"] is False
+    assert final_report["image_file_read_allowed"] is False
+    assert final_report["planning_only"] is True
+    assert final_report["implementation_started"] is False
+    assert final_report["real_adapter_code_created"] is False
+    assert final_report["final_state"]["real_adapter_implementation"] == "NOT_AUTHORIZED"
+    assert final_report["final_state"]["real_image_execution"] == "BLOCKED"
+    assert "real_adapter_implementation_authorization_plan" in final_report["completed_artifacts"]
+    assert "external_api_execution" in final_report["blocked_until_authorized"]
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

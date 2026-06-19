@@ -22,6 +22,7 @@ from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
     build_autonomous_image_execution_manifest,
     build_autonomous_image_execution_simulation,
+    build_goal_image_mvp_final_planning_state_report,
     build_goal_image_mvp_phase_boundary_report,
     build_image_adapter_readiness_check,
     build_image_autonomous_execution_policy,
@@ -1300,6 +1301,33 @@ def build_proposal(
                 ),
                 "mock_image_adapter_contract_bundle": proposal.get(
                     "mock_image_adapter_contract_bundle"
+                ),
+            }
+        )
+    )
+    proposal["goal_image_mvp_final_planning_state_report"] = (
+        build_goal_image_mvp_final_planning_state_report(
+            {
+                "image_mvp_completion_report": proposal.get(
+                    "image_mvp_completion_report"
+                ),
+                "goal_image_mvp_phase_boundary_report": proposal.get(
+                    "goal_image_mvp_phase_boundary_report"
+                ),
+                "mock_image_adapter_contract_bundle": proposal.get(
+                    "mock_image_adapter_contract_bundle"
+                ),
+                "mock_image_adapter_validation_report": proposal.get(
+                    "mock_image_adapter_validation_report"
+                ),
+                "mock_adapter_contract_readiness_closure_report": proposal.get(
+                    "mock_adapter_contract_readiness_closure_report"
+                ),
+                "real_adapter_implementation_authorization_plan": proposal.get(
+                    "real_adapter_implementation_authorization_plan"
+                ),
+                "real_adapter_implementation_authorization_gate": proposal.get(
+                    "real_adapter_implementation_authorization_gate"
                 ),
             }
         )
