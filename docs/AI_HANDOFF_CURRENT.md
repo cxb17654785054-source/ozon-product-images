@@ -365,3 +365,22 @@ B. Product 38 daily dry-run:
 - Remaining authorizations before publish: DB listing-field write, Ozon publish API write, and operator publish approval.
 - Daily sanitize keeps publish/DB/Ozon/provider/image execution flags false with `planning_only=True` and `record_only=True`.
 - Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
+
+### Product 38 Publish Authorization Boundary（2026-06-19）
+
+- Code commit: `0e43016 feat: add product 38 publish authorization boundary`.
+- New field: `product_38_publish_authorization_boundary_report`.
+- Proposal path: `proposal["product_38_publish_authorization_boundary_report"]`.
+- Daily passthrough paths:
+  - `readiness_overview["product_38_publish_authorization_boundary_report"]`
+  - `report["summary"]["product_38_publish_authorization_boundary_report"]`
+  - `report["product_38_publish_authorization_boundary_report"]`
+  - `candidate_queue["candidate_queue"][0]["product_38_publish_authorization_boundary_report"]`
+- Publish boundary state:
+  - `ready_for_operator_review=True`
+  - `ready_for_publish=False`
+  - `ready_for_real_execution=False`
+- Remaining explicit authorizations: DB listing-field write, Ozon publish API write, and operator publish approval.
+- DB write, Ozon publish, image execution, and real adapter execution remain separately unauthorized/blocked.
+- Daily sanitize keeps publish/DB/Ozon/provider/image/real-adapter execution flags false with `planning_only=True` and `record_only=True`.
+- Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
