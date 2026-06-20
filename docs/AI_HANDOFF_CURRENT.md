@@ -4,6 +4,23 @@ Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+## Product 38 Russian Image Execution Prep (2026-06-20)
+
+- Sprint: `Product 38 Russian Image Execution Prep Sprint`.
+- Product 38 card exists: `offer_id=PLATFORM-38`, `ozon_product_id=5178756010`, `import_status=imported`, `card_exists=true`, `price=735.00`, `description_category_id=17028673`, `type_id=95189`.
+- Image execution prep is complete as a record-only framework. New artifacts:
+  - `data/operator_acceptance/product_38_image_execution_prep.md`
+  - `data/operator_acceptance/product_38_image_delivery_manifest_template.json`
+  - `data/operator_acceptance/product_38_public_image_url_manifest_template.json`
+  - `data/operator_acceptance/product_38_image_acceptance_rules.json`
+  - `data/operator_acceptance/product_38_image_payload_update_plan.json`
+- Waiting for Russian JPEG/PNG public direct image URLs.
+- Future payload update is image fields only: `primary_image`, `images`.
+- Future confirmation token: `UPDATE_IMAGES:PLATFORM-38:5178756010`.
+- No stock update: stock endpoint remains untouched and `stock_quantity_set=0`.
+- Safety boundary preserved: no Ozon API call, no `/v3/product/import`, no `/v1/product/import/info`, no `/v3/product/info/list`, no image body read/download, no OCR/vision/provider, no image generation/upload, no daily workflow, and no auto listing.
+- Next route: Russian JPEG/PNG image production outside this sprint, then `Product 38 Image URL Payload Update Sprint` after public direct URLs are available.
+
 ## Product 38 Official Image Defects (2026-06-20)
 
 - Sprint: `Product 38 Official Image Defects Record Sprint`.
