@@ -941,3 +941,22 @@ Authorization rule:
   - `py -3.14 -m py_compile tools\diagnose_ozon_api_credential_sources_masked.py` passed.
   - `py -3.14 -m pytest tests\test_ozon_api.py -q` passed `19/19`.
 - Safety boundary preserved: no full API key/token printed, `.env` plaintext was not displayed or committed, no Ozon API call, no `/v4/product/info/limit`, no `/v3/product/import`, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `TASK_BRIEF.md` commit, no `git add .`, and no push.
+
+## Ozon API New Key Effective Verification (2026-06-20)
+
+- Sprint: `Ozon API New Key Effective Verification Sprint`.
+- Workspace precheck: recent history includes `a0c5d5b chore: diagnose ozon api credential sources safely` and `9bf7af7 docs: record ozon api credential source still stale`.
+- `TASK_BRIEF.md` was regenerated/read for the provider/API auth route, then restored; do not commit it.
+- Masked credential check:
+  - `client_id_present=true`, `client_id_masked=***`, `client_id_length=7`.
+  - `api_key_present=true`, `api_key_masked=b6b4...d580`, `api_key_length=36`.
+  - `credential_source=app.config.settings via pydantic environment/.env`.
+  - `base_url_host=api-seller.ozon.ru`.
+  - Headers: `Client-Id`, `Api-Key`, `Content-Type`.
+- Decision: the key mask changed from the old `bf9f...6a49`, so the restarted Codex runtime no longer sees the stale key. It also does not match the prior `.env` diagnostic mask `9bb2...0b97`, which indicates the active process environment now supplies another/newer masked key.
+- Limit check:
+  - One sandboxed attempt could not connect because of local network restriction and returned no Ozon `response_status`.
+  - One non-sandboxed `/v4/product/info/limit` check reached Ozon and returned rate limit error `code=8`, `message="You have reached request rate limit per second"`.
+  - `rate_limited=true`, `remaining_create_limit=null`, `remaining_update_limit=null`, `operation_limits=null`.
+- Import decision: stop after the limit check; `/v3/product/import` was not executed. Next Product 38 import must be a separate sprint after the limit endpoint is no longer rate limited.
+- Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, and no push.
