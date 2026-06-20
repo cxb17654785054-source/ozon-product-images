@@ -5,8 +5,10 @@ import pytest
 
 from tools.product_38_local_listing_field_writer import (
     AUTHORIZED_ATTRIBUTE_VALUES,
+    LOCAL_DESCRIPTION_RU,
     AUTHORIZED_FIELD_VALUES,
     AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES,
+    write_product_38_description_quality,
     write_product_38_optional_attributes,
     write_product_38_local_listing_fields,
 )
@@ -172,6 +174,52 @@ def test_product_38_optional_writer_apply_updates_only_ozon_attributes(tmp_path)
     assert _fetch(db_path, 39) == other_before
 
 
+def test_product_38_description_writer_dry_run_reports_diff_without_mutating(tmp_path):
+    db_path = tmp_path / "ozon.db"
+    _create_db(db_path)
+    before = _fetch(db_path, 38)
+
+    report = write_product_38_description_quality(db_path=db_path, product_id=38)
+
+    assert report["mode"] == "dry-run"
+    assert report["operation"] == "description_only"
+    assert report["applied"] is False
+    assert report["description_length"] == len(LOCAL_DESCRIPTION_RU)
+    assert report["safety_flags"]["local_db_write_performed"] is False
+    assert report["sql_scope"] == "update collected_products set rich_description = ? where id = ?"
+    assert {item["field"] for item in report["diff"]} == {"rich_description"}
+    assert _fetch(db_path, 38) == before
+
+
+def test_product_38_description_writer_apply_updates_only_description_fields(tmp_path):
+    db_path = tmp_path / "ozon.db"
+    _create_db(db_path)
+    with sqlite3.connect(db_path) as con:
+        con.execute("alter table collected_products add column description_ru text")
+        con.execute("update collected_products set description_ru = ? where id = ?", ("old", 38))
+        con.execute("update collected_products set description_ru = ? where id = ?", ("keep", 39))
+        con.commit()
+    before = _fetch(db_path, 38)
+    other_before = _fetch(db_path, 39)
+
+    report = write_product_38_description_quality(db_path=db_path, product_id=38, apply=True)
+
+    after = _fetch(db_path, 38)
+    assert report["mode"] == "apply"
+    assert report["operation"] == "description_only"
+    assert report["applied"] is True
+    assert report["changed_fields"] == ["rich_description", "description_ru"]
+    assert report["sql_scope"] == (
+        "update collected_products set rich_description = ?, description_ru = ? where id = ?"
+    )
+    assert after["rich_description"] == LOCAL_DESCRIPTION_RU
+    assert after["description_ru"] == LOCAL_DESCRIPTION_RU
+    for field, value in before.items():
+        if field not in {"rich_description", "description_ru", "updated_at"}:
+            assert after[field] == value
+    assert _fetch(db_path, 39) == other_before
+
+
 def test_product_38_writer_rejects_non_product_38(tmp_path):
     db_path = tmp_path / "ozon.db"
     _create_db(db_path)
@@ -181,3 +229,6 @@ def test_product_38_writer_rejects_non_product_38(tmp_path):
 
     with pytest.raises(ValueError, match="only supports --product-id 38"):
         write_product_38_optional_attributes(db_path=db_path, product_id=39, apply=True)
+
+    with pytest.raises(ValueError, match="only supports --product-id 38"):
+        write_product_38_description_quality(db_path=db_path, product_id=39, apply=True)

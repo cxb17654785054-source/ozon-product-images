@@ -15,9 +15,20 @@ DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "ozon.db"
 AUTHORIZED_PRODUCT_ID = 38
 
 LOCAL_DESCRIPTION_RU = (
-    "Миска для медленного кормления домашних животных. "
-    "Помогает питомцу есть медленнее и подходит для ежедневного кормления. "
-    "Подходит для сухого корма."
+    "Интерактивная миска для медленного кормления собак и кошек. "
+    "Помогает питомцу принимать пищу медленнее и спокойнее, делает ежедневное кормление "
+    "более размеренным и аккуратным.\n\n"
+    "Особенности использования:\n"
+    "- подходит для сухого корма;\n"
+    "- подходит для ежедневного кормления;\n"
+    "- можно использовать для собак и кошек, если формат миски соответствует размеру порции "
+    "и привычкам питомца.\n\n"
+    "Рекомендации по уходу:\n"
+    "- перед первым использованием промойте миску тёплой водой;\n"
+    "- после кормления рекомендуется очищать изделие от остатков корма;\n"
+    "- регулярная чистка помогает поддерживать миску в аккуратном состоянии.\n\n"
+    "Интерактивная форма миски распределяет корм по поверхности и помогает занять питомца "
+    "во время еды. Товар представлен без бренда, страна изготовления — Китай."
 )
 
 AUTHORIZED_FIELD_VALUES: dict[str, Any] = {
@@ -53,11 +64,16 @@ AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES: dict[str, Any] = {
     },
 }
 
+AUTHORIZED_DESCRIPTION_FIELD_VALUES: dict[str, Any] = {
+    "rich_description": LOCAL_DESCRIPTION_RU,
+}
+
 FIELD_SOURCES: dict[str, str] = {
     "sell_price_rub": "user_explicit_authorization",
     "ozon_category_id": "user_explicit_authorization",
     "title_ru_seo": "local_rule_product_38_title_ru",
-    "rich_description": "local_rule_product_38_description_ru",
+    "rich_description": "user_explicit_authorization_product_38_description_quality_lift",
+    "description_ru": "user_explicit_authorization_product_38_description_quality_lift",
     "keyword_ru": "local_rule_product_38_keyword_ru",
     "ozon_attributes._type_id": "user_explicit_authorization",
     "ozon_attributes._required_attribute_ids": "user_explicit_authorization",
@@ -72,7 +88,8 @@ FIELD_REASONS: dict[str, str] = {
     "sell_price_rub": "Set approved local listing price for Product 38.",
     "ozon_category_id": "Map description_category_id to collected_products.ozon_category_id.",
     "title_ru_seo": "Map title_ru to collected_products.title_ru_seo.",
-    "rich_description": "Map description_ru to collected_products.rich_description.",
+    "rich_description": "Improve Product 38 Russian description quality and length.",
+    "description_ru": "Improve Product 38 Russian description quality and length.",
     "keyword_ru": "Replace corrupted/CJK keyword_ru with approved Russian keyword.",
     "ozon_attributes._type_id": "Store Product 38 type_id in ozon_attributes.",
     "ozon_attributes._required_attribute_ids": "Store required attribute ids for local preflight.",
@@ -108,20 +125,21 @@ def _parse_json_object(value: Any) -> dict[str, Any]:
 
 
 def _fetch_product(con: sqlite3.Connection, product_id: int) -> sqlite3.Row:
+    columns = {str(row[1]) for row in con.execute("pragma table_info(collected_products)").fetchall()}
+    selected_fields = [
+        "id",
+        "sell_price_rub",
+        "ozon_category_id",
+        "title_ru_seo",
+        "rich_description",
+        "keyword_ru",
+        "ozon_attributes",
+        "updated_at",
+    ]
+    if "description_ru" in columns:
+        selected_fields.insert(5, "description_ru")
     row = con.execute(
-        """
-        select
-            id,
-            sell_price_rub,
-            ozon_category_id,
-            title_ru_seo,
-            rich_description,
-            keyword_ru,
-            ozon_attributes,
-            updated_at
-        from collected_products
-        where id = ?
-        """,
+        f"select {', '.join(selected_fields)} from collected_products where id = ?",
         (product_id,),
     ).fetchone()
     if row is None:
@@ -188,6 +206,17 @@ def build_product_38_optional_attribute_diff(row: sqlite3.Row) -> tuple[list[dic
     }
 
 
+def build_product_38_description_diff(row: sqlite3.Row) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    description_fields = dict(AUTHORIZED_DESCRIPTION_FIELD_VALUES)
+    if "description_ru" in row.keys():
+        description_fields["description_ru"] = LOCAL_DESCRIPTION_RU
+    diffs = [
+        _diff_item(field, row[field], value)
+        for field, value in description_fields.items()
+    ]
+    return diffs, description_fields
+
+
 def write_product_38_local_listing_fields(
     *,
     db_path: Path = DEFAULT_DB_PATH,
@@ -241,6 +270,63 @@ def write_product_38_local_listing_fields(
             "provider_execution": False,
         },
         "sql_scope": "update collected_products set ... where id = ?",
+    }
+
+
+def write_product_38_description_quality(
+    *,
+    db_path: Path = DEFAULT_DB_PATH,
+    product_id: int = AUTHORIZED_PRODUCT_ID,
+    apply: bool = False,
+) -> dict[str, Any]:
+    if product_id != AUTHORIZED_PRODUCT_ID:
+        raise ValueError("This controlled writer only supports --product-id 38")
+
+    with sqlite3.connect(db_path) as con:
+        con.row_factory = sqlite3.Row
+        before = _fetch_product(con, product_id)
+        diffs, updates = build_product_38_description_diff(before)
+        changed_fields = [item["field"] for item in diffs if item["changed"]]
+
+        if apply and changed_fields:
+            columns = {str(row[1]) for row in con.execute("pragma table_info(collected_products)").fetchall()}
+            set_parts = [f"{field} = ?" for field in updates]
+            values: list[Any] = [updates[field] for field in updates]
+            if "updated_at" in columns:
+                set_parts.append("updated_at = ?")
+                values.append(_utc_now())
+            values.append(product_id)
+            con.execute(
+                f"update collected_products set {', '.join(set_parts)} where id = ?",
+                values,
+            )
+            con.commit()
+
+        after = _fetch_product(con, product_id)
+
+    sql_fields = ", ".join(f"{field} = ?" for field in updates)
+    return {
+        "product_id": product_id,
+        "mode": "apply" if apply else "dry-run",
+        "operation": "description_only",
+        "applied": bool(apply and changed_fields),
+        "description_length": len(LOCAL_DESCRIPTION_RU),
+        "changed_fields": changed_fields,
+        "diff": diffs,
+        "before": {key: before[key] for key in before.keys()},
+        "after": {key: after[key] for key in after.keys()},
+        "safety_flags": {
+            "local_db_write_performed": bool(apply and changed_fields),
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+            "account_write_performed": False,
+            "external_api_called": False,
+            "image_file_read": False,
+            "provider_execution": False,
+        },
+        "sql_scope": f"update collected_products set {sql_fields} where id = ?",
     }
 
 
@@ -304,10 +390,18 @@ def main() -> int:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
     parser.add_argument("--product-id", type=int, required=True)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--optional-attributes-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--optional-attributes-only", action="store_true")
+    mode.add_argument("--description-only", action="store_true")
     args = parser.parse_args()
 
-    if args.optional_attributes_only:
+    if args.description_only:
+        report = write_product_38_description_quality(
+            db_path=args.db,
+            product_id=args.product_id,
+            apply=args.apply,
+        )
+    elif args.optional_attributes_only:
         report = write_product_38_optional_attributes(
             db_path=args.db,
             product_id=args.product_id,

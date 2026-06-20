@@ -630,3 +630,28 @@ Authorization rule:
   - `operator_confirmed` is exception fallback / final boundary only, not routine main flow
 - Future collector route: structured params, SKU option evidence, evidence normalizer, Ozon attribute mapper, conflict resolver, and DB write only after explicit authorization.
 - Boundaries preserved: no real 1688 access, Ozon/API, external API, DB write, DB dump/full scan, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Russian Description Quality Lift
+
+- Sprint: `Product 38 Russian Description Quality Lift Sprint`.
+- Authorization scope used: Product 38 local DB `rich_description` / `description_ru` write only.
+- Controlled writer path: `tools/product_38_local_listing_field_writer.py --product-id 38 --description-only --apply`.
+- SQL scope: `update collected_products set rich_description = ? where id = ?` with `id=38`; no full-table update and no DB dump/full table scan.
+- Description length after write: `758` characters.
+- Final payload preview regenerated: `data/operator_acceptance/product_38_final_ozon_payload_preview.json`.
+- Payload result after regeneration:
+  - `payload_generated=True`
+  - `ready_for_dry_run=True`
+  - `ready_for_high_quality_submit=True`
+  - `quality_level=HIGH`
+  - `score=100`
+  - `blockers=[]`
+  - `warnings=[]`
+- Safety state remains locked:
+  - `actual_publish_allowed=False`
+  - Ozon publish/API: `DENY`
+  - DB write after this sprint: `DENY`
+  - image execution: `DENY`
+  - real adapter execution: `DENY`
+- Next step: Product 38 Ozon API Test Authorization Sprint requires separate explicit user authorization.
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
