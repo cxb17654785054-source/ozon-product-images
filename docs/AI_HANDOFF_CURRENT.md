@@ -476,3 +476,30 @@ B. Product 38 daily dry-run:
 - `execution_allowed=False`.
 - DB, Ozon publish, image execution, real adapter execution, provider execution, and real execution remain blocked by default.
 - Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, or execution entrypoint.
+
+## Product 38 Explicit Authorization Decision Review
+
+Current default: DENY
+
+| Decision item | Allowed choices | Current decision | Real execution allowed | Notes |
+|---|---|---|---|---|
+| DB listing field write | APPROVE / DENY / DEFER | DENY | false | No DB write is allowed without explicit user authorization. |
+| Ozon publish API write | APPROVE / DENY / DEFER | DENY | false | No real Ozon publish/API write is allowed without explicit user authorization. |
+| real image execution | APPROVE / DENY / DEFER | DENY | false | No image read/process/generation is allowed without explicit user authorization. |
+| real adapter execution | APPROVE / DENY / DEFER | DENY | false | No real adapter/provider execution is allowed without explicit user authorization. |
+
+Guard result:
+
+- ready_for_operator_review=True
+- ready_for_publish=False
+- ready_for_real_execution=False
+- can_request_user_publish_authorization=True
+- actual_publish_allowed=False
+- execution_allowed=False
+
+Authorization rule:
+
+- Ambiguous instruction is not authorization.
+- Planning, review, and docs do not unlock real execution.
+- Every real execution category requires explicit APPROVE from the user.
+- Human involvement is allowed only as exception fallback and final authorization boundary, not as a routine main flow.
