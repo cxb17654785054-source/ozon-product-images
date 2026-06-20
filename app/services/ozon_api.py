@@ -590,17 +590,31 @@ class OzonAPIClient:
         }
         return await self._post("v1/description-category/attribute/values", payload)
 
+    async def get_product_image_info(self, product_id: int) -> dict:
+        """Get product picture info via v1/product/pictures/info."""
+        return await self._post("v1/product/pictures/info", {"product_id": product_id})
+
     async def get_product_image_list(self, product_id: int) -> dict:
-        """获取商品图片列表 v1/product/pictures/list"""
-        return await self._post("v1/product/pictures/list", {"product_id": product_id})
+        """Backward-compatible alias for the current picture info endpoint."""
+        return await self.get_product_image_info(product_id)
 
-    async def update_product_images(self, items: list[dict]) -> dict:
+    async def update_product_images(self, product_id: int, images: list[str]) -> dict:
         """
-        更新商品图片 v1/product/pictures/set
+        Upload or replace product pictures via v1/product/pictures/import.
 
-        Args:
-            items: [{"product_id": 123, "images": [{"file_name": "url", "sort": 0}]}]
+        The images array is the final display order; the first image becomes
+        the main image. The endpoint expects the full picture list to retain.
         """
+        return await self._post(
+            "v1/product/pictures/import",
+            {
+                "product_id": product_id,
+                "images": images,
+            },
+        )
+
+    async def deprecated_update_product_images_set(self, items: list[dict]) -> dict:
+        """Deprecated legacy v1/product/pictures/set wrapper; do not use for Product 38."""
         return await self._post("v1/product/pictures/set", {"items": items})
 
     async def get_product_info_list(self, product_ids: list[int]) -> dict:

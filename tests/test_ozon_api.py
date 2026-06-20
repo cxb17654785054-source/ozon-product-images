@@ -197,6 +197,55 @@ async def test_get_product_info_limit_uses_upload_quota_endpoint(monkeypatch):
     ]
 
 
+async def test_update_product_images_uses_picture_import_contract(monkeypatch):
+    client = OzonAPIClient()
+    calls = []
+    images = [
+        "https://example.test/main.jpg",
+        "https://example.test/extra.png",
+    ]
+
+    async def fake_post(endpoint, payload, retries=2):
+        calls.append((endpoint, payload))
+        return {"result": True}
+
+    monkeypatch.setattr(client, "_post", fake_post)
+
+    result = await client.update_product_images(5178756010, images)
+
+    assert result["result"] is True
+    assert calls == [
+        (
+            "v1/product/pictures/import",
+            {
+                "product_id": 5178756010,
+                "images": images,
+            },
+        )
+    ]
+
+
+async def test_get_product_image_info_uses_picture_info_endpoint(monkeypatch):
+    client = OzonAPIClient()
+    calls = []
+
+    async def fake_post(endpoint, payload, retries=2):
+        calls.append((endpoint, payload))
+        return {"result": {"items": []}}
+
+    monkeypatch.setattr(client, "_post", fake_post)
+
+    result = await client.get_product_image_info(5178756010)
+
+    assert result["result"]["items"] == []
+    assert calls == [
+        (
+            "v1/product/pictures/info",
+            {"product_id": 5178756010},
+        )
+    ]
+
+
 async def test_post_reports_non_json_response(monkeypatch):
     class FakeResponse:
         status_code = 502
