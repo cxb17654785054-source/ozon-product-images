@@ -960,3 +960,19 @@ Authorization rule:
   - `rate_limited=true`, `remaining_create_limit=null`, `remaining_update_limit=null`, `operation_limits=null`.
 - Import decision: stop after the limit check; `/v3/product/import` was not executed. Next Product 38 import must be a separate sprint after the limit endpoint is no longer rate limited.
 - Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, and no push.
+
+## Product 38 Ozon Rate Limit Cooldown Probe (2026-06-20)
+
+- Sprint: `Product 38 Ozon Rate Limit Cooldown Probe Sprint`.
+- Recent history check included `9a7b6a6 docs: record ozon api new key effective check`, `a0c5d5b chore: diagnose ozon api credential sources safely`, `8dba80f chore: add masked ozon api credential check`, `282b9e9 feat: add product 38 ozon product info limit check`, and `1cbdf01 feat: add product 38 ozon product card create tool (blocked by rate limit)`.
+- `TASK_BRIEF.md` was regenerated/read for low-usage compliance, but its auto-route was stale/mismatched for this API cooldown task; it was restored and must not be committed.
+- Masked smoke check:
+  - `api_key_masked=b6b4...d580`, so the old `bf9f...6a49` key was not used.
+  - `base_url_host=api-seller.ozon.ru`.
+- Cooldown: more than 15 minutes elapsed since the prior Ozon API call before this probe.
+- Limit probe:
+  - Executed exactly one live `/v4/product/info/limit` request.
+  - Result remained Ozon rate limited: `code=8`, `message="You have reached request rate limit per second"`.
+  - `rate_limited=true`, `response_status=null`, `remaining_create_limit=null`, `remaining_update_limit=null`, `operation_limits=null`.
+- Import decision: stop immediately; `/v3/product/import` was not executed, no Product 38 card was submitted, and no import status query was made.
+- Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, only Product 38, no bulk, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `TASK_BRIEF.md` commit, no `git add .`, and no push.
