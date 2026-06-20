@@ -1,0 +1,198 @@
+{
+  "product_id": 38,
+  "generated_at": "2026-06-20T02:41:57Z",
+  "source_commit": "6b442ca",
+  "payload_generated": true,
+  "ready_for_dry_run": true,
+  "ready_for_high_quality_submit": true,
+  "quality_level": "HIGH",
+  "score": 100,
+  "blockers": [],
+  "warnings": [
+    "可选属性 9 项",
+    "俄文描述不足 500 字符或质量不足，会拉低内容评级"
+  ],
+  "final_payload_preview": {
+    "offer_id": "PLATFORM-38",
+    "name": "Миска для медленного кормления",
+    "description_category_id": 17028673,
+    "type_id": 95189,
+    "price": "735",
+    "currency_code": "CNY",
+    "vat": "0",
+    "depth": 24,
+    "width": 20,
+    "height": 15,
+    "dimension_unit": "cm",
+    "weight": 660,
+    "weight_unit": "g",
+    "images": [
+      "https://img.alicdn.com/imgextra/i2/O1CN01vPS4dX1YdboQ4A7pk_!!6000000003082-55-tps-15-8.svg",
+      "https://img.alicdn.com/imgextra/i2/O1CN01pa4yFv245mEaNULYJ_!!6000000007340-55-tps-24-24.svg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01W1qLHA1RG49DXPTHm_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01yEhJZD1RG49FG7gQW_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01wILXhJ1RG49DWixEu_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01qakhbh1RG49DnUXmn_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01ewTYu31RG49E3UfmS_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN013CjFxU1RG49DncDjl_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01l3oDOY1RG49Dwysho_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01aB75LZ1RG49Dx1hJe_!!2222387482083-0-cib.jpg",
+      "https://cbu01.alicdn.com/img/ibank/O1CN01ilxjEV1RG49DSWw7y_!!2222387482083-0-cib.jpg"
+    ],
+    "primary_image": "https://img.alicdn.com/imgextra/i2/O1CN01vPS4dX1YdboQ4A7pk_!!6000000003082-55-tps-15-8.svg",
+    "attributes": [
+      {
+        "id": 8962,
+        "values": [
+          {
+            "value": "1"
+          }
+        ]
+      },
+      {
+        "id": 4497,
+        "values": [
+          {
+            "value": "660"
+          }
+        ]
+      },
+      {
+        "id": 4082,
+        "values": [
+          {
+            "value": "24 x 20 x 15 см"
+          }
+        ]
+      },
+      {
+        "id": 8229,
+        "values": [
+          {
+            "dictionary_value_id": 95189
+          }
+        ]
+      },
+      {
+        "id": 85,
+        "values": [
+          {
+            "value": "Нет бренда"
+          }
+        ]
+      },
+      {
+        "id": 4382,
+        "values": [
+          {
+            "value": "24 x 20 x 15 см"
+          }
+        ]
+      },
+      {
+        "id": 4958,
+        "values": [
+          {
+            "dictionary_value_id": 33746
+          },
+          {
+            "dictionary_value_id": 33754
+          }
+        ]
+      },
+      {
+        "id": 9048,
+        "values": [
+          {
+            "value": "Миска для медленного кормления"
+          }
+        ]
+      },
+      {
+        "id": 4383,
+        "values": [
+          {
+            "value": "660"
+          }
+        ]
+      },
+      {
+        "id": 4967,
+        "values": [
+          {
+            "dictionary_value_id": 61815
+          }
+        ]
+      },
+      {
+        "id": 4389,
+        "values": [
+          {
+            "dictionary_value_id": 90296
+          }
+        ]
+      },
+      {
+        "id": 4191,
+        "values": [
+          {
+            "value": "Миска для медленного кормления домашних животных. Помогает питомцу есть медленнее и подходит для ежедневного кормления. Подходит для сухого корма."
+          }
+        ]
+      }
+    ],
+    "description": "Миска для медленного кормления домашних животных. Помогает питомцу есть медленнее и подходит для ежедневного кормления. Подходит для сухого корма.",
+    "source": {
+      "collected_product_id": 38,
+      "url_1688": "https://detail.1688.com/offer/1054312269671.html",
+      "pipeline_status": "pending",
+      "selection_verdict": "unknown",
+      "enrichment": {
+        "title_enriched": false,
+        "description_enriched": false,
+        "selling_points_added": 0,
+        "attributes_filled": 15
+      }
+    }
+  },
+  "field_summary": {
+    "sell_price_rub": 735.0,
+    "description_category_id": 17028673,
+    "ozon_category_id": 17028673,
+    "type_id": 95189,
+    "title_ru": "Миска для медленного кормления",
+    "title_ru_seo": "Миска для медленного кормления",
+    "description_ru": "Миска для медленного кормления домашних животных. Помогает питомцу есть медленнее и подходит для ежедневного кормления. Подходит для сухого корма.",
+    "rich_description": "Миска для медленного кормления домашних животных. Помогает питомцу есть медленнее и подходит для ежедневного кормления. Подходит для сухого корма.",
+    "keyword_ru": "интерактивная кормушка для собак и кошек",
+    "required_attributes": {
+      "8229": {
+        "dictionary_value_id": 95189
+      },
+      "85": {
+        "value": "Нет бренда"
+      },
+      "9048": {
+        "value": "Миска для медленного кормления"
+      },
+      "4389": {
+        "dictionary_value_id": 90296
+      }
+    }
+  },
+  "execution_guards": {
+    "actual_publish_allowed": false,
+    "ozon_api_allowed": false,
+    "db_write_allowed": false,
+    "image_execution_allowed": false,
+    "real_adapter_execution_allowed": false
+  },
+  "safety_scope": {
+    "db_access": "read_only_single_row",
+    "sql_scope": "select * from collected_products where id = ?",
+    "ozon_api_called": false,
+    "image_read_performed": false,
+    "external_api_called": false,
+    "db_write_performed": false
+  }
+}

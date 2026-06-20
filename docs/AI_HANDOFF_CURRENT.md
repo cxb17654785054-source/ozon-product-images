@@ -537,3 +537,36 @@ Authorization rule:
   - image execution allowed: `False`
   - adapter execution allowed: `False`
 - Ozon publish/API, image execution, and real adapter execution remain `DENY`.
+
+## Product 38 Final Ozon Payload Preview Freeze
+
+- Sprint: `Product 38 Final Ozon Payload Freeze Sprint`.
+- Artifact generated: `data/operator_acceptance/product_38_final_ozon_payload_preview.json`.
+- Source commit captured in artifact: `6b442ca`.
+- Exporter: `tools/export_product_38_final_ozon_payload_preview.py`.
+- DB access scope: read-only SQLite URI, single Product 38 row only, SQL `select * from collected_products where id = ?`.
+- Payload result:
+  - `payload_generated=True`
+  - `ready_for_dry_run=True`
+  - `ready_for_high_quality_submit=True`
+  - `quality_level=HIGH`
+  - `score=100`
+  - `blockers=[]`
+  - `warnings=["可选属性 9 项", "俄文描述不足 500 字符或质量不足，会拉低内容评级"]`
+- Field summary:
+  - `sell_price_rub=735.0`
+  - `description_category_id=17028673`
+  - `ozon_category_id=17028673`
+  - `type_id=95189`
+  - `title_ru` present
+  - `description_ru` present
+  - `keyword_ru` present
+  - required attributes present: `8229`, `85`, `9048`, `4389`
+- Execution guards remain locked:
+  - `actual_publish_allowed=False`
+  - `ozon_api_allowed=False`
+  - `db_write_allowed=False`
+  - `image_execution_allowed=False`
+  - `real_adapter_execution_allowed=False`
+- Next step requires a separate user authorization sprint for any Ozon API test.
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, DB write, DB dump/full scan, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
