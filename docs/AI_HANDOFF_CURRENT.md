@@ -4,6 +4,19 @@ Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+## Product 38 Image Replacement Plan (2026-06-20)
+
+- Sprint: `Product 38 Image Replacement Plan Sprint`.
+- Product 38 card exists in the new Ozon store: `offer_id=PLATFORM-38`, `ozon_product_id=5178756010`, `import_status=imported`, `card_exists=true`, `price=735.00`, `description_category_id=17028673`, `type_id=95189`.
+- Current image state is `NOT_PUBLISH_QUALITY`.
+- User-confirmed root causes are fixed for planning purposes: image size is not Ozon-ready, images are not translated to Russian, and the layout was not rebuilt for Ozon.
+- Existing image warnings remain: `primary_image_load_failed`, `pics_wrong_content_type`, and `some_image_failed`.
+- Replacement plan artifact: `data/operator_acceptance/product_38_image_replacement_plan.json`.
+- Next step is not another URL/content-type audit and not an immediate reimport. Continue with `Product 38 Russian Image Asset Build Sprint` to prepare Russian-localized, Ozon-size-ready public image URLs, then later run one controlled image-field reimport.
+- Future payload fields to replace: `primary_image`, `images`.
+- Stock remains untouched: no stock endpoint, no warehouse write, no stock mutation, `stock_quantity_set=0`.
+- Safety boundary preserved: no Ozon API call, no `/v3/product/import`, no `/v1/product/import/info`, no `/v3/product/info/list`, no image body read/download, no OCR/vision/provider, no daily workflow, and no auto listing.
+
 ## Product 38 Created Card Verification (2026-06-20)
 
 - Sprint: `Product 38 Created Card Verification Sprint`.
