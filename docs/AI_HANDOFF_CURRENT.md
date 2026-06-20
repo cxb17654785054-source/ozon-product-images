@@ -4,6 +4,17 @@ Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+## Product 38 Official Image Defects (2026-06-20)
+
+- Sprint: `Product 38 Official Image Defects Record Sprint`.
+- Product 38 card exists: `offer_id=PLATFORM-38`, `ozon_product_id=5178756010`, `import_status=imported`, `card_exists=true`, `price=735.00`, `description_category_id=17028673`, `type_id=95189`.
+- Ozon official backend defects confirm image replacement is required.
+- Official defects: primary image download failed and Ozon used the first additional image instead; unsupported image format and images must be converted to JPEG or PNG; photo links cannot be downloaded and must be replaced with direct image links.
+- Updated artifacts: `data/operator_acceptance/product_38_image_replacement_plan.json` and `data/operator_acceptance/product_38_russian_image_asset_build_package.json`.
+- Next step is not reimport yet. Continue with `Product 38 Russian Image Execution / Public JPEG-PNG URL Sprint` to prepare rebuilt main image plus additional public direct JPEG/PNG URLs.
+- Stock remains untouched: no stock endpoint, no warehouse write, no stock mutation, `stock_quantity_set=0`.
+- Safety boundary preserved: no Ozon API call, no `/v3/product/import`, no `/v1/product/import/info`, no `/v3/product/info/list`, no image body read/download, no OCR/vision/provider, no image generation, no daily workflow, and no auto listing.
+
 ## Product 38 Image Replacement Plan (2026-06-20)
 
 - Sprint: `Product 38 Image Replacement Plan Sprint`.
