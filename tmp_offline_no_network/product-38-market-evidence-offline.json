@@ -1,0 +1,32 @@
+{
+  "source": "ozon_seller_cdp_export",
+  "session": {
+    "has_page": false,
+    "is_logged_in": false,
+    "needs_login": false,
+    "message": "offline_no_network mode; skipped Ozon Seller session checks and network evidence lookup."
+  },
+  "products": {
+    "38": {
+      "market_evidence_gaps": [
+        "search_count",
+        "seller_count",
+        "conversion_rate",
+        "market_avg_price"
+      ],
+      "review_risk_evidence_gaps": [
+        "avg_review_count",
+        "avg_rating"
+      ],
+      "note": "offline_no_network mode only emits evidence shape and gaps; no Ozon Seller market evidence was queried.",
+      "error_code": "offline_no_network",
+      "candidate_queries": [
+        "игрушка кормушка для кошек",
+        "игрушка с кормом для кошек"
+      ]
+    }
+  },
+  "failed_product_ids": [
+    38
+  ]
+}

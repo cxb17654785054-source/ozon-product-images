@@ -1,0 +1,471 @@
+{
+  "generated_at": "2026-06-15T22:40:04.166230+00:00",
+  "product_id": 38,
+  "source": "ozon_frontend_search_dom_cdp_read_only",
+  "cdp_url": "http://localhost:9222",
+  "safety": {
+    "db_write": false,
+    "ozon_seller_write": false,
+    "topvisor": false,
+    "ai_provider": false,
+    "ocr_vision": false,
+    "ali1688": false,
+    "cookie_values_read_or_persisted": false,
+    "local_storage_values_read_or_persisted": false,
+    "code_or_doc_modified": false,
+    "git_operation": false,
+    "temp_script_file_created": false
+  },
+  "results": [
+    {
+      "keyword": "игрушка кормушка для кошек",
+      "search_url": "https://www.ozon.ru/search/?text=%D0%B8%D0%B3%D1%80%D1%83%D1%88%D0%BA%D0%B0%20%D0%BA%D0%BE%D1%80%D0%BC%D1%83%D1%88%D0%BA%D0%B0%20%D0%B4%D0%BB%D1%8F%20%D0%BA%D0%BE%D1%88%D0%B5%D0%BA",
+      "page_href": "https://www.ozon.ru/category/tovary-dlya-zhivotnyh-12300/?abt_att=1&category_was_predicted=true&deny_category_prediction=true&text=%D0%B8%D0%B3%D1%80%D1%83%D1%88%D0%BA%D0%B0+%D0%BA%D0%BE%D1%80%D0%BC%D1%83%D1%88%D0%BA%D0%B0+%D0%B4%D0%BB%D1%8F+%D0%BA%D0%BE%D1%88%D0%B5%D0%BA",
+      "page_title": "игрушка кормушка для кошек - купить на OZON",
+      "sample_count": 8,
+      "min_price_rub": 181,
+      "median_price_rub": 356.0,
+      "avg_price_rub": 367.62,
+      "max_price_rub": 472,
+      "same_type_sample_count": 2,
+      "same_type_price_stats_rub": {
+        "min_price_rub": 181,
+        "median_price_rub": 278.0,
+        "avg_price_rub": 278.0,
+        "max_price_rub": 375
+      },
+      "samples": [
+        {
+          "rank": 1,
+          "title": "99 шт осталось",
+          "price_rub": 453,
+          "url": "https://www.ozon.ru/product/razvivayushchaya-igrushka-dlya-sobak-i-koshek-golovolomka-dlya-medlennogo-kormleniya-3157783206/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            453,
+            12222
+          ]
+        },
+        {
+          "rank": 2,
+          "title": "154 шт осталось",
+          "price_rub": 472,
+          "url": "https://www.ozon.ru/product/kormushka-dlya-koshek-i-sobak-interaktivnaya-igrushka-s-3-smennymi-kryshkami-super-prochnaya-2670832598/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            472,
+            830
+          ]
+        },
+        {
+          "rank": 3,
+          "title": "22 шт осталось",
+          "price_rub": 326,
+          "url": "https://www.ozon.ru/product/lizatelnyy-kovrik-dlya-koshek-i-sobak-melkih-porod-silikonovyy-miska-dlya-medlennogo-kormleniya-4425500106/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            326,
+            2200
+          ]
+        },
+        {
+          "rank": 4,
+          "title": "Игрушка-дозатор для кошек мячик-неваляшка с едой, интерактивная (для сухого корма)",
+          "price_rub": 181,
+          "url": "https://www.ozon.ru/product/igrushka-dozator-dlya-koshek-myachik-nevalyashka-s-edoy-interaktivnaya-dlya-suhogo-korma-2901219085/",
+          "is_obvious_same_type": true,
+          "noise_flags": [],
+          "price_candidates_rub": [
+            181,
+            602,
+            1
+          ]
+        },
+        {
+          "rank": 5,
+          "title": "Устройство для утечки корма для домашних животных,Медленная еда для домашних животных,интерактивность",
+          "price_rub": 472,
+          "url": "https://www.ozon.ru/product/ustroystvo-dlya-utechki-korma-dlya-domashnih-zhivotnyh-medlennaya-eda-dlya-domashnih-3434829213/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            472,
+            3500,
+            1
+          ]
+        },
+        {
+          "rank": 6,
+          "title": "65 шт осталось",
+          "price_rub": 325,
+          "url": "https://www.ozon.ru/product/kovrik-lizun-dlya-sobak-i-koshek-medlennoe-kormlenie-ochistka-yazyka-antistress-spetsialno-3984094533/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            325,
+            4997
+          ]
+        },
+        {
+          "rank": 7,
+          "title": "Интерактивная игрушка Уточка для собак: Лакомство внутри! Антистресс, супер прочная!",
+          "price_rub": 337,
+          "url": "https://www.ozon.ru/product/interaktivnaya-igrushka-utochka-dlya-sobak-lakomstvo-vnutri-antistress-super-prochnaya-2487051664/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "非猫用品词"
+          ],
+          "price_candidates_rub": [
+            337,
+            1442,
+            1
+          ]
+        },
+        {
+          "rank": 8,
+          "title": "Развивающая игрушка-лабиринт для кошек, квадратная фетровая коробка с 3 шариками,игрушки для кошек",
+          "price_rub": 375,
+          "url": "https://www.ozon.ru/product/razvivayushchaya-igrushka-labirint-dlya-koshek-kvadratnaya-fetrovaya-korobka-s-3-sharikami-igrushki-3647850060/",
+          "is_obvious_same_type": true,
+          "noise_flags": [],
+          "price_candidates_rub": [
+            375,
+            9999,
+            1
+          ]
+        }
+      ],
+      "body_preview": "Каталог Товары для животных xiaobo 3 Заказы Избранное Корзина Ozon fresh Ozon Банк Билеты, отели Для бизнеса Одежда Электроника Дом и сад Товары за 1₽ Сертификаты Москва • Укажите адрес Категория Все категории Товары для животных Товары для кошек Товары для собак Товары для грызунов и хорьков Товары для птиц Товары для рыб и рептилий Посмотреть все О!Распродажа Доставка Неважно От 1 часа Сегодня Завтра До 3 дней До 7 дней Цена до 500 ₽ 500–4 000 ₽ 4 000 ₽ и дороже Неважно Рассрочка 0-0-6 0% до 1",
+      "filter_rules": [
+        "Ozon 前台自然搜索页，只读 DOM 提取前 10-20 个商品卡",
+        "price_rub 取商品卡文本中第一个 RUB/₽ 价格；保留 price_candidates_rub 便于复核",
+        "明显同类: 标题含猫/кош/кот 且含喂食器/玩具/互动等语义",
+        "低价噪声: price_rub < 150 RUB 或标题疑似配件/非猫用品"
+      ]
+    },
+    {
+      "keyword": "игрушка с кормом для кошек",
+      "search_url": "https://www.ozon.ru/search/?text=%D0%B8%D0%B3%D1%80%D1%83%D1%88%D0%BA%D0%B0%20%D1%81%20%D0%BA%D0%BE%D1%80%D0%BC%D0%BE%D0%BC%20%D0%B4%D0%BB%D1%8F%20%D0%BA%D0%BE%D1%88%D0%B5%D0%BA",
+      "page_href": "https://www.ozon.ru/category/tovary-dlya-zhivotnyh-12300/?category_was_predicted=true&deny_category_prediction=true&text=%D0%B8%D0%B3%D1%80%D1%83%D1%88%D0%BA%D0%B0+%D1%81+%D0%BA%D0%BE%D1%80%D0%BC%D0%BE%D0%BC+%D0%B4%D0%BB%D1%8F+%D0%BA%D0%BE%D1%88%D0%B5%D0%BA",
+      "page_title": "игрушка с кормом для кошек - купить на OZON",
+      "sample_count": 24,
+      "min_price_rub": 58,
+      "median_price_rub": 236.0,
+      "avg_price_rub": 382.25,
+      "max_price_rub": 1508,
+      "same_type_sample_count": 6,
+      "same_type_price_stats_rub": {
+        "min_price_rub": 58,
+        "median_price_rub": 160.0,
+        "avg_price_rub": 158.67,
+        "max_price_rub": 251
+      },
+      "samples": [
+        {
+          "rank": 1,
+          "title": "Кормушка для кошек и собак,интерактивная игрушка,с 3 сменными крышками,замедляет питание и развивает интеллект, для маленьких средних собак и кошек",
+          "price_rub": 426,
+          "url": "https://www.ozon.ru/product/kormushka-dlya-koshek-i-sobak-interaktivnaya-igrushka-s-3-smennymi-kryshkami-zamedlyaet-pitanie-i-2678189978/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "非猫用品词",
+            "疑似配件"
+          ],
+          "price_candidates_rub": [
+            426,
+            3000,
+            1
+          ]
+        },
+        {
+          "rank": 2,
+          "title": "928 шт осталось",
+          "price_rub": 136,
+          "url": "https://www.ozon.ru/product/myachik-dlya-sobak-melkih-porod-i-srednih-5-sm-myatnyy-kauchukovyy-myach-dlya-shchenkov-678094289/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "低价噪声(<150 RUB)"
+          ],
+          "price_candidates_rub": [
+            136,
+            1490
+          ]
+        },
+        {
+          "rank": 3,
+          "title": "54 шт осталось",
+          "price_rub": 162,
+          "url": "https://www.ozon.ru/product/igrushka-golovolomka-dlya-koshek-yaytso-nevalyashka-dlya-suhogo-korma-raznotsvetnaya-3757406044/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            162,
+            1640
+          ]
+        },
+        {
+          "rank": 4,
+          "title": "Игрушка-дозатор для кошек мячик-неваляшка с едой, интерактивная (для сухого корма)",
+          "price_rub": 181,
+          "url": "https://www.ozon.ru/product/igrushka-dozator-dlya-koshek-myachik-nevalyashka-s-edoy-interaktivnaya-dlya-suhogo-korma-2901219085/",
+          "is_obvious_same_type": true,
+          "noise_flags": [],
+          "price_candidates_rub": [
+            181,
+            602,
+            1
+          ]
+        },
+        {
+          "rank": 5,
+          "title": "2 548 шт осталось",
+          "price_rub": 161,
+          "url": "https://www.ozon.ru/product/myachik-dlya-sobak-melkih-i-srednih-porod-6-sm-siniy-kauchukovyy-myach-dlya-shchenkov-3535024387/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            161,
+            4997
+          ]
+        },
+        {
+          "rank": 6,
+          "title": "281 шт осталось",
+          "price_rub": 756,
+          "url": "https://www.ozon.ru/product/razvivayushchaya-igrushka-dlya-sobak-i-koshek-golovolomka-dlya-medlennogo-kormleniya-1273382224/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            756,
+            1599
+          ]
+        },
+        {
+          "rank": 7,
+          "title": "99 шт осталось",
+          "price_rub": 453,
+          "url": "https://www.ozon.ru/product/razvivayushchaya-igrushka-dlya-sobak-i-koshek-golovolomka-dlya-medlennogo-kormleniya-3157783206/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            453,
+            12222
+          ]
+        },
+        {
+          "rank": 8,
+          "title": "83 шт осталось",
+          "price_rub": 252,
+          "url": "https://www.ozon.ru/product/interaktivnaya-razvivayushchaya-igrushka-dlya-kormleniya-sobak-i-koshek-1855365593/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            252,
+            1999
+          ]
+        },
+        {
+          "rank": 9,
+          "title": "147 шт осталось",
+          "price_rub": 134,
+          "url": "https://www.ozon.ru/product/zhevatelnaya-igrushka-myach-dlya-sobak-i-koshek-sharik-dlya-chistki-zubov-3569803600/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "低价噪声(<150 RUB)"
+          ],
+          "price_candidates_rub": [
+            134,
+            400
+          ]
+        },
+        {
+          "rank": 10,
+          "title": "Шарик дозатор для лакомства для кошек",
+          "price_rub": 142,
+          "url": "https://www.ozon.ru/product/sharik-dozator-dlya-lakomstva-dlya-koshek-1623554542/",
+          "is_obvious_same_type": true,
+          "noise_flags": [
+            "低价噪声(<150 RUB)"
+          ],
+          "price_candidates_rub": [
+            142,
+            221,
+            1
+          ]
+        },
+        {
+          "rank": 11,
+          "title": "Мяч для кошек/набор из 5 мячей + одна пружинка для домашних животных /мягкий мяч для игрушек для кошек из материала EVA",
+          "price_rub": 58,
+          "url": "https://www.ozon.ru/product/myach-dlya-koshek-nabor-iz-5-myachey-odna-pruzhinka-dlya-domashnih-zhivotnyh-myagkiy-myach-dlya-4266109167/",
+          "is_obvious_same_type": true,
+          "noise_flags": [
+            "低价噪声(<150 RUB)"
+          ],
+          "price_candidates_rub": [
+            58,
+            1000,
+            1
+          ]
+        },
+        {
+          "rank": 12,
+          "title": "97 шт осталось",
+          "price_rub": 149,
+          "url": "https://www.ozon.ru/product/myachik-dlya-sobak-krupnyh-porod-srednih-i-melkih-7-sm-myatnyy-bolshoy-kauchukovyy-myach-dlya-678087006/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "低价噪声(<150 RUB)"
+          ],
+          "price_candidates_rub": [
+            149,
+            2290
+          ]
+        },
+        {
+          "rank": 13,
+          "title": "951 шт осталось",
+          "price_rub": 325,
+          "url": "https://www.ozon.ru/product/kovrik-lizun-dlya-sobak-i-koshek-medlennoe-kormlenie-ochistka-yazyka-antistress-3672675963/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            325,
+            4997
+          ]
+        },
+        {
+          "rank": 14,
+          "title": "Игрушка кормушка для собак и кошек",
+          "price_rub": 432,
+          "url": "https://www.ozon.ru/product/igrushka-kormushka-dlya-sobak-i-koshek-2463281629/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "非猫用品词"
+          ],
+          "price_candidates_rub": [
+            432,
+            5600,
+            1
+          ]
+        },
+        {
+          "rank": 15,
+          "title": "435 шт осталось",
+          "price_rub": 923,
+          "url": "https://www.ozon.ru/product/nyuhatelnyy-kovrik-dlya-sobak-i-koshek-s-5-malenkih-misochek-i-zvukovoy-signalizator-bb-4045109553/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            923,
+            8888
+          ]
+        },
+        {
+          "rank": 16,
+          "title": "278 шт осталось",
+          "price_rub": 762,
+          "url": "https://www.ozon.ru/product/igrushka-dlya-sobak-miska-dlya-sobak-miska-dlya-koshek-2545401354/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            762,
+            2900
+          ]
+        },
+        {
+          "rank": 17,
+          "title": "184 шт осталось",
+          "price_rub": 221,
+          "url": "https://www.ozon.ru/product/igrushka-dlya-koshek-labirint-interaktivnaya-kormushka-167986896/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            221,
+            755
+          ]
+        },
+        {
+          "rank": 18,
+          "title": "Игрушка-кормушка Для Кошек",
+          "price_rub": 150,
+          "url": "https://www.ozon.ru/product/igrushka-kormushka-dlya-koshek-3330609717/",
+          "is_obvious_same_type": true,
+          "noise_flags": [],
+          "price_candidates_rub": [
+            150,
+            1076,
+            1
+          ]
+        },
+        {
+          "rank": 19,
+          "title": "Игрушка-кормушка для кошек с функцией взаимодействия с мелкими собаками, медленное кормление",
+          "price_rub": 214,
+          "url": "https://www.ozon.ru/product/igrushka-kormushka-dlya-koshek-s-funktsiey-vzaimodeystviya-s-melkimi-sobakami-medlennoe-kormlenie-3916648504/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "非猫用品词"
+          ],
+          "price_candidates_rub": [
+            214,
+            538,
+            1
+          ]
+        },
+        {
+          "rank": 20,
+          "title": "803 шт осталось",
+          "price_rub": 784,
+          "url": "https://www.ozon.ru/product/igrushka-dlya-sobak-razvivayushchaya-tarelka-golovolomka-miska-dlya-sobak-golubaya-ptb18-2128709333/",
+          "is_obvious_same_type": false,
+          "noise_flags": [
+            "标题未明确猫用喂食/玩具"
+          ],
+          "price_candidates_rub": [
+            784,
+            8000
+          ]
+        }
+      ],
+      "body_preview": "Каталог Товары для животных xiaobo 3 Заказы Избранное Корзина Ozon fresh Ozon Банк Билеты, отели Для бизнеса Одежда Электроника Дом и сад Товары за 1₽ Сертификаты Москва • Укажите адрес Категория Все категории Товары для животных Товары для кошек Товары для собак Товары для грызунов и хорьков Товары для птиц Товары для рыб и рептилий Посмотреть все О!Распродажа Доставка Неважно От 1 часа Сегодня Завтра До 3 дней До 7 дней Цена до 250 ₽ 250–500 ₽ 500–1 500 ₽ 1 500 ₽ и дороже Неважно Рассрочка 0-0",
+      "filter_rules": [
+        "Ozon 前台自然搜索页，只读 DOM 提取前 10-20 个商品卡",
+        "price_rub 取商品卡文本中第一个 RUB/₽ 价格；保留 price_candidates_rub 便于复核",
+        "明显同类: 标题含猫/кош/кот 且含喂食器/玩具/互动等语义",
+        "低价噪声: price_rub < 150 RUB 或标题疑似配件/非猫用品"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,457 @@
+{
+  "generated_at": "2026-06-15T22:35:02.168633+00:00",
+  "product_id": 38,
+  "source": "ozon_seller_cdp_read_only_page_search_and_network_capture",
+  "cdp_url": "http://localhost:9222",
+  "seller_page_url_start": "https://seller.ozon.ru/app/analytics/what-to-sell/all-queries",
+  "seller_page_url_target": "https://seller.ozon.ru/app/analytics/what-to-sell/all-queries",
+  "safety": {
+    "db_write": false,
+    "ozon_write": false,
+    "topvisor": false,
+    "ai_provider": false,
+    "ocr_vision": false,
+    "ali1688": false,
+    "cookie_values_read_or_persisted": false,
+    "local_storage_values_read_or_persisted": false,
+    "code_or_doc_modified": false,
+    "git_operation": false,
+    "temp_script_file_created": false
+  },
+  "results": [
+    {
+      "keyword": "игрушка кормушка для кошек",
+      "page_href": "https://seller.ozon.ru/app/analytics/what-to-sell/all-queries",
+      "page_title": "Ozon: Торговая площадка",
+      "search_action": {
+        "success": true,
+        "inputCount": 1,
+        "inputPlaceholder": "搜索查询",
+        "inputValue": "игрушка кормушка для кошек"
+      },
+      "visible_row_count": 11,
+      "visible_rows": [
+        [
+          "игрушка кормушка для кошек",
+          "77",
+          "—",
+          "30",
+          "38,96%",
+          "11",
+          "11,69%",
+          "292 ₽",
+          "52",
+          "37",
+          ""
+        ],
+        [
+          "кормушка игрушка для кошек",
+          "24",
+          "—",
+          "9",
+          "37,50%",
+          "6",
+          "16,67%",
+          "300 ₽",
+          "32",
+          "28",
+          ""
+        ],
+        [
+          "кормушка для кошек игрушка",
+          "7",
+          "—",
+          "3",
+          "42,86%",
+          "1",
+          "14,29%",
+          "323 ₽",
+          "42",
+          "36",
+          ""
+        ],
+        [
+          "игрушка-кормушка для кошек",
+          "6",
+          "—",
+          "3",
+          "50,00%",
+          "1",
+          "16,67%",
+          "271 ₽",
+          "62",
+          "42",
+          ""
+        ],
+        [
+          "интерактивная игрушка кормушка для кошек",
+          "5",
+          "—",
+          "1",
+          "20,00%",
+          "1",
+          "20,00%",
+          "246 ₽",
+          "84",
+          "67",
+          ""
+        ]
+      ],
+      "parsed_keyword_rows": [
+        {
+          "query": "игрушка кормушка для кошек",
+          "search_count": 77,
+          "conversion_rate": 11.69,
+          "avg_price_rub": 292,
+          "product_views": 52,
+          "seller_count": 37
+        },
+        {
+          "query": "кормушка игрушка для кошек",
+          "search_count": 24,
+          "conversion_rate": 16.67,
+          "avg_price_rub": 300,
+          "product_views": 32,
+          "seller_count": 28
+        },
+        {
+          "query": "кормушка для кошек игрушка",
+          "search_count": 7,
+          "conversion_rate": 14.29,
+          "avg_price_rub": 323,
+          "product_views": 42,
+          "seller_count": 36
+        },
+        {
+          "query": "игрушка-кормушка для кошек",
+          "search_count": 6,
+          "conversion_rate": 16.67,
+          "avg_price_rub": 271,
+          "product_views": 62,
+          "seller_count": 42
+        },
+        {
+          "query": "интерактивная игрушка кормушка для кошек",
+          "search_count": 5,
+          "conversion_rate": 20.0,
+          "avg_price_rub": 246,
+          "product_views": 84,
+          "seller_count": 67
+        }
+      ],
+      "matched_query": "игрушка кормушка для кошек",
+      "search_count": 77,
+      "seller_count": 37,
+      "conversion_rate": 11.69,
+      "seller_query_avg_price_rub": 292,
+      "seller_query_product_views": 52,
+      "raw_item_titles": [],
+      "raw_item_prices_rub": [],
+      "sample_count": 0,
+      "min_price_rub": null,
+      "median_price_rub": null,
+      "avg_price_rub": null,
+      "max_price_rub": null,
+      "network_responses": [
+        {
+          "url": "https://seller.ozon.ru/api/site/searchteam/Stats/queries/search/v2",
+          "status": 200,
+          "top_level_keys": [
+            "data",
+            "offset",
+            "total"
+          ],
+          "item_count": 11,
+          "first_items": [
+            {
+              "avgCaRub": 292,
+              "avgCountItems": 0,
+              "ca": 38.96,
+              "count": 77,
+              "itemsViews": 52,
+              "query": "игрушка кормушка для кошек",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 30,
+              "uniqSellers": 37,
+              "usersWithoutInterectionCount": 15,
+              "usersWithoutInterectionShare": 19.5,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 11,
+              "gmv": 2620,
+              "searchUsersToOrdUsers": 11.69
+            },
+            {
+              "avgCaRub": 300,
+              "avgCountItems": 0,
+              "ca": 37.5,
+              "count": 24,
+              "itemsViews": 32,
+              "query": "кормушка игрушка для кошек",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 9,
+              "uniqSellers": 28,
+              "usersWithoutInterectionCount": 4,
+              "usersWithoutInterectionShare": 16.7,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 6,
+              "gmv": 1580,
+              "searchUsersToOrdUsers": 16.67
+            },
+            {
+              "avgCaRub": 323,
+              "avgCountItems": 0,
+              "ca": 42.86,
+              "count": 7,
+              "itemsViews": 42,
+              "query": "кормушка для кошек игрушка",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 3,
+              "uniqSellers": 36,
+              "usersWithoutInterectionCount": 1,
+              "usersWithoutInterectionShare": 14.3,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 1,
+              "gmv": 43,
+              "searchUsersToOrdUsers": 14.29
+            }
+          ]
+        }
+      ],
+      "filter_rules": [
+        "只使用 Ozon Seller 已登录页面 CDP 只读查询",
+        "未读取 cookie/token/localStorage 具体值",
+        "未调用 Topvisor/AI/OCR/vision/1688/DB",
+        "当前 Seller what-to-sell 查询页提供搜索词聚合指标；未发现商品级 raw title/price 样本字段"
+      ],
+      "product38_match_assessment": "关键词语义与猫用喂食/玩具相关；由于未拿到商品级标题和价格样本，不能排除非同类或低价配件混入。"
+    },
+    {
+      "keyword": "игрушка с кормом для кошек",
+      "page_href": "https://seller.ozon.ru/app/analytics/what-to-sell/all-queries",
+      "page_title": "Ozon: Торговая площадка",
+      "search_action": {
+        "success": true,
+        "inputCount": 1,
+        "inputPlaceholder": "搜索查询",
+        "inputValue": "игрушка с кормом для кошек"
+      },
+      "visible_row_count": 5,
+      "visible_rows": [
+        [
+          "игрушка для кошек с кормом",
+          "13",
+          "—",
+          "4",
+          "30,77%",
+          "2",
+          "15,38%",
+          "208 ₽",
+          "31",
+          "24",
+          ""
+        ],
+        [
+          "игрушка с кормом для кошек",
+          "6",
+          "—",
+          "4",
+          "66,67%",
+          "2",
+          "33,33%",
+          "136 ₽",
+          "30",
+          "25",
+          ""
+        ],
+        [
+          "игрушки для кошек с кормом",
+          "6",
+          "—",
+          "2",
+          "33,33%",
+          "0",
+          "0,00%",
+          "179 ₽",
+          "43",
+          "30",
+          ""
+        ],
+        [
+          "интерактивная игрушка для кошек с кормом",
+          "3",
+          "—",
+          "2",
+          "66,67%",
+          "0",
+          "0,00%",
+          "338 ₽",
+          "34",
+          "30",
+          ""
+        ],
+        [
+          "интерактивная игрушка для кошек \"костёр с рыбкой\" вращающаяся рыбка и огонь, с контейнером для корма",
+          "2",
+          "—",
+          "0",
+          "0,00%",
+          "0",
+          "0,00%",
+          "0 ₽",
+          "20",
+          "19",
+          ""
+        ]
+      ],
+      "parsed_keyword_rows": [
+        {
+          "query": "игрушка для кошек с кормом",
+          "search_count": 13,
+          "conversion_rate": 15.38,
+          "avg_price_rub": 208,
+          "product_views": 31,
+          "seller_count": 24
+        },
+        {
+          "query": "игрушка с кормом для кошек",
+          "search_count": 6,
+          "conversion_rate": 33.33,
+          "avg_price_rub": 136,
+          "product_views": 30,
+          "seller_count": 25
+        },
+        {
+          "query": "игрушки для кошек с кормом",
+          "search_count": 6,
+          "conversion_rate": 0.0,
+          "avg_price_rub": 179,
+          "product_views": 43,
+          "seller_count": 30
+        },
+        {
+          "query": "интерактивная игрушка для кошек с кормом",
+          "search_count": 3,
+          "conversion_rate": 0.0,
+          "avg_price_rub": 338,
+          "product_views": 34,
+          "seller_count": 30
+        },
+        {
+          "query": "интерактивная игрушка для кошек \"костёр с рыбкой\" вращающаяся рыбка и огонь, с контейнером для корма",
+          "search_count": 2,
+          "conversion_rate": 0.0,
+          "avg_price_rub": 0,
+          "product_views": 20,
+          "seller_count": 19
+        }
+      ],
+      "matched_query": "игрушка с кормом для кошек",
+      "search_count": 6,
+      "seller_count": 25,
+      "conversion_rate": 33.33,
+      "seller_query_avg_price_rub": 136,
+      "seller_query_product_views": 30,
+      "raw_item_titles": [],
+      "raw_item_prices_rub": [],
+      "sample_count": 0,
+      "min_price_rub": null,
+      "median_price_rub": null,
+      "avg_price_rub": null,
+      "max_price_rub": null,
+      "network_responses": [
+        {
+          "url": "https://seller.ozon.ru/api/site/searchteam/Stats/queries/search/v2",
+          "status": 200,
+          "top_level_keys": [
+            "data",
+            "offset",
+            "total"
+          ],
+          "item_count": 5,
+          "first_items": [
+            {
+              "avgCaRub": 208,
+              "avgCountItems": 0,
+              "ca": 30.77,
+              "count": 13,
+              "itemsViews": 31,
+              "query": "игрушка для кошек с кормом",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 4,
+              "uniqSellers": 24,
+              "usersWithoutInterectionCount": 3,
+              "usersWithoutInterectionShare": 23.1,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 2,
+              "gmv": 384,
+              "searchUsersToOrdUsers": 15.38
+            },
+            {
+              "avgCaRub": 136,
+              "avgCountItems": 0,
+              "ca": 66.67,
+              "count": 6,
+              "itemsViews": 30,
+              "query": "игрушка с кормом для кошек",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 4,
+              "uniqSellers": 25,
+              "usersWithoutInterectionCount": 0,
+              "usersWithoutInterectionShare": 0,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 2,
+              "gmv": 346,
+              "searchUsersToOrdUsers": 33.33
+            },
+            {
+              "avgCaRub": 179,
+              "avgCountItems": 0,
+              "ca": 33.33,
+              "count": 6,
+              "itemsViews": 43,
+              "query": "игрушки для кошек с кормом",
+              "softQueryCount": 0,
+              "softQueryShare": 0,
+              "uniqQueriesWCa": 2,
+              "uniqSellers": 30,
+              "usersWithoutInterectionCount": 0,
+              "usersWithoutInterectionShare": 0,
+              "zrCount": 0,
+              "zrShare": 0,
+              "trendForYear": [],
+              "ord": 0,
+              "gmv": 0,
+              "searchUsersToOrdUsers": 0
+            }
+          ]
+        }
+      ],
+      "filter_rules": [
+        "只使用 Ozon Seller 已登录页面 CDP 只读查询",
+        "未读取 cookie/token/localStorage 具体值",
+        "未调用 Topvisor/AI/OCR/vision/1688/DB",
+        "当前 Seller what-to-sell 查询页提供搜索词聚合指标；未发现商品级 raw title/price 样本字段"
+      ],
+      "product38_match_assessment": "关键词语义与猫用喂食/玩具相关；由于未拿到商品级标题和价格样本，不能排除非同类或低价配件混入。"
+    }
+  ],
+  "artifact_limitations": [
+    "Ozon Seller what-to-sell/search queries view exposes aggregate keyword metrics, not product-level raw title/price samples in this run.",
+    "raw_item_titles/raw_item_prices_rub remain empty unless a product-level endpoint/table is opened and captured in a separately authorized read-only run."
+  ]
+}

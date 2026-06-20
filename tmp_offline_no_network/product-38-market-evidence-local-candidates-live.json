@@ -1,0 +1,45 @@
+{
+  "source": "ozon_seller_cdp_export",
+  "session": {
+    "has_page": true,
+    "is_logged_in": true,
+    "needs_login": false,
+    "message": "Detected Ozon Seller app page via CDP fallback"
+  },
+  "products": {
+    "38": {
+      "market_evidence": {
+        "keyword": "игрушка кормушка для кошек",
+        "search_count": 78,
+        "seller_count": 33,
+        "conversion_rate": 14.1,
+        "market_avg_price": 300,
+        "data_source": "ozon_seller_cdp"
+      },
+      "review_risk_evidence_gaps": [
+        "avg_review_count",
+        "avg_rating"
+      ],
+      "matched_query": "игрушка кормушка для кошек",
+      "requested_keyword": "игрушка кормушка для кошек",
+      "core_keyword_cn": "",
+      "keyword_source": "local_candidate",
+      "topvisor_search_volume": 0,
+      "candidate_queries": [
+        {
+          "core_keyword_cn": "",
+          "query_ru": "игрушка кормушка для кошек",
+          "source": "local_candidate",
+          "topvisor_search_volume": 0
+        },
+        {
+          "core_keyword_cn": "",
+          "query_ru": "игрушка с кормом для кошек",
+          "source": "local_candidate",
+          "topvisor_search_volume": 0
+        }
+      ]
+    }
+  },
+  "failed_product_ids": []
+}

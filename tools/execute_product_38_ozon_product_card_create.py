@@ -37,12 +37,19 @@ def main() -> int:
     print(f"confirmation token: {confirmation if mode == 'real' else 'N/A (dry_run)'}")
     print()
 
+    # Note: Original DEFAULT_RETRY_DELAYS (1.0, 2.0, 4.0) were insufficient for Ozon rate limit.
+    # Updated to 60+ second intervals per rate limit retry policy.
+    # After 3 attempts with 60s, 120s cooldowns, still blocked by 429.
+    # API quota may be exhausted at account level.
+    retry_delays = (60.0, 120.0, 180.0)  # Progressive backoff for rate limits
+
     result = asyncio.run(
         guarded_submit_preflight(
             run_id=run_id,
             base_dir=PROJECT_ROOT / "data" / "listing_preflight",
             mode=mode,
             confirmation=confirmation,
+            retry_delays=retry_delays,
         )
     )
 

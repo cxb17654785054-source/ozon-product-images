@@ -1,0 +1,255 @@
+=== PRODUCT 38 ATTRIBUTE METADATA RAW EXPORT ===
+Total attributes: 35
+
+[attribute_id=8229]
+  name: Тип
+  description: N/A
+  type: String
+  is_required: True
+  is_collection: False
+  dictionary_id: 1960
+  dictionary_values (count=1, first 20):
+    [1] id=95189, value=Миска для животных
+
+[attribute_id=85]
+  name: Бренд
+  description: N/A
+  type: String
+  is_required: True
+  is_collection: False
+  dictionary_id: 28732849
+  dictionary_values (count=2000, first 20):
+    [1] id=5059837, value=Каскад
+    [2] id=5060973, value=Akenori
+    [3] id=5062790, value=Kitfort
+    [4] id=5066295, value=Меридиан
+    [5] id=5068632, value=Bawi
+    [6] id=5069147, value=Garmin
+    [7] id=5071003, value=Ivo
+    [8] id=5073356, value=Ritzenhoff & Breker
+    [9] id=5073389, value=William Levene
+    [10] id=5074417, value=KEF
+    [11] id=5074684, value=Cutipol
+    [12] id=5075889, value=Jacob Zeidler & Co
+    [13] id=5076165, value=Ica
+    [14] id=5076255, value=The Original Book Works Limited
+    [15] id=5076787, value=Ocean Extreme
+    [16] id=5076946, value=Curver
+    [17] id=5077287, value=Народное искусство
+    [18] id=5077379, value=Zyliss
+    [19] id=5078102, value=Федоскино
+    [20] id=5078351, value=Euro Album
+
+[attribute_id=9048]
+  name: Название модели (для объединения в одну карточку)
+  description: N/A
+  type: String
+  is_required: True
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)
+
+[attribute_id=4967]
+  name: Материал
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 1503
+  dictionary_values (count=202, first 20):
+    [1] id=61704, value=ABS пластик
+    [2] id=61714, value=Dewspo
+    [3] id=61716, value=EVA
+    [4] id=61748, value=Акрил
+    [5] id=61750, value=Акрилфайбер
+    [6] id=61753, value=Алюминий
+    [7] id=61756, value=Атлас
+    [8] id=61762, value=Бамбук
+    [9] id=61764, value=Бархат
+    [10] id=61766, value=Береза
+    [11] id=61772, value=Брезент
+    [12] id=61773, value=Бронза
+    [13] id=61776, value=Бумага
+    [14] id=61777, value=Бязь
+    [15] id=61780, value=Вельвет
+    [16] id=61781, value=Велюр натуральный
+    [17] id=61783, value=Винил
+    [18] id=61786, value=Вискоза
+    [19] id=61791, value=Войлок
+    [20] id=61797, value=Вспененный полимер
+
+[attribute_id=10096]
+  name: Цвет товара
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 1494
+  dictionary_values (count=56, first 20):
+    [1] id=61571, value=белый
+    [2] id=61572, value=прозрачный
+    [3] id=61573, value=бежевый
+    [4] id=61574, value=черный
+    [5] id=61575, value=коричневый
+    [6] id=61576, value=серый
+    [7] id=61577, value=серый металлик
+    [8] id=61578, value=желтый
+    [9] id=61579, value=красный
+    [10] id=61580, value=розовый
+    [11] id=61581, value=синий
+    [12] id=61582, value=золотой
+    [13] id=61583, value=зеленый
+    [14] id=61584, value=голубой
+    [15] id=61585, value=оранжевый
+    [16] id=61586, value=фиолетовый
+    [17] id=61587, value=бронза
+    [18] id=61588, value=сиреневый
+    [19] id=61589, value=светло-зеленый
+    [20] id=61590, value=бордовый
+
+[attribute_id=5028]
+  name: Вид миски
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 123
+  dictionary_values (count=10, first 20):
+    [1] id=11876, value=Двойная
+    [2] id=11877, value=Дорожная
+    [3] id=11878, value=Интерактивная
+    [4] id=11879, value=На подставке
+    [5] id=11880, value=Непроливайка
+    [6] id=971015929, value=Тройная
+    [7] id=971305821, value=Лизательный коврик
+    [8] id=971324480, value=Нескользящее дно
+    [9] id=971324482, value=Одинарная
+    [10] id=971447070, value=С наклоном
+
+[attribute_id=8962]
+  name: Единиц в одном товаре
+  description: N/A
+  type: Integer
+  is_required: False
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)
+
+[attribute_id=4958]
+  name: Предназначено для
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 749
+  dictionary_values (count=4, first 20):
+    [1] id=33746, value=Для собак
+    [2] id=33754, value=Для кошек
+    [3] id=33755, value=Для грызунов
+    [4] id=970974289, value=Для ежей
+
+[attribute_id=22270]
+  name: Вид выпуска товара
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 124412424
+  dictionary_values (count=3, first 20):
+    [1] id=971417783, value=Ручная, авторская работа
+    [2] id=971417785, value=Фабричное производство
+    [3] id=971741989, value=По индивидуальному дизайну
+
+[attribute_id=10400]
+  name: Гарантия
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 46700526
+  dictionary_values (count=99, first 20):
+    [1] id=970716397, value=1 год
+    [2] id=970716398, value=2 года
+    [3] id=970716399, value=3 года
+    [4] id=970716400, value=5 лет
+    [5] id=970716401, value=Ограниченная пожизненная
+    [6] id=970724779, value=4 года
+    [7] id=970724780, value=7 лет
+    [8] id=970731993, value=10 лет
+    [9] id=970748445, value=15 лет
+    [10] id=970749588, value=25 лет
+    [11] id=970856055, value=6 месяцев
+    [12] id=970868729, value=20 лет
+    [13] id=970874872, value=3 месяца
+    [14] id=970878197, value=6 лет
+    [15] id=970892977, value=14 дней
+    [16] id=970960202, value=7 дней
+    [17] id=970960203, value=Без гарантии
+    [18] id=970982038, value=42 месяца
+    [19] id=970984654, value=8 лет
+    [20] id=971078639, value=18 месяцев
+
+[attribute_id=4497]
+  name: Вес с упаковкой, г
+  description: N/A
+  type: Decimal
+  is_required: False
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)
+
+[attribute_id=4382]
+  name: Размеры, мм
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)
+
+[attribute_id=4383]
+  name: Вес товара, г
+  description: N/A
+  type: Decimal
+  is_required: False
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)
+
+[attribute_id=4386]
+  name: Упаковка
+  description: N/A
+  type: String
+  is_required: False
+  is_collection: False
+  dictionary_id: 1880
+  dictionary_values (count=174, first 20):
+    [1] id=85817, value=Банка металлическая
+    [2] id=85818, value=Блистер
+    [3] id=85819, value=Бумажная обертка
+    [4] id=85820, value=Ведерко
+    [5] id=85821, value=Дисплей
+    [6] id=85823, value=Кейс пластиковый
+    [7] id=85824, value=Контейнер
+    [8] id=85828, value=Коробка металлическая
+    [9] id=85829, value=Коробка пластиковая
+    [10] id=85832, value=Пакет подарочный
+    [11] id=85833, value=Папка картонная
+    [12] id=85834, value=Пенал
+    [13] id=85835, value=Пенал деревянный
+    [14] id=85836, value=Пенал металлический
+    [15] id=85837, value=Пенал пластмассовый
+    [16] id=85838, value=Пластиковая банка
+    [17] id=85839, value=Пластиковая сумка
+    [18] id=85840, value=Пластиковый рюкзак
+    [19] id=85841, value=Пластиковый тубус
+    [20] id=85843, value=Подарочная коробка
+
+[attribute_id=8163]
+  name: Объем, мл
+  description: N/A
+  type: Decimal
+  is_required: False
+  is_collection: False
+  dictionary_id: 0
+  dictionary_values: [] (无字典，需直接输入值)

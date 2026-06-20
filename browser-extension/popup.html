@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 760px; min-height: 620px; background: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; }
+.header { background: linear-gradient(135deg, #ff6b35, #ff8f5a); padding: 16px; text-align: center; }
+.header h1 { font-size: 16px; font-weight: 700; color: #fff; }
+.header p { font-size: 11px; color: rgba(255,255,255,0.8); margin-top: 4px; }
+.content { padding: 16px; }
+.status-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #1e293b; border-radius: 8px; margin-bottom: 14px; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+.status-dot.ready { background: #10b981; box-shadow: 0 0 8px #10b981; }
+.status-text { font-size: 12px; color: #94a3b8; flex: 1; }
+.tabs { display: none; }
+.panel { display: none; }
+.panel.active { display: block; }
+.section { margin-bottom: 14px; }
+.section-title { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; font-weight: 600; }
+.product-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.product-name { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 8px; }
+.product-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.info-item { background: #0f172a; border-radius: 6px; padding: 8px; }
+.info-label { font-size: 10px; color: #64748b; margin-bottom: 2px; }
+.info-value { font-size: 13px; font-weight: 600; color: #fff; }
+.info-value.price { color: #10b981; }
+.btn { width: 100%; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 600; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
+.btn-primary { background: #ff6b35; color: #fff; }
+.btn-primary:hover { background: #e55a2b; transform: translateY(-1px); }
+.btn-primary:disabled { background: #334155; color: #64748b; cursor: not-allowed; transform: none; }
+.btn-secondary { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+.btn-secondary:hover { border-color: #ff6b35; color: #fff; }
+.btn-success { background: #10b981; color: #fff; }
+.btn-success:hover { background: #0ea472; }
+.btn-success:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+.loading { width: 14px; height: 14px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.asset-panel { margin-top: 12px; padding: 14px; background: #111827; border: 1px solid #334155; border-radius: 12px; display: none; }
+.asset-panel.show { display: block; }
+.asset-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.asset-panel-title { font-size: 13px; font-weight: 700; color: #fff; }
+.asset-panel-meta { font-size: 11px; color: #94a3b8; }
+.asset-grid { max-height: 430px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.asset-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; overflow: hidden; }
+.asset-card.selected { border-color: #10b981; }
+.asset-card img { width: 100%; height: 220px; object-fit: cover; display: block; background: #020617; }
+.asset-card-body { padding: 8px; display: grid; gap: 6px; }
+.asset-card-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; }
+.asset-card select { width: 100%; padding: 6px; border-radius: 6px; border: 1px solid #334155; background: #020617; color: #e2e8f0; font-size: 11px; }
+.asset-actions { display: flex; gap: 8px; margin-top: 10px; }
+.asset-actions .btn { flex: 1; padding: 10px; font-size: 12px; }
+.msg { padding: 10px 14px; border-radius: 8px; font-size: 12px; margin-top: 10px; display: none; }
+.msg.show { display: block; }
+.msg.success { background: #052e16; color: #4ade80; border: 1px solid #4ade8044; }
+.msg.error { background: #450a0a; color: #f87171; border: 1px solid #f8717144; }
+.msg.info { background: #0c1a2e; color: #38bdf8; border: 1px solid #38bdf844; }
+.collection-list { max-height: 280px; overflow-y: auto; }
+.collected-item { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 8px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 8px; }
+.collected-item:hover { border-color: #ff6b35; }
+.collected-item.selected { border-color: #10b981; background: #0f2e1e; }
+.collected-item .name { font-size: 13px; font-weight: 600; color: #fff; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collected-item .price { font-size: 13px; font-weight: 600; color: #10b981; }
+.collected-item .del { color: #64748b; font-size: 16px; padding: 2px 6px; cursor: pointer; }
+.collected-item .del:hover { color: #f87171; }
+.empty { text-align: center; padding: 30px; color: #64748b; font-size: 13px; }
+.empty-icon { font-size: 26px; margin-bottom: 10px; color: #94a3b8; }
+.batch-bar { display: flex; gap: 8px; margin-top: 12px; }
+.batch-bar .btn { flex: 1; padding: 10px; font-size: 12px; }
+.progress-panel { background: #1e293b; border-radius: 10px; padding: 14px; margin-top: 12px; display: none; }
+.progress-panel.show { display: block; }
+.progress-title { font-size: 12px; font-weight: 600; color: #fff; margin-bottom: 10px; }
+.progress-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #334155; }
+.progress-item:last-child { border-bottom: none; }
+.progress-icon { width: 24px; height: 24px; border-radius: 50%; background: #334155; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.progress-icon.done { background: #10b981; color: #fff; }
+.progress-icon.pending { background: #ff6b35; color: #fff; animation: pulse 1s infinite; }
+.progress-text { font-size: 12px; color: #64748b; }
+.progress-text.done { color: #10b981; }
+.progress-text.active { color: #ff6b35; }
+.result-summary { margin-top: 12px; padding: 14px; background: #0f2e1e; border-radius: 10px; display: none; }
+.result-summary.show { display: block; }
+.summary-title { font-size: 13px; font-weight: 600; color: #10b981; margin-bottom: 8px; }
+.summary-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; }
+.summary-label { color: #64748b; }
+.summary-value { color: #fff; font-weight: 500; }
+.summary-value.good { color: #10b981; }
+.summary-value.bad { color: #f87171; }
+.result-box { background: #1e293b; border-radius: 10px; padding: 14px; margin-top: 12px; }
+.result-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #334155; }
+.result-row:last-child { border-bottom: none; }
+.result-label { font-size: 12px; color: #64748b; }
+.result-value { font-size: 12px; color: #fff; font-weight: 600; }
+.result-value.big { font-size: 16px; color: #10b981; }
+.result-value.good { color: #10b981; }
+.result-value.bad { color: #f87171; }
+#pipeline-panel { background: #1e293b; border-radius: 10px; padding: 14px; margin-top: 12px; }
+#pipeline-steps { margin-bottom: 12px; }
+#pipeline-result { margin-top: 12px; }
+#pricing-section { display: none; margin-top: 12px; }
+#edit-product-card { background: #1e293b; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.advanced-panel { margin-top: 14px; background: #111827; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+.advanced-panel summary { cursor: pointer; padding: 12px; font-size: 12px; font-weight: 700; color: #cbd5e1; list-style: none; }
+.advanced-panel summary::-webkit-details-marker { display: none; }
+.advanced-panel summary:after { content: "展开"; float: right; color: #64748b; font-weight: 500; }
+.advanced-panel[open] summary { border-bottom: 1px solid #334155; }
+.advanced-panel[open] summary:after { content: "收起"; }
+.advanced-body { padding: 12px; }
+.footer { padding: 12px; background: #0a0e1a; border-top: 1px solid #1e293b; font-size: 10px; color: #475569; text-align: center; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>1688 快速采集</h1>
+  <p>采商品 + 存详情图，其他工具放到高级区</p>
+</div>
+
+<div class="content">
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span class="status-text" id="status-text">检查平台连接...</span>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" id="tab-collect">采集商品 <span id="collect-count">0</span></div>
+    <div class="tab" id="tab-list">已采集 <span id="list-count">0</span></div>
+  </div>
+
+  <div class="panel active" id="panel-collect">
+    <div class="section">
+      <div class="section-title">当前商品</div>
+      <div id="current-product">
+        <div class="empty">
+          <div class="empty-icon">1688</div>
+          等待采集...
+          <div style="font-size:11px;margin-top:6px">打开 1688 商品详情页，然后点击下方按钮</div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="btn-collect">
+      <span>采集</span> 当前商品入库
+    </button>
+
+    <button class="btn btn-secondary" id="btn-image-assets" style="margin-top:8px">
+      <span>图片</span> 重新扫描图片
+    </button>
+
+    <div class="asset-panel" id="manual-image-assets">
+      <div class="asset-panel-head">
+        <div class="asset-panel-title">选择要下载的图片</div>
+        <div class="asset-panel-meta" id="image-assets-meta">未扫描</div>
+      </div>
+      <div id="image-assets-content" class="asset-grid"></div>
+      <div class="asset-actions">
+        <button class="btn btn-secondary" id="btn-select-detail-assets">只选详情图</button>
+        <button class="btn btn-success" id="btn-save-image-assets">保存所选</button>
+      </div>
+    </div>
+
+    <div id="collect-msg" class="msg"></div>
+
+    <details class="advanced-panel" id="advanced-tools">
+      <summary>高级工具：列表 / 同步 / 批处理</summary>
+      <div class="advanced-body">
+        <div class="section">
+          <div class="section-title">已采集商品 (<span id="tab-count">0</span>个)</div>
+          <div class="collection-list" id="collection-list">
+            <div class="empty">
+              <div class="empty-icon">列表</div>
+              暂无已采集商品
+              <div style="font-size:11px;margin-top:6px">采集后会显示在这里</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="pricing-section">
+          <div class="section-title">设置售价</div>
+          <div id="edit-product-card"></div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+            <input type="number" id="input-price-rub" placeholder="输入售价(卢布)" style="flex:1;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:13px">
+            <button class="btn btn-success" style="width:auto;padding:10px 20px" id="btn-save-price">保存</button>
+          </div>
+        </div>
+
+        <div class="batch-bar">
+          <button class="btn btn-secondary" id="btn-refresh">刷新</button>
+          <button class="btn btn-secondary" id="btn-sync-platform">同步平台</button>
+          <button class="btn btn-success" id="btn-batch">批处理</button>
+        </div>
+
+        <div class="progress-panel" id="progress-panel">
+          <div class="progress-title">流水线进度</div>
+          <div id="progress-items"></div>
+        </div>
+
+        <div id="pipeline-panel" style="display:none">
+          <div style="font-size:13px;font-weight:600;color:#fff;margin-bottom:10px">选品流水线进度</div>
+          <div id="pipeline-steps"></div>
+          <div id="pipeline-result"></div>
+        </div>
+
+        <div class="result-summary" id="result-summary">
+          <div class="summary-title">处理完成</div>
+          <div id="result-content"></div>
+        </div>
+
+        <div id="batch-msg" class="msg"></div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="footer">
+  1688 采集器 | Ozon 半自动流程
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
