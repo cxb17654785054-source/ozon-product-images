@@ -897,3 +897,25 @@ Authorization rule:
   - Re-run `py -3.14 tools\check_ozon_api_credentials_masked.py`.
   - Continue only if masked key differs from `bf9f...6a49`.
 - Safety boundary preserved: no full secret was printed into docs, no `.env` plaintext was read/displayed, no Ozon API call was made, no stock endpoint/quantity was touched, no daily workflow or auto listing was run, no `git add .`, and no push.
+
+## Ozon API Runtime Environment Refresh Verification (2026-06-20)
+
+- Sprint: `Ozon API Runtime Environment Refresh Verification Sprint`.
+- Workspace precheck:
+  - `git status --short --untracked-files=no` was initially clean.
+  - Recent history includes `a24be44 docs: record product 38 new ozon api key probe`, `8dba80f chore: add masked ozon api credential check`, and `282b9e9 feat: add product 38 ozon product info limit check`.
+  - `TASK_BRIEF.md` was regenerated/read for low-usage routing, then restored and must not be committed.
+- Masked credential check:
+  - Command: `py -3.14 tools\check_ozon_api_credentials_masked.py`.
+  - `client_id_present=true`, `client_id_masked=***`, `client_id_length=7`.
+  - `api_key_present=true`, `api_key_masked=bf9f...6a49`, `api_key_length=36`.
+  - `credential_source=app.config.settings via pydantic environment/.env`.
+  - `base_url_host=api-seller.ozon.ru`.
+  - Headers: `Client-Id`, `Api-Key`, `Content-Type`.
+- Decision:
+  - Masked key did not change from `bf9f...6a49`.
+  - Stop before `/v4/product/info/limit`.
+  - Stop before `/v3/product/import`.
+  - Product 38 import was not attempted.
+- Current blocker: Codex runtime/session still inherits the old `OZON_API_KEY`; restart/launch Codex from an environment containing the new key before the next masked check.
+- Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, no Ozon API call, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, no push, and no `TASK_BRIEF.md` commit.
