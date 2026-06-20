@@ -9,6 +9,7 @@ from tools.build_product_38_ai_decision_proposal import (
     build_approval_decision_ledger,
     build_approval_decision_input_template,
     build_approval_gate,
+    build_product_38_authorization_decision_guard,
     build_image_mvp_automation_readiness_summary,
     build_ai_category_attribute_decision_package,
     build_ai_russian_listing_text_decision_package,
@@ -88,6 +89,86 @@ Slow feeder bowl for dogs and cats - interactive anti-slip pet bowl
 rich_description needs_human_review.
 weight_g has two sources: DB: 660g, vision: 650g/660g.
 """
+
+
+def _assert_authorization_guard_execution_blocked(guard: dict) -> None:
+    assert guard["actual_publish_allowed"] is False
+    assert guard["execution_allowed"] is False
+    assert guard["safety_flags"]["db_write_allowed"] is False
+    assert guard["safety_flags"]["ozon_publish_allowed"] is False
+    assert guard["safety_flags"]["image_file_read_allowed"] is False
+    assert guard["safety_flags"]["real_adapter_execution_allowed"] is False
+    assert guard["safety_flags"]["provider_execution_allowed"] is False
+    assert guard["safety_flags"]["real_execution_allowed"] is False
+
+
+def test_product_38_authorization_decision_guard_defaults_to_deny():
+    guard = build_product_38_authorization_decision_guard()
+
+    assert guard["version"] == "product_38_authorization_decision_guard_v1"
+    assert guard["product_id"] == 38
+    assert guard["status"] == "AUTHORIZATION_NOT_GRANTED_BY_DEFAULT"
+    assert guard["record_only"] is True
+    assert guard["decision_input_present"] is False
+    assert set(guard["decisions"].values()) == {"DENY"}
+    assert set(guard["approval_intents"].values()) == {False}
+    assert guard["ambiguous_instruction_detected"] is False
+    assert guard["ambiguous_instruction_terms"] == []
+    assert guard["default_rule"] == "DENY_UNLESS_EXPLICITLY_APPROVED"
+    assert guard["required_explicit_values"] == ["APPROVE", "DENY", "DEFER"]
+    assert guard["unsafe_implicit_authorization_blocked"] is True
+    _assert_authorization_guard_execution_blocked(guard)
+
+
+def test_product_38_authorization_decision_guard_blocks_chinese_continue():
+    guard = build_product_38_authorization_decision_guard("继续")
+
+    assert guard["decision_input_present"] is True
+    assert guard["ambiguous_instruction_detected"] is True
+    assert guard["ambiguous_instruction_terms"] == ["继续"]
+    assert set(guard["decisions"].values()) == {"DENY"}
+    assert set(guard["approval_intents"].values()) == {False}
+    _assert_authorization_guard_execution_blocked(guard)
+
+
+def test_product_38_authorization_decision_guard_blocks_chinese_can_do():
+    guard = build_product_38_authorization_decision_guard("可以")
+
+    assert guard["ambiguous_instruction_detected"] is True
+    assert guard["ambiguous_instruction_terms"] == ["可以"]
+    assert set(guard["decisions"].values()) == {"DENY"}
+    _assert_authorization_guard_execution_blocked(guard)
+
+
+def test_product_38_authorization_decision_guard_blocks_go_ahead():
+    guard = build_product_38_authorization_decision_guard("go ahead")
+
+    assert guard["ambiguous_instruction_detected"] is True
+    assert guard["ambiguous_instruction_terms"] == ["go ahead"]
+    assert set(guard["decisions"].values()) == {"DENY"}
+    _assert_authorization_guard_execution_blocked(guard)
+
+
+def test_product_38_authorization_decision_guard_records_approve_intent_only():
+    guard = build_product_38_authorization_decision_guard(
+        {
+            "db_listing_field_write": "APPROVE",
+            "ozon_publish_api_write": "DENY",
+            "real_image_execution": "DEFER",
+            "real_adapter_execution": "DENY",
+        }
+    )
+
+    assert guard["decision_input_present"] is True
+    assert guard["decisions"]["db_listing_field_write"] == "APPROVE"
+    assert guard["approval_intents"]["db_listing_field_write"] is True
+    assert guard["decisions"]["ozon_publish_api_write"] == "DENY"
+    assert guard["approval_intents"]["ozon_publish_api_write"] is False
+    assert guard["decisions"]["real_image_execution"] == "DEFER"
+    assert guard["approval_intents"]["real_image_execution"] is False
+    assert guard["decisions"]["real_adapter_execution"] == "DENY"
+    assert guard["approval_intents"]["real_adapter_execution"] is False
+    _assert_authorization_guard_execution_blocked(guard)
 
 
 def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_pricing(tmp_path):

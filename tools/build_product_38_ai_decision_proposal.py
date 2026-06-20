@@ -52,10 +52,88 @@ PRICING_BLOCKED_STATUS = "blocked_until_valid_market_evidence_or_user_price_poli
 APPROVAL_GATE_VERSION = "product_38_approval_gate_v1"
 APPROVAL_DECISION_LEDGER_VERSION = "product_38_approval_decision_ledger_v1"
 APPROVAL_DECISIONS = {"approve", "reject", "defer"}
+AUTHORIZATION_DECISION_GUARD_ITEMS = (
+    "db_listing_field_write",
+    "ozon_publish_api_write",
+    "real_image_execution",
+    "real_adapter_execution",
+)
+AUTHORIZATION_DECISION_GUARD_VALUES = ("APPROVE", "DENY", "DEFER")
+AMBIGUOUS_AUTHORIZATION_TERMS = (
+    "继续",
+    "可以",
+    "推进",
+    "下一步",
+    "go ahead",
+    "ok",
+    "do it",
+)
 
 
 def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
+
+
+def build_product_38_authorization_decision_guard(
+    decision_input: dict | str | None = None,
+) -> dict:
+    """Build a record-only authorization guard without granting execution."""
+    decisions = {item: "DENY" for item in AUTHORIZATION_DECISION_GUARD_ITEMS}
+    approval_intents = {item: False for item in AUTHORIZATION_DECISION_GUARD_ITEMS}
+    decision_input_present = bool(decision_input)
+
+    text_candidates: list[str] = []
+    if isinstance(decision_input, str):
+        text_candidates.append(decision_input)
+    elif isinstance(decision_input, dict):
+        decision_values = decision_input.get("decisions")
+        if not isinstance(decision_values, dict):
+            decision_values = decision_input
+
+        for item in AUTHORIZATION_DECISION_GUARD_ITEMS:
+            value = decision_values.get(item)
+            if isinstance(value, str):
+                normalized_value = value.strip().upper()
+                if normalized_value in AUTHORIZATION_DECISION_GUARD_VALUES:
+                    decisions[item] = normalized_value
+                    approval_intents[item] = normalized_value == "APPROVE"
+
+        for text_key in ("instruction", "message", "raw_instruction", "text", "user_message"):
+            value = decision_input.get(text_key)
+            if isinstance(value, str):
+                text_candidates.append(value)
+
+    normalized_text = " ".join(text_candidates).casefold()
+    ambiguous_terms = [
+        term
+        for term in AMBIGUOUS_AUTHORIZATION_TERMS
+        if term.casefold() in normalized_text
+    ]
+
+    return {
+        "version": "product_38_authorization_decision_guard_v1",
+        "product_id": PRODUCT_ID,
+        "status": "AUTHORIZATION_NOT_GRANTED_BY_DEFAULT",
+        "record_only": True,
+        "execution_allowed": False,
+        "actual_publish_allowed": False,
+        "decision_input_present": decision_input_present,
+        "decisions": decisions,
+        "approval_intents": approval_intents,
+        "ambiguous_instruction_detected": bool(ambiguous_terms),
+        "ambiguous_instruction_terms": ambiguous_terms,
+        "default_rule": "DENY_UNLESS_EXPLICITLY_APPROVED",
+        "required_explicit_values": list(AUTHORIZATION_DECISION_GUARD_VALUES),
+        "unsafe_implicit_authorization_blocked": True,
+        "safety_flags": {
+            "db_write_allowed": False,
+            "ozon_publish_allowed": False,
+            "image_file_read_allowed": False,
+            "real_adapter_execution_allowed": False,
+            "provider_execution_allowed": False,
+            "real_execution_allowed": False,
+        },
+    }
 
 
 def _recommended_title(listing_text: str) -> str:
