@@ -441,3 +441,13 @@ B. Product 38 daily dry-run:
 - The authorization request document is record-only and requires explicit item-by-item user approval.
 - Ambiguous phrases such as "continue", "ok", "proceed", or "move forward" do not authorize DB writes, Ozon publish, image execution, or adapter execution.
 - Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, background task, or automatic publish entrypoint.
+
+### Product 38 Authorization Decision Intake (2026-06-19)
+- Added `docs/PRODUCT_38_AUTHORIZATION_DECISION_INTAKE.md`.
+- No real action has been authorized.
+- DB listing field write: `DENY` by default.
+- Ozon publish API write: `DENY` by default.
+- real image execution: `DENY` by default.
+- real adapter execution: `DENY` by default.
+- Ambiguous instructions do not count as authorization.
+- Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, proposal field, daily field, business code, or tests.
