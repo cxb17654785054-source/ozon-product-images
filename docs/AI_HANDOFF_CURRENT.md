@@ -919,3 +919,25 @@ Authorization rule:
   - Product 38 import was not attempted.
 - Current blocker: Codex runtime/session still inherits the old `OZON_API_KEY`; restart/launch Codex from an environment containing the new key before the next masked check.
 - Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, no Ozon API call, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, no push, and no `TASK_BRIEF.md` commit.
+
+## Ozon API Credential Source Root-Cause (2026-06-20)
+
+- Sprint: `Ozon API Credential Source Root-Cause Sprint`.
+- Added safe diagnostic tool: `tools/diagnose_ozon_api_credential_sources_masked.py`.
+  - It checks process env, project `.env`, and final `app.config.settings` values.
+  - It prints only presence, length, masked values, host names, and source priority.
+  - It does not call Ozon API, product import, or stock endpoints.
+- Diagnostic result:
+  - process env `OZON_API_KEY_masked=bf9f...6a49`, length `36`.
+  - project `.env` has `OZON_API_KEY_masked=9bb2...0b97`, length `36`.
+  - resolved settings still has `api_key_masked=bf9f...6a49`.
+  - `source_priority=process_env_overrides_dotenv`.
+- Root cause: the current Codex process environment still contains the old Ozon API key and pydantic settings gives process env priority over `.env`; therefore editing `.env` alone is not enough while this Codex session is running with the stale env.
+- Required user action:
+  - Delete or update the Windows user/system environment variable `OZON_API_KEY` if it still holds the old key.
+  - Completely restart Codex Desktop/session, or launch Codex from a PowerShell where `$env:OZON_API_KEY` is already the new key.
+  - Re-run `py -3.14 tools\check_ozon_api_credentials_masked.py` and continue only if the mask differs from `bf9f...6a49`.
+- Verification:
+  - `py -3.14 -m py_compile tools\diagnose_ozon_api_credential_sources_masked.py` passed.
+  - `py -3.14 -m pytest tests\test_ozon_api.py -q` passed `19/19`.
+- Safety boundary preserved: no full API key/token printed, `.env` plaintext was not displayed or committed, no Ozon API call, no `/v4/product/info/limit`, no `/v3/product/import`, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `TASK_BRIEF.md` commit, no `git add .`, and no push.

@@ -7,6 +7,7 @@ from app.services import ozon_api
 from app.services.ozon_api import OzonSellerInternalAPI
 from app.services.ozon_api import OzonAPIClient
 from tools.check_ozon_api_credentials_masked import build_masked_credential_report, mask_secret
+from tools.diagnose_ozon_api_credential_sources_masked import build_credential_source_diagnostic
 
 
 def test_parse_current_ozon_keyword_table_row():
@@ -400,3 +401,51 @@ def test_masked_credential_report_does_not_expose_secret_values(monkeypatch):
     assert report["ozon_api_called"] is False
     assert "abcd1234SECRETwxyz" not in serialized
     assert "123456789012" not in serialized
+
+
+def test_credential_source_diagnostic_masks_process_env_over_dotenv(tmp_path):
+    dotenv_path = tmp_path / ".env"
+    dotenv_path.write_text(
+        "\n".join([
+            "OZON_CLIENT_ID=dotenv-client",
+            "OZON_API_KEY=dotenv-new-secret",
+            "OZON_API_BASE=https://api-seller.ozon.ru",
+        ]),
+        encoding="utf-8",
+    )
+    env = {
+        "OZON_CLIENT_ID": "process-client",
+        "OZON_API_KEY": "process-old-secret",
+        "OZON_API_BASE": "https://api-seller.ozon.ru",
+    }
+
+    report = build_credential_source_diagnostic(
+        env=env,
+        dotenv_path=dotenv_path,
+        resolved_client_id="process-client",
+        resolved_api_key="process-old-secret",
+        resolved_api_base="https://api-seller.ozon.ru",
+    )
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert report["process_env"]["OZON_API_KEY_masked"] == "proc...cret"
+    assert report["dotenv"]["OZON_API_KEY_masked"] == "dote...cret"
+    assert report["settings_resolved"]["api_key_masked"] == "proc...cret"
+    assert report["settings_resolved"]["source_priority"] == "process_env_overrides_dotenv"
+    assert "process-old-secret" not in serialized
+    assert "dotenv-new-secret" not in serialized
+
+
+def test_credential_source_diagnostic_identifies_dotenv_source(tmp_path):
+    dotenv_path = tmp_path / ".env"
+    dotenv_path.write_text("OZON_API_KEY=dotenv-only-secret\n", encoding="utf-8")
+
+    report = build_credential_source_diagnostic(
+        env={},
+        dotenv_path=dotenv_path,
+        resolved_api_key="dotenv-only-secret",
+    )
+
+    assert report["dotenv"]["file_exists"] is True
+    assert report["settings_resolved"]["source_priority"] == "dotenv"
+    assert report["diagnosis"] == ".env contains the resolved Ozon API key"
