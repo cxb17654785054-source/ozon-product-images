@@ -1,6 +1,6 @@
 # AI_HANDOFF_CURRENT.md - ozon-platform current handoff
 
-Last updated: 2026-06-19
+Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
@@ -602,6 +602,41 @@ Authorization rule:
   - real adapter execution: `DENY`
 - Next step: Product 38 Russian Description Quality Lift Sprint.
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Listing Preflight Package Build (2026-06-20)
+
+- Sprint: `Product 38 Listing Preflight Package Build Sprint`.
+- Authorization scope used: read Product 38 local DB single row, read collection_images JSON metadata, build local listing_preflight package only.
+- Script created: `tools/build_product_38_listing_preflight_package.py`.
+- Package generated: `data/listing_preflight/LP-38-20260620040821/`.
+- Package contents:
+  - `payload.json`: Ozon API v3/product/import payload with 11 images, 13 attributes, Russian description.
+  - `preflight_report.json`: score=100, quality_level=HIGH, all gates passed.
+  - `operational_package.json`: pre-listing optimization package with gates and recommendations.
+- Preflight result:
+  - `run_id=LP-38-20260620040821`
+  - `payload_generated=True`
+  - `ready_for_dry_run=True`
+  - `ready_for_high_quality_submit=True`
+  - `score=100`
+  - `quality_level=HIGH`
+  - `blockers=[]`
+  - `vision_evidence_recognized=True`
+  - `manual_image_selection_recognized=True`
+- Guarded submit dry-run executed: `tools/execute_product_38_guarded_dry_run.py`.
+- Dry-run result:
+  - mode=dry_run
+  - ozon_write_performed=False
+  - Operational gates failed: profit, profit_model, blue_ocean, risk_score (commercial risks, not listing blockers).
+  - Listing-level gates all passed.
+  - No Ozon API was called.
+  - No stock/warehouse fields in payload.
+- Safety state:
+  - `actual_publish_allowed=False`
+  - `ozon_api_called=False`
+  - `db_write_performed=False`
+  - `image_files_read=False`
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image file read (only JSON metadata), OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
 
 ## 1688 Multi-Evidence Attribute Enrichment Plan
 
