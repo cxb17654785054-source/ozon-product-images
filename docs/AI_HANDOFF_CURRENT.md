@@ -4,6 +4,15 @@ Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+## Product 38 New Store Import Attempt (2026-06-20)
+
+- Sprint: `Product 38 New Store Single Limit Probe and Controlled Import Sprint`.
+- Runtime credential check passed for the new store: `client_id=5089931`, `api_key_masked=511b...b01f`, `base_url_host=api-seller.ozon.ru`; old key masks `bf9f...6a49` and `b6b4...d580` are not active.
+- Single `/v4/product/info/limit` probe succeeded without rate limit: `rate_limited=false`, `operation_limits=[{"limit":30000,"limit_type":"RATE_LIMIT_PER_MINUTE"}]`, `errors=[]`, `warnings=["response_status_unavailable_from_client"]`.
+- Single Product 38 `/v3/product/import` was submitted for `run_id=LP-38-20260620040821`, `offer_id=PLATFORM-38`, payload `data/listing_preflight/LP-38-20260620040821/payload.json`.
+- Ozon returned `task_id=4879450823`; do not query `/v1/product/import/info` until the next sprint.
+- Stock safety: no stock endpoint, no warehouse write, no stock mutation, `stock_quantity_set=0`.
+
 Latest strategic roadmap: `docs/OZON_SEMI_AUTO_LISTING_AND_OPERATIONS_ROADMAP.md`. Phase 1 is semi-automatic safe listing, not proving in advance that a product will sell; market evidence is soft evidence by default.
 
 ---
