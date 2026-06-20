@@ -1421,6 +1421,9 @@ def build_proposal(
     proposal["product_38_operator_review_packet_final"] = (
         build_product_38_operator_review_packet_final(proposal)
     )
+    proposal["product_38_authorization_decision_guard"] = (
+        build_product_38_authorization_decision_guard()
+    )
 
     # Add overview fields for direct visibility
     dry_run_pkg = proposal["guarded_dry_run_package"]

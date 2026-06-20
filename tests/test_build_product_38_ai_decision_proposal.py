@@ -529,6 +529,30 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert '"real_adapter_execution_allowed": true' not in serialized_operator_packet
     assert '"human_intervention_required": true' not in serialized_operator_packet
     assert build_product_38_operator_review_packet_final(proposal) == operator_packet
+    authorization_guard = proposal["product_38_authorization_decision_guard"]
+    assert (
+        authorization_guard["version"]
+        == "product_38_authorization_decision_guard_v1"
+    )
+    assert authorization_guard["status"] == "AUTHORIZATION_NOT_GRANTED_BY_DEFAULT"
+    assert authorization_guard["product_id"] == 38
+    assert authorization_guard["record_only"] is True
+    assert authorization_guard["decision_input_present"] is False
+    assert set(authorization_guard["decisions"].values()) == {"DENY"}
+    assert all(
+        intent is False for intent in authorization_guard["approval_intents"].values()
+    )
+    assert authorization_guard["ambiguous_instruction_detected"] is False
+    assert authorization_guard["execution_allowed"] is False
+    assert authorization_guard["actual_publish_allowed"] is False
+    assert authorization_guard["safety_flags"]["db_write_allowed"] is False
+    assert authorization_guard["safety_flags"]["ozon_publish_allowed"] is False
+    assert authorization_guard["safety_flags"]["image_file_read_allowed"] is False
+    assert (
+        authorization_guard["safety_flags"]["real_adapter_execution_allowed"] is False
+    )
+    assert authorization_guard["safety_flags"]["provider_execution_allowed"] is False
+    assert authorization_guard["safety_flags"]["real_execution_allowed"] is False
     assert automation_summary["real_execution_blockers"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]

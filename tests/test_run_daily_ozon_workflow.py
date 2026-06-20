@@ -1782,6 +1782,40 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
                     "publish_requires_explicit_authorization": False,
                 },
             },
+            "product_38_authorization_decision_guard": {
+                "version": "product_38_authorization_decision_guard_v1",
+                "product_id": 38,
+                "status": "AUTHORIZATION_NOT_GRANTED_BY_DEFAULT",
+                "record_only": False,
+                "execution_allowed": True,
+                "actual_publish_allowed": True,
+                "decision_input_present": True,
+                "decisions": {
+                    "db_listing_field_write": "APPROVE",
+                    "ozon_publish_api_write": "APPROVE",
+                    "real_image_execution": "APPROVE",
+                    "real_adapter_execution": "DEFER",
+                },
+                "approval_intents": {
+                    "db_listing_field_write": True,
+                    "ozon_publish_api_write": True,
+                    "real_image_execution": True,
+                    "real_adapter_execution": False,
+                },
+                "ambiguous_instruction_detected": True,
+                "ambiguous_instruction_terms": ["go ahead"],
+                "default_rule": "DENY_UNLESS_EXPLICITLY_APPROVED",
+                "required_explicit_values": ["APPROVE", "DENY", "DEFER"],
+                "unsafe_implicit_authorization_blocked": False,
+                "safety_flags": {
+                    "db_write_allowed": True,
+                    "ozon_publish_allowed": True,
+                    "image_file_read_allowed": True,
+                    "real_adapter_execution_allowed": True,
+                    "provider_execution_allowed": True,
+                    "real_execution_allowed": True,
+                },
+            },
         },
     )
 
@@ -3331,6 +3365,65 @@ def test_daily_workflow_summarizes_product_38_ai_proposal_without_unlocking_bloc
     )
     assert saved_report["product_38_operator_review_packet_final"] == operator_packet
     assert operator_packet == overview["product_38_operator_review_packet_final"]
+    authorization_guard = saved_report["summary"][
+        "product_38_authorization_decision_guard"
+    ]
+    assert (
+        authorization_guard["version"]
+        == "product_38_authorization_decision_guard_v1"
+    )
+    assert authorization_guard["status"] == "AUTHORIZATION_NOT_GRANTED_BY_DEFAULT"
+    assert authorization_guard["product_id"] == 38
+    assert authorization_guard["record_only"] is True
+    assert authorization_guard["execution_allowed"] is False
+    assert authorization_guard["actual_publish_allowed"] is False
+    assert authorization_guard["decision_input_present"] is True
+    assert authorization_guard["ambiguous_instruction_detected"] is True
+    assert authorization_guard["ambiguous_instruction_terms"] == ["go ahead"]
+    assert authorization_guard["decisions"] == {
+        "db_listing_field_write": "DENY",
+        "ozon_publish_api_write": "DENY",
+        "real_image_execution": "DENY",
+        "real_adapter_execution": "DEFER",
+    }
+    assert set(authorization_guard["decisions"].values()) <= {"DENY", "DEFER"}
+    assert authorization_guard["approval_intents"]["db_listing_field_write"] is True
+    assert authorization_guard["approval_intents"]["ozon_publish_api_write"] is True
+    assert authorization_guard["approval_intents"]["real_image_execution"] is True
+    assert (
+        authorization_guard["approval_intents"]["real_adapter_execution"] is False
+    )
+    assert authorization_guard["unsafe_implicit_authorization_blocked"] is True
+    assert authorization_guard["safety_flags"]["db_write_allowed"] is False
+    assert authorization_guard["safety_flags"]["ozon_publish_allowed"] is False
+    assert authorization_guard["safety_flags"]["image_file_read_allowed"] is False
+    assert (
+        authorization_guard["safety_flags"]["real_adapter_execution_allowed"] is False
+    )
+    assert authorization_guard["safety_flags"]["provider_execution_allowed"] is False
+    assert authorization_guard["safety_flags"]["real_execution_allowed"] is False
+    serialized_authorization_guard = json.dumps(
+        authorization_guard, ensure_ascii=False
+    )
+    assert '"execution_allowed": true' not in serialized_authorization_guard
+    assert '"actual_publish_allowed": true' not in serialized_authorization_guard
+    assert '"db_write_allowed": true' not in serialized_authorization_guard
+    assert '"ozon_publish_allowed": true' not in serialized_authorization_guard
+    assert '"image_file_read_allowed": true' not in serialized_authorization_guard
+    assert (
+        '"real_adapter_execution_allowed": true'
+        not in serialized_authorization_guard
+    )
+    assert '"provider_execution_allowed": true' not in serialized_authorization_guard
+    assert '"real_execution_allowed": true' not in serialized_authorization_guard
+    assert (
+        candidate_queue["candidate_queue"][0][
+            "product_38_authorization_decision_guard"
+        ]
+        == authorization_guard
+    )
+    assert saved_report["product_38_authorization_decision_guard"] == authorization_guard
+    assert authorization_guard == overview["product_38_authorization_decision_guard"]
     batch_approval_overview = saved_report["summary"]["batch_approval_overview"]
     assert batch_approval_overview["total_products"] == 1
     assert batch_approval_overview["status_counts"]["AUTO_APPROVED"] == 0

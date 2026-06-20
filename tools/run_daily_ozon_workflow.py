@@ -1357,6 +1357,74 @@ def _build_product_38_operator_review_packet_final(
     }
 
 
+def _build_product_38_authorization_decision_guard(
+    proposal: dict[str, Any],
+) -> dict[str, Any]:
+    """Passthrough Product 38 authorization guard from proposal with sanitize."""
+    if not proposal:
+        return {}
+    guard_input = proposal.get("product_38_authorization_decision_guard")
+    if not isinstance(guard_input, dict):
+        return {}
+
+    decision_items = (
+        "db_listing_field_write",
+        "ozon_publish_api_write",
+        "real_image_execution",
+        "real_adapter_execution",
+    )
+    decisions_input = guard_input.get("decisions")
+    if not isinstance(decisions_input, dict):
+        decisions_input = {}
+    decisions = {}
+    for item in decision_items:
+        value = decisions_input.get(item)
+        if isinstance(value, str) and value.strip().upper() == "DEFER":
+            decisions[item] = "DEFER"
+        else:
+            decisions[item] = "DENY"
+
+    intents_input = guard_input.get("approval_intents")
+    if not isinstance(intents_input, dict):
+        intents_input = {}
+    approval_intents = {
+        item: intents_input.get(item) is True for item in decision_items
+    }
+
+    ambiguous_terms = guard_input.get("ambiguous_instruction_terms")
+    if not isinstance(ambiguous_terms, list):
+        ambiguous_terms = []
+
+    return {
+        "version": guard_input.get("version"),
+        "product_id": guard_input.get("product_id"),
+        "status": guard_input.get("status"),
+        "record_only": True,
+        "execution_allowed": False,
+        "actual_publish_allowed": False,
+        "decision_input_present": guard_input.get("decision_input_present") is True,
+        "decisions": decisions,
+        "approval_intents": approval_intents,
+        "ambiguous_instruction_detected": (
+            guard_input.get("ambiguous_instruction_detected") is True
+        ),
+        "ambiguous_instruction_terms": list(ambiguous_terms),
+        "default_rule": guard_input.get("default_rule"),
+        "required_explicit_values": list(
+            guard_input.get("required_explicit_values") or []
+        ),
+        "unsafe_implicit_authorization_blocked": True,
+        "safety_flags": {
+            "db_write_allowed": False,
+            "ozon_publish_allowed": False,
+            "image_file_read_allowed": False,
+            "real_adapter_execution_allowed": False,
+            "provider_execution_allowed": False,
+            "real_execution_allowed": False,
+        },
+    }
+
+
 def _build_batch_approval_overview(candidate_items: list[dict[str, Any]]) -> dict[str, Any]:
     allowed_statuses = {"AUTO_APPROVED", "NEEDS_REVIEW", "BLOCKED"}
     status_counts = {
@@ -1521,6 +1589,9 @@ def _build_product_readiness_overview(
     product_38_operator_review_packet_final = (
         _build_product_38_operator_review_packet_final(ai_decision_proposal)
     )
+    product_38_authorization_decision_guard = (
+        _build_product_38_authorization_decision_guard(ai_decision_proposal)
+    )
     market_avg_price = _positive_number(market.get("market_avg_price"))
     forbidden_reuse = [str(item) for item in ai_decision_proposal_status.get("forbidden_reuse") or []]
     market_avg_300_forbidden = market_avg_price == 300 and any("market_avg_price=300" in item for item in forbidden_reuse)
@@ -1665,6 +1736,9 @@ def _build_product_readiness_overview(
         ),
         "product_38_operator_review_packet_final": (
             product_38_operator_review_packet_final
+        ),
+        "product_38_authorization_decision_guard": (
+            product_38_authorization_decision_guard
         ),
         "gate_status": {
             "human_review_ready": human_review_ready,
@@ -1851,6 +1925,11 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
     )
     if not isinstance(product_38_operator_review_packet_final, dict):
         product_38_operator_review_packet_final = {}
+    product_38_authorization_decision_guard = readiness_overview.get(
+        "product_38_authorization_decision_guard"
+    )
+    if not isinstance(product_38_authorization_decision_guard, dict):
+        product_38_authorization_decision_guard = {}
     candidate_items = [
         {
             "product_id": product_id,
@@ -1913,6 +1992,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             ),
             "product_38_operator_review_packet_final": (
                 product_38_operator_review_packet_final
+            ),
+            "product_38_authorization_decision_guard": (
+                product_38_authorization_decision_guard
             ),
             "blockers": blockers,
         }
@@ -2015,6 +2097,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
             "product_38_operator_review_packet_final": (
                 product_38_operator_review_packet_final
             ),
+            "product_38_authorization_decision_guard": (
+                product_38_authorization_decision_guard
+            ),
             "batch_approval_overview": batch_approval_overview,
         },
         "manual_image_selection": manual_selection,
@@ -2065,6 +2150,9 @@ def _build_product_daily_workflow(root: Path, out_dir: Path, product_id: int, mo
         ),
         "product_38_operator_review_packet_final": (
             product_38_operator_review_packet_final
+        ),
+        "product_38_authorization_decision_guard": (
+            product_38_authorization_decision_guard
         ),
         "batch_approval_overview": batch_approval_overview,
         "blockers": blockers,
