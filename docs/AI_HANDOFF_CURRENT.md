@@ -817,3 +817,26 @@ Authorization rule:
   - Reuse existing `get_product_info_list(...)` for final product-card verification.
   - Add a local/import-result query tool that does not retry import.
 - Safety boundary preserved: this alignment sprint did not call `/v3/product/import`, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not read secrets/profile/localStorage, did not read image binaries, did not use OCR/vision/AI/provider, did not use `git add .`, and did not push.
+
+## Product 38 Ozon Product Info Limit Check (2026-06-20)
+
+- Sprint: `Product 38 Ozon Product Info Limit Check Sprint`.
+- Preceding workflow-alignment docs commit: `daed41e docs: align product 38 ozon import workflow with official docs`.
+- Client method added: `OzonAPIClient.get_product_info_limit()`.
+- Tool added: `tools/check_product_38_ozon_product_info_limit.py`.
+- Authorized endpoint executed once: `/v4/product/info/limit`.
+- Result file: `data/operator_acceptance/product_38_ozon_product_info_limit_check.json`.
+- Execution result:
+  - exit code: `1` because Ozon returned an error response.
+  - `rate_limited=true`.
+  - Ozon response summary: `code=8`, `message="You have reached request rate limit per second"`.
+  - `remaining_create_limit=null`.
+  - `remaining_update_limit=null`.
+  - `operation_limits=null`.
+- Interpretation:
+  - `/v4/product/info/limit` was also blocked by Ozon per-second request throttling.
+  - This run cannot confirm whether product create/update quota is available or exhausted.
+  - Evidence now supports account/API-level per-second throttling more strongly than product upload quota exhaustion.
+  - Do not immediately retry `/v3/product/import`.
+  - Recommended next action: pause all Ozon API requests for a longer cooldown window, then run a single limit-check sprint again before any future Product 38 import retry.
+- Safety boundary preserved: this sprint did not call `/v3/product/import`, did not execute product import/create, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not read secrets/profile/localStorage, did not read image binaries, did not use OCR/vision/AI/provider, did not use `git add .`, and did not push.

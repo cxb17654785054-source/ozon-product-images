@@ -531,6 +531,10 @@ class OzonAPIClient:
         """查询商品导入任务状态 v1/product/import/info"""
         return await self._post("v1/product/import/info", {"task_id": task_id})
 
+    async def get_product_info_limit(self) -> dict:
+        """Check product upload/update quota via v4/product/info/limit."""
+        return await self._post("v4/product/info/limit", {})
+
     async def get_category_tree(self) -> dict:
         """获取 description category/type tree used by v3/product/import."""
         return await self._post("v1/description-category/tree", {"language": "DEFAULT"})

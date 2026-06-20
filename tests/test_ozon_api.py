@@ -174,6 +174,27 @@ async def test_get_product_import_status_uses_import_info_endpoint(monkeypatch):
     ]
 
 
+async def test_get_product_info_limit_uses_upload_quota_endpoint(monkeypatch):
+    client = OzonAPIClient()
+    calls = []
+
+    async def fake_post(endpoint, payload, retries=2):
+        calls.append((endpoint, payload))
+        return {"result": {"daily_create": {"limit": 10, "usage": 1}}}
+
+    monkeypatch.setattr(client, "_post", fake_post)
+
+    result = await client.get_product_info_limit()
+
+    assert result["result"]["daily_create"]["limit"] == 10
+    assert calls == [
+        (
+            "v4/product/info/limit",
+            {},
+        )
+    ]
+
+
 async def test_post_reports_non_json_response(monkeypatch):
     class FakeResponse:
         status_code = 502
