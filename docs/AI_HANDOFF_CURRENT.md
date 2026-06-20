@@ -461,3 +461,18 @@ B. Product 38 daily dry-run:
 - `execution_allowed=False`.
 - DB, Ozon publish, image execution, real adapter execution, provider execution, and real execution remain blocked by default.
 - Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, proposal field, daily field, or execution entrypoint.
+
+### Product 38 Authorization Guard Visibility（2026-06-19）
+- Code commit: `94ed358 feat: surface product 38 authorization decision guard`.
+- Added `proposal["product_38_authorization_decision_guard"]`.
+- Added daily passthrough paths:
+  - `readiness_overview["product_38_authorization_decision_guard"]`
+  - `report["summary"]["product_38_authorization_decision_guard"]`
+  - `report["product_38_authorization_decision_guard"]`
+  - `candidate_queue["candidate_queue"][0]["product_38_authorization_decision_guard"]`
+- Proposal default input is empty, so all authorization decisions default to `DENY`.
+- Daily visibility only passes through proposal guard data and sanitizes it; ambiguous instructions do not count as authorization.
+- `actual_publish_allowed=False`.
+- `execution_allowed=False`.
+- DB, Ozon publish, image execution, real adapter execution, provider execution, and real execution remain blocked by default.
+- Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, or execution entrypoint.
