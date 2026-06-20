@@ -976,3 +976,17 @@ Authorization rule:
   - `rate_limited=true`, `response_status=null`, `remaining_create_limit=null`, `remaining_update_limit=null`, `operation_limits=null`.
 - Import decision: stop immediately; `/v3/product/import` was not executed, no Product 38 card was submitted, and no import status query was made.
 - Safety boundary preserved: no full API key/token printed, no `.env` plaintext read/displayed, only Product 38, no bulk, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `TASK_BRIEF.md` commit, no `git add .`, and no push.
+
+## Product 38 New Store Credential Configure and Controlled Submit (2026-06-20)
+
+- Sprint: `Product 38 New Store Credential Configure and Controlled Submit Sprint`.
+- Precheck history contained `a66cff7 docs: record product 38 ozon cooldown probe` and `9a7b6a6 docs: record ozon api new key effective check`.
+- `TASK_BRIEF.md` was regenerated/read for low-usage compliance, but its auto-route remained stale/mismatched for this credential submit task; it was restored and must not be committed.
+- Credential gate:
+  - `OZON_CLIENT_ID` was set in the command process to `5089931`.
+  - Masked credential check still resolved `api_key_masked=b6b4...d580`, not expected `511b...201f`.
+  - `base_url_host=api-seller.ozon.ru`.
+- Stop decision: `import_executed=false`, `stop_reason=runtime_still_using_old_store_credential`.
+- `/v4/product/info/limit` was not executed.
+- `/v3/product/import` was not executed.
+- Safety preserved: no full API key/token printed, no `.env` plaintext read/displayed or committed, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, and no push.
