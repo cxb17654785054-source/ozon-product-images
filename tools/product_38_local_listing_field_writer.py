@@ -46,6 +46,13 @@ AUTHORIZED_ATTRIBUTE_VALUES: dict[str, Any] = {
     },
 }
 
+AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES: dict[str, Any] = {
+    "5028": {
+        "dictionary_value_id": 11878,
+        "value": "\u0418\u043d\u0442\u0435\u0440\u0430\u043a\u0442\u0438\u0432\u043d\u0430\u044f",
+    },
+}
+
 FIELD_SOURCES: dict[str, str] = {
     "sell_price_rub": "user_explicit_authorization",
     "ozon_category_id": "user_explicit_authorization",
@@ -58,6 +65,7 @@ FIELD_SOURCES: dict[str, str] = {
     "ozon_attributes.85": "user_explicit_authorization",
     "ozon_attributes.9048": "user_explicit_authorization",
     "ozon_attributes.4389": "user_explicit_authorization",
+    "ozon_attributes.5028": "local_product_fact_and_metadata",
 }
 
 FIELD_REASONS: dict[str, str] = {
@@ -73,6 +81,14 @@ FIELD_REASONS: dict[str, str] = {
     "ozon_attributes.9048": "Store required Название модели attribute.",
     "ozon_attributes.4389": "Store required Страна-изготовитель attribute.",
 }
+
+
+FIELD_REASONS.update({
+    "ozon_attributes.5028": (
+        "Store optional Vid miski from Product 38 slow-feeder classification "
+        "and cached Ozon dictionary."
+    ),
+})
 
 
 def _utc_now() -> str:
@@ -119,6 +135,21 @@ def _target_attributes(row: sqlite3.Row) -> dict[str, Any]:
     return attributes
 
 
+def _target_optional_attributes(row: sqlite3.Row) -> dict[str, Any]:
+    attributes = _parse_json_object(row["ozon_attributes"])
+    sources = attributes.get("_attribute_sources")
+    if not isinstance(sources, dict):
+        sources = {}
+    attributes.update(AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES)
+    sources["5028"] = {
+        "source_type": "local_product_fact_and_metadata",
+        "source_field": "Product 38 accepted slow-feeder classification + metadata 5028/11878",
+        "confidence": 0.9,
+    }
+    attributes["_attribute_sources"] = sources
+    return attributes
+
+
 def _diff_item(field: str, old_value: Any, new_value: Any) -> dict[str, Any]:
     return {
         "field": field,
@@ -141,6 +172,18 @@ def build_product_38_listing_field_diff(row: sqlite3.Row) -> tuple[list[dict[str
         diffs.append(_diff_item(f"ozon_attributes.{key}", attributes_before.get(key), value))
     return diffs, {
         **AUTHORIZED_FIELD_VALUES,
+        "ozon_attributes": json.dumps(attributes_after, ensure_ascii=False, sort_keys=True),
+    }
+
+
+def build_product_38_optional_attribute_diff(row: sqlite3.Row) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    attributes_before = _parse_json_object(row["ozon_attributes"])
+    attributes_after = _target_optional_attributes(row)
+    diffs = [
+        _diff_item(f"ozon_attributes.{key}", attributes_before.get(key), value)
+        for key, value in AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES.items()
+    ]
+    return diffs, {
         "ozon_attributes": json.dumps(attributes_after, ensure_ascii=False, sort_keys=True),
     }
 
@@ -201,18 +244,81 @@ def write_product_38_local_listing_fields(
     }
 
 
+def write_product_38_optional_attributes(
+    *,
+    db_path: Path = DEFAULT_DB_PATH,
+    product_id: int = AUTHORIZED_PRODUCT_ID,
+    apply: bool = False,
+) -> dict[str, Any]:
+    if product_id != AUTHORIZED_PRODUCT_ID:
+        raise ValueError("This controlled writer only supports --product-id 38")
+
+    with sqlite3.connect(db_path) as con:
+        con.row_factory = sqlite3.Row
+        before = _fetch_product(con, product_id)
+        diffs, updates = build_product_38_optional_attribute_diff(before)
+        changed_fields = [item["field"] for item in diffs if item["changed"]]
+
+        if apply and changed_fields:
+            columns = {str(row[1]) for row in con.execute("pragma table_info(collected_products)").fetchall()}
+            set_parts = ["ozon_attributes = ?"]
+            values: list[Any] = [updates["ozon_attributes"]]
+            if "updated_at" in columns:
+                set_parts.append("updated_at = ?")
+                values.append(_utc_now())
+            values.append(product_id)
+            con.execute(
+                f"update collected_products set {', '.join(set_parts)} where id = ?",
+                values,
+            )
+            con.commit()
+
+        after = _fetch_product(con, product_id)
+
+    return {
+        "product_id": product_id,
+        "mode": "apply" if apply else "dry-run",
+        "operation": "optional_attributes_only",
+        "applied": bool(apply and changed_fields),
+        "changed_fields": changed_fields,
+        "diff": diffs,
+        "before": {key: before[key] for key in before.keys()},
+        "after": {key: after[key] for key in after.keys()},
+        "safety_flags": {
+            "local_db_write_performed": bool(apply and changed_fields),
+            "ozon_write_performed": False,
+            "price_write_performed": False,
+            "stock_write_performed": False,
+            "warehouse_write_performed": False,
+            "account_write_performed": False,
+            "external_api_called": False,
+            "image_file_read": False,
+            "provider_execution": False,
+        },
+        "sql_scope": "update collected_products set ozon_attributes = ? where id = ?",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Write authorized Product 38 local listing fields.")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
     parser.add_argument("--product-id", type=int, required=True)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--optional-attributes-only", action="store_true")
     args = parser.parse_args()
 
-    report = write_product_38_local_listing_fields(
-        db_path=args.db,
-        product_id=args.product_id,
-        apply=args.apply,
-    )
+    if args.optional_attributes_only:
+        report = write_product_38_optional_attributes(
+            db_path=args.db,
+            product_id=args.product_id,
+            apply=args.apply,
+        )
+    else:
+        report = write_product_38_local_listing_fields(
+            db_path=args.db,
+            product_id=args.product_id,
+            apply=args.apply,
+        )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 

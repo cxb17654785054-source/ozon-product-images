@@ -6,6 +6,8 @@ import pytest
 from tools.product_38_local_listing_field_writer import (
     AUTHORIZED_ATTRIBUTE_VALUES,
     AUTHORIZED_FIELD_VALUES,
+    AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES,
+    write_product_38_optional_attributes,
     write_product_38_local_listing_fields,
 )
 
@@ -131,9 +133,51 @@ def test_product_38_writer_apply_updates_only_product_38_and_merges_attributes(t
     assert _fetch(db_path, 39) == other_before
 
 
+def test_product_38_optional_writer_dry_run_reports_optional_diff_without_mutating(tmp_path):
+    db_path = tmp_path / "ozon.db"
+    _create_db(db_path)
+    before = _fetch(db_path, 38)
+
+    report = write_product_38_optional_attributes(db_path=db_path, product_id=38)
+
+    assert report["mode"] == "dry-run"
+    assert report["operation"] == "optional_attributes_only"
+    assert report["applied"] is False
+    assert report["safety_flags"]["local_db_write_performed"] is False
+    assert report["sql_scope"] == "update collected_products set ozon_attributes = ? where id = ?"
+    assert {item["field"] for item in report["diff"]} == {"ozon_attributes.5028"}
+    assert _fetch(db_path, 38) == before
+
+
+def test_product_38_optional_writer_apply_updates_only_ozon_attributes(tmp_path):
+    db_path = tmp_path / "ozon.db"
+    _create_db(db_path)
+    before = _fetch(db_path, 38)
+    other_before = _fetch(db_path, 39)
+
+    report = write_product_38_optional_attributes(db_path=db_path, product_id=38, apply=True)
+
+    after = _fetch(db_path, 38)
+    attrs = json.loads(after["ozon_attributes"])
+    assert report["mode"] == "apply"
+    assert report["operation"] == "optional_attributes_only"
+    assert report["applied"] is True
+    assert report["changed_fields"] == ["ozon_attributes.5028"]
+    for field in AUTHORIZED_FIELD_VALUES:
+        assert after[field] == before[field]
+    assert attrs["season"] == "all"
+    for field, expected in AUTHORIZED_OPTIONAL_ATTRIBUTE_VALUES.items():
+        assert attrs[field] == expected
+    assert attrs["_attribute_sources"]["5028"]["source_type"] == "local_product_fact_and_metadata"
+    assert _fetch(db_path, 39) == other_before
+
+
 def test_product_38_writer_rejects_non_product_38(tmp_path):
     db_path = tmp_path / "ozon.db"
     _create_db(db_path)
 
     with pytest.raises(ValueError, match="only supports --product-id 38"):
         write_product_38_local_listing_fields(db_path=db_path, product_id=39, apply=True)
+
+    with pytest.raises(ValueError, match="only supports --product-id 38"):
+        write_product_38_optional_attributes(db_path=db_path, product_id=39, apply=True)

@@ -570,3 +570,35 @@ Authorization rule:
   - `real_adapter_execution_allowed=False`
 - Next step requires a separate user authorization sprint for any Ozon API test.
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, DB write, DB dump/full scan, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Optional Attributes Completion
+
+- Sprint: `Product 38 Optional Attributes Completion Sprint`.
+- Authorization scope used: Product 38 local DB `ozon_attributes` optional attribute write only.
+- Controlled writer path: `tools/product_38_local_listing_field_writer.py --product-id 38 --optional-attributes-only --apply`.
+- SQL scope: `update collected_products set ozon_attributes = ? where id = ?` with `id=38`; no full-table update and no DB dump/full table scan.
+- Filled optional attribute:
+  - `5028 Вид миски = {"dictionary_value_id": 11878, "value": "Интерактивная"}`
+  - Source: Product 38 accepted slow-feeder/interactive bowl classification plus cached metadata `data/ozon_metadata/category_17028673_type_95189.json`.
+- Preserved existing required attributes `8229`, `85`, `9048`, `4389`, `_type_id=95189`, `_required_attribute_ids`, and existing `season`.
+- Deferred optional attributes:
+  - Color/material/quantity/package/video/warranty-style optional fields remain unfilled when there is no current Product 38 fact or stable local evidence.
+  - No capacity, dimensions, material, non-slip claim, certification, medical claim, universal-pet claim, stock/logistics/platform promise was invented.
+- Final payload preview regenerated: `data/operator_acceptance/product_38_final_ozon_payload_preview.json`.
+- Payload result after regeneration:
+  - `payload_generated=True`
+  - `ready_for_dry_run=True`
+  - `ready_for_high_quality_submit=True`
+  - `quality_level=HIGH`
+  - `score=100`
+  - `blockers=[]`
+  - optional warning count: `9 -> 0`
+  - remaining warning: Russian description is under 500 characters or quality is insufficient.
+- Safety state remains locked:
+  - `actual_publish_allowed=False`
+  - Ozon publish/API: `DENY`
+  - DB write after this sprint: `DENY`
+  - image execution: `DENY`
+  - real adapter execution: `DENY`
+- Next step: Product 38 Russian Description Quality Lift Sprint.
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.

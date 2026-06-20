@@ -1,7 +1,7 @@
 {
   "product_id": 38,
-  "generated_at": "2026-06-20T02:41:57Z",
-  "source_commit": "6b442ca",
+  "generated_at": "2026-06-20T03:05:56Z",
+  "source_commit": "8397109",
   "payload_generated": true,
   "ready_for_dry_run": true,
   "ready_for_high_quality_submit": true,
@@ -9,7 +9,6 @@
   "score": 100,
   "blockers": [],
   "warnings": [
-    "可选属性 9 项",
     "俄文描述不足 500 字符或质量不足，会拉低内容评级"
   ],
   "final_payload_preview": {
@@ -46,6 +45,14 @@
         "values": [
           {
             "value": "1"
+          }
+        ]
+      },
+      {
+        "id": 5028,
+        "values": [
+          {
+            "dictionary_value_id": 11878
           }
         ]
       },
@@ -151,7 +158,7 @@
         "title_enriched": false,
         "description_enriched": false,
         "selling_points_added": 0,
-        "attributes_filled": 15
+        "attributes_filled": 16
       }
     }
   },
