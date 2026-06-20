@@ -427,3 +427,17 @@ B. Product 38 daily dry-run:
   - Product 38 can request a user final publish authorization discussion.
   - Until explicit user authorization is given, DB write, Ozon publish, image execution, and real adapter execution remain forbidden.
 - Boundaries preserved: no real image read/processing/generation, OCR, vision, AI/provider, external API, DB, or Ozon/API access.
+
+### Product 38 Final Authorization Request (2026-06-19)
+- Added `docs/PRODUCT_38_FINAL_AUTHORIZATION_REQUEST.md`.
+- Product 38 final pre-publish audit has passed.
+- `can_request_user_publish_authorization=True`.
+- `actual_publish_allowed=False` until explicit authorization.
+- Default authorization state:
+  - DB listing field write: `DENY`
+  - Ozon publish API write: `DENY`
+  - real image execution: `DENY`
+  - real adapter execution: `DENY`
+- The authorization request document is record-only and requires explicit item-by-item user approval.
+- Ambiguous phrases such as "continue", "ok", "proceed", or "move forward" do not authorize DB writes, Ozon publish, image execution, or adapter execution.
+- Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, background task, or automatic publish entrypoint.
