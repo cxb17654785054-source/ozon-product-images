@@ -602,3 +602,31 @@ Authorization rule:
   - real adapter execution: `DENY`
 - Next step: Product 38 Russian Description Quality Lift Sprint.
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## 1688 Multi-Evidence Attribute Enrichment Plan
+
+- Sprint: `1688 Multi-Evidence Attribute Enrichment Planning Sprint`.
+- Added docs-only plan: `docs/1688_MULTI_EVIDENCE_ATTRIBUTE_ENRICHMENT_PLAN.md`.
+- Purpose: define future 1688 multi-evidence enrichment rules for optional Ozon attributes without guessing facts.
+- Product 38 payload state is unchanged:
+  - `payload_generated=True`
+  - `ready_for_high_quality_submit=True`
+  - `quality_level=HIGH`
+  - `score=100`
+  - `blockers=[]`
+- Product 38 deferred optional fields are now documented for future evidence collection:
+  - `color`
+  - `material`
+  - `quantity`
+  - `package`
+  - `video`
+  - warranty-style optional fields
+- Core rules:
+  - no evidence means no attribute write
+  - `local_ozon_metadata_dictionary` validates allowed values only and does not prove product facts
+  - single weak evidence does not write key optional attributes
+  - conflicting evidence enters `defer`
+  - image/OCR/vision evidence requires future separate authorization
+  - `operator_confirmed` is exception fallback / final boundary only, not routine main flow
+- Future collector route: structured params, SKU option evidence, evidence normalizer, Ozon attribute mapper, conflict resolver, and DB write only after explicit authorization.
+- Boundaries preserved: no real 1688 access, Ozon/API, external API, DB write, DB dump/full scan, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, secrets/profile/localStorage read, or real adapter execution.
