@@ -6,6 +6,7 @@ from app.config import settings
 from app.services import ozon_api
 from app.services.ozon_api import OzonSellerInternalAPI
 from app.services.ozon_api import OzonAPIClient
+from tools.check_ozon_api_credentials_masked import build_masked_credential_report, mask_secret
 
 
 def test_parse_current_ozon_keyword_table_row():
@@ -378,3 +379,24 @@ def test_httpx_client_kwargs_use_explicit_proxy_without_env(monkeypatch):
     assert kwargs["proxy"] == "http://127.0.0.1:10808"
     assert kwargs["trust_env"] is False
     assert "verify" not in kwargs
+
+
+def test_masked_credential_report_does_not_expose_secret_values(monkeypatch):
+    monkeypatch.setattr(settings, "ozon_client_id", "123456789012")
+    monkeypatch.setattr(settings, "ozon_api_key", "abcd1234SECRETwxyz")
+    monkeypatch.setattr(settings, "ozon_api_base", "https://api-seller.ozon.ru")
+
+    report = build_masked_credential_report()
+    serialized = json.dumps(report, ensure_ascii=False)
+
+    assert mask_secret("abcd1234SECRETwxyz") == "abcd...wxyz"
+    assert report["base_url_host"] == "api-seller.ozon.ru"
+    assert report["headers"] == ["Client-Id", "Api-Key", "Content-Type"]
+    assert report["headers_contain_client_id"] is True
+    assert report["headers_contain_api_key"] is True
+    assert report["content_type"] == "application/json"
+    assert report["client_id_masked"] == "1234...9012"
+    assert report["api_key_masked"] == "abcd...wxyz"
+    assert report["ozon_api_called"] is False
+    assert "abcd1234SECRETwxyz" not in serialized
+    assert "123456789012" not in serialized

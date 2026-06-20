@@ -840,3 +840,33 @@ Authorization rule:
   - Do not immediately retry `/v3/product/import`.
   - Recommended next action: pause all Ozon API requests for a longer cooldown window, then run a single limit-check sprint again before any future Product 38 import retry.
 - Safety boundary preserved: this sprint did not call `/v3/product/import`, did not execute product import/create, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not read secrets/profile/localStorage, did not read image binaries, did not use OCR/vision/AI/provider, did not use `git add .`, and did not push.
+
+## Ozon API Credentials and Header Sanity Check (2026-06-20)
+
+- Sprint: `Ozon API Credentials and Header Sanity Check Sprint`.
+- User-side Seller UI evidence: product-card quota appears sufficient (`add per 24h=100`, `update/change=2000`), so current Product 38 429 should not be prioritized as product upload quota exhaustion.
+- Current error evidence remains Ozon `code=8`, `message="You have reached request rate limit per second"` from both `/v3/product/import` and `/v4/product/info/limit`.
+- Client/header findings:
+  - `OzonAPIClient` uses `settings.ozon_client_id`, `settings.ozon_api_key`, and `settings.ozon_api_base`.
+  - Headers are `Client-Id`, `Api-Key`, and `Content-Type: application/json`.
+  - Base URL host is `api-seller.ozon.ru`.
+  - Endpoint construction is `base_url + "/" + endpoint`.
+- Credential source:
+  - `app.config.Settings` maps `OZON_CLIENT_ID`, `OZON_API_KEY`, and optional `OZON_API_BASE` through pydantic settings/environment/.env loading.
+  - Product 38 import and limit-check tools use the same `OzonAPIClient` path, so a stale runtime environment can affect both.
+  - Current process environment had `OZON_CLIENT_ID` and `OZON_API_KEY` present during masked inspection; this creates real old-key risk if a terminal was opened before local credential replacement.
+- Added safe local tool: `tools/check_ozon_api_credentials_masked.py`.
+  - It prints only host/header names, presence, lengths, and masked credential values.
+  - It does not call Ozon API, does not print full secrets, and does not perform product import or stock update.
+- Masked local result:
+  - `base_url_host=api-seller.ozon.ru`.
+  - `client_id_present=true`, `client_id_length=7`, masked as short secret (`***`).
+  - `api_key_present=true`, `api_key_length=36`, masked as first/last 4 only.
+  - `process_environment_present.client_id=true`, `process_environment_present.api_key=true`, `process_environment_present.api_base=false`.
+- Next recommended route:
+  - User regenerates the Ozon API key in Seller API/API keys.
+  - User replaces local `OZON_CLIENT_ID` / `OZON_API_KEY` values without sharing them.
+  - Close old terminals and reopen PowerShell so stale environment variables are not reused.
+  - Run `py -3.14 tools\check_ozon_api_credentials_masked.py`.
+  - Only after confirming replacement, run one `/v4/product/info/limit` probe before any future `/v3/product/import` retry.
+- Safety boundary preserved: this sprint did not call Ozon API, did not call `/v3/product/import`, did not execute product creation/import, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not print full secrets, did not read/display `.env` plaintext, did not read cookies/profile/localStorage, did not use `git add .`, and did not push.
