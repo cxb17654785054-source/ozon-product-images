@@ -748,3 +748,26 @@ Authorization rule:
   - `record_only=True`
   - `human_intervention_required=False`
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Ozon Product Card Create Attempt (2026-06-20)
+
+- Sprint: `Product 38 Ozon Product Card Create Sprint`.
+- Authorization scope used: create Product 38 Ozon product card via `v3/product/import`, no stock write.
+- Script created: `tools/execute_product_38_ozon_product_card_create.py`.
+- Execution attempted: real mode with confirmation token `CREATE_CARD:LP-38-20260620040821`.
+- **Result: BLOCKED by Ozon API rate limit (429)**.
+- Ozon error:
+  - `code: 8`
+  - `message: "You have reached request rate limit per second"`
+- Product card create: **not submitted** due to rate limit.
+- Stock update: **not performed** (rate limit blocked before any API call).
+- Stock quantity set: `0` (no stock mutation).
+- Stock endpoint called: `false`.
+- Result file: `data/operator_acceptance/product_38_ozon_product_card_create_result.json`.
+- Retry suggested: wait at least 60 seconds before retry.
+- Safety state:
+  - `stock_update_performed=false`
+  - `stock_endpoint_called=false`
+  - `stock_quantity_set=0`
+  - No stock mutation was attempted or performed.
+- Boundaries preserved: no stock write, no stock endpoint call, no price/stock/warehouse mutation, no DB write, no DB dump/full scan, no image read/process/generation, OCR, vision, AI/provider, external API (except Ozon API which hit rate limit), secrets/profile/localStorage read, or real adapter execution.
