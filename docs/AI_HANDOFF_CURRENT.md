@@ -4,6 +4,16 @@ Last updated: 2026-06-20
 
 This file records only the current handoff state. Historical decisions and detailed background should be checked through LLM Wiki / KnowledgeHub when needed.
 
+## Product 38 Created Card Verification (2026-06-20)
+
+- Sprint: `Product 38 Created Card Verification Sprint`.
+- Product 38 is present in the new Ozon store: single `v3/product/info/list` query for `product_id=5178756010` returned `card_exists=true`, `offer_id=PLATFORM-38`, `description_category_id=17028673`, `type_id=95189`, `price=735.00`, `rate_limited=false`.
+- Result artifact: `data/operator_acceptance/product_38_ozon_created_card_verification.json`.
+- The query did not repeat `/v3/product/import` and did not call `/v1/product/import/info`.
+- Ozon still reports image warnings only: `primary_image_load_failed`, `pics_wrong_content_type` (twice), and `some_image_failed`. `validation_errors=[]` after classifying `ERROR_LEVEL_WARNING` as warnings.
+- Visibility/moderation fields were not conclusively extracted from this first summary (`visible=false`, `status=null`, `moderation_status=null` in the artifact); next sprint should improve status extraction or run a single follow-up after waiting if needed.
+- Stock safety: no stock endpoint, no warehouse write, no stock mutation, `stock_quantity_set=0`.
+
 ## Product 38 New Store Import Attempt (2026-06-20)
 
 - Sprint: `Product 38 New Store Single Limit Probe and Controlled Import Sprint`.
