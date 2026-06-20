@@ -503,3 +503,37 @@ Authorization rule:
 - Planning, review, and docs do not unlock real execution.
 - Every real execution category requires explicit APPROVE from the user.
 - Human involvement is allowed only as exception fallback and final authorization boundary, not as a routine main flow.
+
+## Product 38 Local DB Listing Field Write
+
+- Sprint: `Product 38 Local Listing DB Write Sprint`.
+- Authorization scope used: Product 38 local DB listing field write only.
+- Local DB write completed with controlled writer `tools/product_38_local_listing_field_writer.py`.
+- SQL scope: `update collected_products set ... where id = ?` with `id=38`; no full-table update and no DB dump/full table scan.
+- Written fields:
+  - `sell_price_rub=735.0`
+  - `ozon_category_id=17028673` as local storage for `description_category_id`
+  - `title_ru_seo` from `title_ru`
+  - `rich_description` from `description_ru`
+  - `keyword_ru`
+  - `ozon_attributes._type_id=95189`
+  - `ozon_attributes._required_attribute_ids=[8229, 85, 9048, 4389]`
+  - `ozon_attributes.8229={"dictionary_value_id": 95189, "value": "Миска для животных"}`
+  - `ozon_attributes.85={"dictionary_value_id": 126745801, "value": "Нет бренда"}`
+  - `ozon_attributes.9048="Миска для медленного кормления"`
+  - `ozon_attributes.4389={"dictionary_value_id": 90296, "value": "Китай"}`
+- Preserved existing `ozon_attributes.season` and `_attribute_sources.season`.
+- Preflight core verification after write:
+  - `payload_generated=True`
+  - `ready_for_dry_run=True`
+  - `ready_for_high_quality_submit=True`
+  - `quality_level=HIGH`
+  - `score=100`
+  - `blockers=[]`
+  - payload `description_category_id=17028673`, `type_id=95189`, `price="735"`
+- Safety state after write:
+  - `actual_publish_allowed=False`
+  - Ozon publish/API execution allowed: `False`
+  - image execution allowed: `False`
+  - adapter execution allowed: `False`
+- Ozon publish/API, image execution, and real adapter execution remain `DENY`.
