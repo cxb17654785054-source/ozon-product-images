@@ -76,6 +76,21 @@ def good_operational_package(**overrides) -> dict:
         "ready_for_preflight": True,
         "blockers": [],
         "gates": {
+            # Listing safety gates (hard blockers)
+            "supply": True,
+            "cost": True,
+            "sku_stability": True,
+            "supplier_stability": True,
+            "logistics": True,
+            "attributes": True,
+            "listing_facts": True,
+            "selling_points": True,
+            "keywords": True,
+            "title_quality": True,
+            "content": True,
+            "image_plan": True,
+            "compliance": True,
+            # Advisory market gates (warnings only)
             "market_evidence": True,
             "market_keyword_alignment": True,
             "content_keyword_alignment": True,
@@ -83,14 +98,13 @@ def good_operational_package(**overrides) -> dict:
             "competition": True,
             "conversion": True,
             "profit": True,
-            "supply": True,
-            "logistics": True,
-            "attributes": True,
-            "selling_points": True,
-            "keywords": True,
-            "content": True,
-            "image_plan": True,
-            "compliance": True,
+            "profit_model": True,
+            "blue_ocean": True,
+            "risk_score": True,
+            "ozon_price_band": True,
+            "ozon_search_volume": True,
+            "ozon_competition": True,
+            "ozon_review_risk": True,
         },
     }
     package.update(overrides)
@@ -978,3 +992,154 @@ async def test_load_guarded_submit_status_real_result_matches_after_real_submit(
     assert status["current_audit"]["payload_sha256"] == status["real_result"]["payload_sha256"]
     assert status["current_audit"]["preflight_report_sha256"] == status["real_result"]["preflight_report_sha256"]
     assert status["current_audit"]["submit_item_sha256"] == status["real_result"]["submit_item_sha256"]
+
+
+# ============================================================================
+# Advisory Gate Tests - Market gates should warn, not block
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_dry_run_passes_with_advisory_gate_failures(tmp_path):
+    """Advisory market gate failures should not block dry-run."""
+    run_id = "LP-42-20260529010101"
+    advisory_failed_package = good_operational_package()
+    # Fail advisory market gates
+    advisory_failed_package["gates"]["profit"] = False
+    advisory_failed_package["gates"]["profit_model"] = False
+    advisory_failed_package["gates"]["blue_ocean"] = False
+    advisory_failed_package["gates"]["risk_score"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(advisory_failed_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    result = await guarded_submit_preflight(run_id, tmp_path, mode="dry_run", client=client)
+
+    assert result["success"] is True
+    assert result["mode"] == "dry_run"
+    assert result["ozon_write_performed"] is False
+    assert result["listing_safety_gate_failures"] == []
+    assert set(result["advisory_gate_failures"]) == {"profit", "profit_model", "blue_ocean", "risk_score"}
+    assert len(result["advisory_warnings"]) == 4
+    assert client.items == []
+
+
+@pytest.mark.asyncio
+async def test_dry_run_blocks_listing_safety_gate_failures(tmp_path):
+    """Listing safety gate failures should still block dry-run."""
+    run_id = "LP-42-20260529010101"
+    safety_failed_package = good_operational_package()
+    # Fail listing safety gates
+    safety_failed_package["gates"]["supply"] = False
+    safety_failed_package["gates"]["attributes"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(safety_failed_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    with pytest.raises(GuardedSubmitError) as exc:
+        await guarded_submit_preflight(run_id, tmp_path, mode="dry_run", client=client)
+
+    assert exc.value.code == "operational_package_gate_failed"
+    assert "supply" in exc.value.message
+    assert "attributes" in exc.value.message
+    assert client.items == []
+
+
+@pytest.mark.asyncio
+async def test_unknown_gate_failures_blocked_for_safety(tmp_path):
+    """Unknown gate failures should be treated as blockers for safety."""
+    run_id = "LP-42-20260529010101"
+    unknown_gate_package = good_operational_package()
+    # Add and fail an unknown gate
+    unknown_gate_package["gates"]["unknown_future_gate"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(unknown_gate_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    with pytest.raises(GuardedSubmitError) as exc:
+        await guarded_submit_preflight(run_id, tmp_path, mode="dry_run", client=client)
+
+    assert exc.value.code == "operational_package_unknown_gate_failed"
+    assert "unknown_future_gate" in exc.value.message
+    assert client.items == []
+
+
+@pytest.mark.asyncio
+async def test_advisory_warnings_recorded_in_dry_run_result(tmp_path):
+    """Advisory gate failures should be recorded as warnings in dry-run result."""
+    run_id = "LP-42-20260529010101"
+    advisory_failed_package = good_operational_package()
+    advisory_failed_package["gates"]["profit"] = False
+    advisory_failed_package["gates"]["market_demand"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(advisory_failed_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    result = await guarded_submit_preflight(run_id, tmp_path, mode="dry_run", client=client)
+
+    assert result["success"] is True
+    assert set(result["advisory_gate_failures"]) == {"profit", "market_demand"}
+    warning_gates = {w["gate"] for w in result["advisory_warnings"]}
+    assert warning_gates == {"profit", "market_demand"}
+    for warning in result["advisory_warnings"]:
+        assert "warning" in warning["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_confirmation_token_logic_unchanged_with_advisory_gates(tmp_path):
+    """Real submit should still require exact confirmation token with advisory gate failures."""
+    run_id = "LP-42-20260529010101"
+    advisory_failed_package = good_operational_package()
+    advisory_failed_package["gates"]["profit"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(advisory_failed_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    # Wrong confirmation should still fail
+    with pytest.raises(GuardedSubmitError) as exc:
+        await guarded_submit_preflight(run_id, tmp_path, mode="real", confirmation="wrong", client=client)
+
+    assert exc.value.code == "confirmation_required"
+    assert client.items == []
+
+
+@pytest.mark.asyncio
+async def test_real_submit_passes_with_advisory_gate_failures_with_confirmation(tmp_path):
+    """Real submit with advisory gate failures should pass with correct confirmation."""
+    run_id = "LP-42-20260529010101"
+    advisory_failed_package = good_operational_package()
+    advisory_failed_package["gates"]["profit"] = False
+    advisory_failed_package["gates"]["profit_model"] = False
+
+    write_package(tmp_path, run_id, good_payload(), good_report())
+    (tmp_path / run_id / "operational_package.json").write_text(
+        json.dumps(advisory_failed_package, ensure_ascii=False), encoding="utf-8"
+    )
+    client = FakeOzonClient()
+
+    result = await guarded_submit_preflight(
+        run_id,
+        tmp_path,
+        mode="real",
+        confirmation=f"CREATE_CARD:{run_id}",
+        client=client,
+    )
+
+    assert result["success"] is True
+    assert result["ozon_write_performed"] is True
+    assert set(result["advisory_gate_failures"]) == {"profit", "profit_model"}

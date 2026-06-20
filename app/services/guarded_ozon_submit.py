@@ -27,23 +27,40 @@ FORBIDDEN_SUBMIT_KEYS = {"stock", "stocks", "warehouse", "warehouse_id"}
 DEFAULT_RETRY_DELAYS = (1.0, 2.0, 4.0)
 DEFAULT_CIRCUIT_FAILURE_THRESHOLD = 3
 DEFAULT_CIRCUIT_COOLDOWN_SECONDS = 300
-REQUIRED_OPERATIONAL_GATES = {
-    "market_evidence",
-    "market_keyword_alignment",
-    "content_keyword_alignment",
-    "market_demand",
-    "competition",
-    "conversion",
-    "profit",
+REQUIRED_LISTING_SAFETY_GATES = {
     "supply",
+    "cost",
+    "sku_stability",
+    "supplier_stability",
     "logistics",
     "attributes",
+    "listing_facts",
     "selling_points",
     "keywords",
+    "title_quality",
     "content",
     "image_plan",
     "compliance",
 }
+
+ADVISORY_MARKET_GATES = {
+    "profit",
+    "profit_model",
+    "blue_ocean",
+    "risk_score",
+    "market_demand",
+    "competition",
+    "conversion",
+    "ozon_price_band",
+    "ozon_search_volume",
+    "ozon_competition",
+    "ozon_review_risk",
+    "market_evidence",
+    "market_keyword_alignment",
+    "content_keyword_alignment",
+}
+
+REQUIRED_OPERATIONAL_GATES = REQUIRED_LISTING_SAFETY_GATES | ADVISORY_MARKET_GATES
 
 
 class GuardedSubmitError(Exception):
@@ -180,20 +197,48 @@ def _assert_operational_package_ready(package_dir: Path) -> dict:
         )
 
     gates = package.get("gates") or {}
-    missing_gates = sorted(REQUIRED_OPERATIONAL_GATES.difference(gates))
+    all_required_gates = REQUIRED_LISTING_SAFETY_GATES | ADVISORY_MARKET_GATES
+    missing_gates = sorted(all_required_gates.difference(gates))
     if missing_gates:
         raise GuardedSubmitError(
             "operational_package_incomplete",
             f"Missing operational gates: {', '.join(missing_gates)}",
             409,
         )
-    failed_gates = [name for name, passed in gates.items() if not passed]
-    if failed_gates:
+
+    # Separate gate failures by classification
+    listing_safety_failures = sorted(
+        name for name in REQUIRED_LISTING_SAFETY_GATES if not gates.get(name)
+    )
+    advisory_gate_failures = sorted(
+        name for name in ADVISORY_MARKET_GATES if not gates.get(name)
+    )
+
+    # Unknown gates that are neither safety nor advisory
+    unknown_gates = sorted(name for name in gates if name not in all_required_gates)
+    unknown_failures = sorted(name for name in unknown_gates if not gates.get(name))
+
+    # Listing safety gates are hard blockers
+    if listing_safety_failures:
         raise GuardedSubmitError(
             "operational_package_gate_failed",
-            f"Failed operational gates: {', '.join(failed_gates)}",
+            f"Failed listing safety gates: {', '.join(listing_safety_failures)}",
             409,
         )
+
+    # Advisory market gates are warnings only, do not raise
+    # Unknown gate failures are treated as hard blockers for safety
+    if unknown_failures:
+        raise GuardedSubmitError(
+            "operational_package_unknown_gate_failed",
+            f"Failed unknown gates (treated as blockers for safety): {', '.join(unknown_failures)}",
+            409,
+        )
+
+    # Return package with advisory failure info attached
+    package["listing_safety_gate_failures"] = listing_safety_failures
+    package["advisory_gate_failures"] = advisory_gate_failures
+    package["unknown_gates"] = unknown_gates
     return package
 
 
@@ -595,7 +640,8 @@ async def guarded_submit_preflight(
     report = _load_json_file(package_dir / "preflight_report.json")
     item = build_card_create_item(payload)
 
-    _assert_operational_package_ready(package_dir)
+    operational_package = _assert_operational_package_ready(package_dir)
+    advisory_gate_failures = operational_package.get("advisory_gate_failures", [])
     _assert_preflight_ready(report)
     _assert_submit_item_ready(item)
 
@@ -605,6 +651,12 @@ async def guarded_submit_preflight(
     preflight_report_sha256 = _sha256_bytes(report_bytes)
     submit_item_sha256 = _sha256_json_canonical(item)
 
+    # Build advisory warnings for advisory gate failures
+    advisory_warnings = [
+        {"gate": gate, "message": f"Advisory market gate '{gate}' did not pass. This is a warning, not a blocker."}
+        for gate in advisory_gate_failures
+    ]
+
     if mode == "dry_run":
         result = {
             "success": True,
@@ -613,6 +665,9 @@ async def guarded_submit_preflight(
             "offer_id": item.get("offer_id"),
             "score": report.get("score"),
             "quality_level": report.get("quality_level"),
+            "listing_safety_gate_failures": operational_package.get("listing_safety_gate_failures", []),
+            "advisory_gate_failures": advisory_gate_failures,
+            "advisory_warnings": advisory_warnings,
             "ozon_write_performed": False,
             "price_write_performed": False,
             "stock_write_performed": False,
@@ -687,6 +742,9 @@ async def guarded_submit_preflight(
         "offer_id": item.get("offer_id"),
         "score": report.get("score"),
         "quality_level": report.get("quality_level"),
+        "listing_safety_gate_failures": operational_package.get("listing_safety_gate_failures", []),
+        "advisory_gate_failures": advisory_gate_failures,
+        "advisory_warnings": advisory_warnings,
         "ozon_write_performed": True,
         "price_write_performed": False,
         "stock_write_performed": False,

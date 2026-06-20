@@ -690,3 +690,33 @@ Authorization rule:
   - real adapter execution: `DENY`
 - Next step: Product 38 Ozon API Test Authorization Sprint requires separate explicit user authorization.
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Operational Gates Reclassification (2026-06-20)
+
+- Sprint: `Product 38 Operational Gates Reclassification Sprint`.
+- Authorization scope used: modify `app/services/guarded_ozon_submit.py` gate classification only.
+- Gate reclassification:
+  - **Listing safety gates (hard blockers)**:
+    - `supply`, `cost`, `sku_stability`, `supplier_stability`, `logistics`, `attributes`, `listing_facts`, `selling_points`, `keywords`, `title_quality`, `content`, `image_plan`, `compliance`
+  - **Advisory market gates (warnings only)**:
+    - `profit`, `profit_model`, `blue_ocean`, `risk_score`, `market_demand`, `competition`, `conversion`, `ozon_price_band`, `ozon_search_volume`, `ozon_competition`, `ozon_review_risk`, `market_evidence`, `market_keyword_alignment`, `content_keyword_alignment`
+- Behavior change:
+  - Failed listing safety gates => raise `GuardedSubmitError` and block submit
+  - Failed advisory market gates => do not raise, record as `advisory_gate_failures` and `advisory_warnings`
+  - Unknown gate failures => treated as hard blockers for safety
+- Product 38 guarded submit dry-run result after reclassification:
+  - `run_id=LP-38-20260620040821`
+  - `success=True`
+  - `mode=dry_run`
+  - `ozon_write_performed=False`
+  - `listing_safety_gate_failures=[]`
+  - `advisory_gate_failures=["blue_ocean", "profit", "profit_model", "risk_score"]`
+  - `advisory_warnings`: 4 warnings recorded for failed advisory gates
+- Safety state remains locked:
+  - `actual_publish_allowed=False`
+  - Ozon publish/API: `DENY`
+  - `confirmation_token` logic unchanged
+  - `mode=real` logic unchanged
+  - `category/type/required attributes` checks unchanged
+- Tests: 38 passed in `test_guarded_submit.py`, 68 passed in `test_listing_preflight.py` + `test_pre_listing_optimization.py`
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
