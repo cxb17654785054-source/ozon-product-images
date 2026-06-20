@@ -999,3 +999,18 @@ Authorization rule:
 - `/v4/product/info/limit` was not executed.
 - `/v3/product/import` was not executed.
 - Safety preserved: no full API key/token printed, no `.env` plaintext read/displayed or committed, no product import/create, no stock endpoint, no stock quantity, no daily workflow, no auto listing, no `git add .`, and no push.
+
+## Product 38 Ozon Import Result Query (2026-06-20)
+
+- Sprint: `Product 38 Ozon Import Result Query Sprint`.
+- Credential gate passed before the live query: `client_id=5089931`, `api_key_masked=511b...b01f`, `base_url_host=api-seller.ozon.ru`; old key masks `bf9f...6a49` and `b6b4...d580` were not active.
+- Queried exactly once: `/v1/product/import/info` with `task_id=4879450823`.
+- Result: `status=imported`, `success=true`, `failed=false`, `pending=false`, `offer_id=PLATFORM-38`, `ozon_product_id=5178756010`.
+- Item issues: no fatal `item_errors`; Ozon returned 3 image warnings with `level=warning`: `primary_image_load_failed`, `pics_wrong_content_type`, and `some_image_failed`.
+- Added narrow tool and test coverage:
+  - `tools/check_product_38_ozon_import_result.py`.
+  - `tests/test_check_product_38_ozon_import_result.py`.
+  - The tool calls only `v1/product/import/info` with `retries=1`; it does not call `/v3/product/import` or stock endpoints.
+- Result artifact: `data/operator_acceptance/product_38_ozon_import_result.json`.
+- Stock safety preserved: `stock_update_performed=false`, `stock_endpoint_called=false`, `stock_quantity_set=0`.
+- Stop decision: Product 38 card is created; do not set stock in this sprint. Next route is Product 38 Created Card Verification Sprint.
