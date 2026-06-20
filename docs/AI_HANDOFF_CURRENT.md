@@ -771,3 +771,49 @@ Authorization rule:
   - `stock_quantity_set=0`
   - No stock mutation was attempted or performed.
 - Boundaries preserved: no stock write, no stock endpoint call, no price/stock/warehouse mutation, no DB write, no DB dump/full scan, no image read/process/generation, OCR, vision, AI/provider, external API (except Ozon API which hit rate limit), secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Official Ozon Import Workflow Alignment (2026-06-20)
+
+- Sprint: `Product 38 Official Ozon Product Import Workflow Alignment Sprint`.
+- Scope: official-doc alignment and local static inspection only; no Ozon API calls were executed in this sprint.
+- Official sources checked:
+  - Ozon Seller API reference anchor: `https://docs.ozon.ru/api/seller/#operation/ProductAPI_ImportProductsV3`
+  - Ozon Seller API reference anchor: `https://docs.ozon.ru/api/seller/#operation/ProductAPI_GetUploadQuota`
+  - Ozon Seller API reference anchor: `https://docs.ozon.ru/api/seller/#operation/ProductAPI_GetImportProductsInfo`
+  - Ozon Seller API reference anchor: `https://docs.ozon.ru/api/seller/#operation/ProductAPI_GetProductInfoList`
+  - Ozon Seller API reference anchor: `https://docs.ozon.ru/api/seller/#operation/ProductAPI_ProductsStocksV2`
+  - Ozon developer article: `https://dev.ozon.ru/start/294-Avtomaticheskii-import-i-obnovlenie-tovarov-v-Seller-API/`
+- Evidence caveat: official docs anchors were reachable, but full Swagger/page body fetch was unstable from the local session. Treat this as official endpoint/operation alignment, not a complete reprint of official schema text.
+- Official-flow conclusion:
+  - `/v3/product/import` is the correct product-card create/update endpoint family for Seller API import.
+  - `/v4/product/info/limit` should be checked before another real import attempt to distinguish available create/update quota from plain request throttling.
+  - `/v1/product/import/info` should be used after a successful import response returns `task_id`; the current blocked attempt returned `task_id=null`, so there is no task to query yet.
+  - `/v3/product/info/list` or the current official product info/list endpoint should be used after import task completion to verify final product-card state.
+  - Stock should remain separate from product-card import; project client uses `v2/products/stocks/import` for stock updates, and Product 38 stock remains `0`.
+- Current implementation:
+  - `OzonAPIClient.create_product()` calls `v3/product/import`.
+  - `OzonAPIClient.get_product_import_status(task_id)` already calls `v1/product/import/info`.
+  - `OzonAPIClient.get_product_info_list(product_ids)` already calls `v3/product/info/list`.
+  - `OzonAPIClient.update_products_stocks(items)` already calls `v2/products/stocks/import`.
+  - No `OzonAPIClient.get_product_info_limit()` / `/v4/product/info/limit` method was found.
+  - `guarded_submit_preflight()` supports `mode="real"` with confirmation token `CREATE_CARD:{run_id}`.
+  - `build_card_create_item()` strips `stock`, `stocks`, `warehouse`, and `warehouse_id`.
+  - Real submit path does not currently run official quota/limit precheck before import.
+  - Real submit path does not currently query import-task status after a successful `task_id`.
+- Payload checked: `data/listing_preflight/LP-38-20260620040821/payload.json`.
+  - Required fields present: `description_category_id`, `type_id`, `offer_id`, `name`, `price`, `currency_code`, `vat`, `weight`, `weight_unit`, `dimension_unit`, `depth`, `height`, `width`, `primary_image`, `images`, `attributes`.
+  - `images_count=11`.
+  - `attributes_count=13`.
+  - Forbidden stock/warehouse fields present: none.
+- 429 diagnosis:
+  - The persisted Ozon error text is `code=8`, `message="You have reached request rate limit per second"`.
+  - Most likely immediate cause: per-second request throttle.
+  - Because 3 attempts still ended in 429 and the workflow lacks `/v4/product/info/limit`, do not continue retrying `/v3/product/import` blindly.
+  - Next recommended sprint: `Product 38 Ozon Product Info Limit Check Sprint`, limited to a single authorized `/v4/product/info/limit` read/check and no product import.
+- Minimal future implementation plan:
+  - Add `OzonAPIClient.get_product_info_limit()`.
+  - Add guarded product-card create precheck that records quota/operation limits before `/v3/product/import`.
+  - Reuse existing `get_product_import_status(task_id)` after successful import submission.
+  - Reuse existing `get_product_info_list(...)` for final product-card verification.
+  - Add a local/import-result query tool that does not retry import.
+- Safety boundary preserved: this alignment sprint did not call `/v3/product/import`, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not read secrets/profile/localStorage, did not read image binaries, did not use OCR/vision/AI/provider, did not use `git add .`, and did not push.
