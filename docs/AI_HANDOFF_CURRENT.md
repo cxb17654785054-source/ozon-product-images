@@ -720,3 +720,31 @@ Authorization rule:
   - `category/type/required attributes` checks unchanged
 - Tests: 38 passed in `test_guarded_submit.py`, 68 passed in `test_listing_preflight.py` + `test_pre_listing_optimization.py`
 - Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, `data/collection_images` read, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
+
+## Product 38 Ozon API Test Authorization Preparation (2026-06-20)
+
+- Sprint: `Product 38 Ozon API Test Authorization Preparation Sprint`.
+- Authorization scope used: prepare authorization precheck documentation only.
+- Precheck artifact generated: `data/operator_acceptance/product_38_ozon_api_test_authorization_precheck.json`.
+- Precheck status:
+  - `authorization_status=PENDING_USER_AUTHORIZATION`
+  - `ozon_api_test: NOT_AUTHORIZED`
+  - `ozon_publish_write: NOT_AUTHORIZED`
+  - `db_write: NOT_AUTHORIZED` (completed in prior sprint)
+  - `image_execution: NOT_AUTHORIZED`
+  - `real_adapter_execution: NOT_AUTHORIZED`
+  - `external_api: NOT_AUTHORIZED`
+- Authorization request items defined:
+  - `ozon_api_test_authorization` (default DENY)
+  - `ozon_publish_write_authorization` (default DENY)
+  - `image_execution_authorization` (default DENY)
+  - `real_adapter_execution_authorization` (default DENY)
+- Forbidden actions clearly listed in precheck file.
+- Allowed actions clearly listed: documentation generation, file reads, dry-run commands.
+- Ambiguous phrases not accepted as authorization: "continue", "ok", "proceed", "move forward", "可以", "继续", "好的".
+- Safety state:
+  - `actual_publish_allowed=False`
+  - `no_real_api_calls_made=True`
+  - `record_only=True`
+  - `human_intervention_required=False`
+- Boundaries preserved: no real Ozon/API, publish, price/stock/warehouse/account operation, image read/process/generation, OCR, vision, AI/provider, external API, secrets/profile/localStorage read, or real adapter execution.
