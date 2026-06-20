@@ -451,3 +451,13 @@ B. Product 38 daily dry-run:
 - real adapter execution: `DENY` by default.
 - Ambiguous instructions do not count as authorization.
 - Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, proposal field, daily field, business code, or tests.
+
+### Product 38 Authorization Decision Guard (2026-06-19)
+- Added `build_product_38_authorization_decision_guard(...)`.
+- Empty input defaults every authorization item to `DENY`.
+- Ambiguous instructions such as `继续`, `可以`, and `go ahead` do not count as authorization.
+- Explicit `APPROVE` only records approval intent and does not execute.
+- `actual_publish_allowed=False`.
+- `execution_allowed=False`.
+- DB, Ozon publish, image execution, real adapter execution, provider execution, and real execution remain blocked by default.
+- Boundaries preserved: no real DB, Ozon/API, image read/processing/generation, OCR, vision, AI/provider, external API, real adapter, provider SDK, proposal field, daily field, or execution entrypoint.
