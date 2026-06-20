@@ -870,3 +870,30 @@ Authorization rule:
   - Run `py -3.14 tools\check_ozon_api_credentials_masked.py`.
   - Only after confirming replacement, run one `/v4/product/info/limit` probe before any future `/v3/product/import` retry.
 - Safety boundary preserved: this sprint did not call Ozon API, did not call `/v3/product/import`, did not execute product creation/import, did not call stock endpoints, did not set stock, did not run daily workflow or auto listing, did not print full secrets, did not read/display `.env` plaintext, did not read cookies/profile/localStorage, did not use `git add .`, and did not push.
+
+## Product 38 New Ozon API Key Verification and Import Probe (2026-06-20)
+
+- Sprint: `Product 38 New Ozon API Key Verification and Import Probe Sprint`.
+- Worktree cleanup: restored prior `TASK_BRIEF.md` noise, then regenerated/read the current task brief per low-usage entry rules; `TASK_BRIEF.md` remains non-committable and should be restored before commit.
+- Commit precheck: latest history includes `8dba80f chore: add masked ozon api credential check`, `282b9e9 feat: add product 38 ozon product info limit check`, and `1cbdf01 feat: add product 38 ozon product card create tool (blocked by rate limit)`.
+- Masked credential check executed with `tools/check_ozon_api_credentials_masked.py`.
+- Result:
+  - `base_url_host=api-seller.ozon.ru`.
+  - headers still include `Client-Id`, `Api-Key`, `Content-Type`.
+  - `client_id_present=true`, `client_id_length=7`.
+  - `api_key_present=true`, `api_key_length=36`.
+  - `api_key_masked` remained the previous masked value `bf9f...6a49`.
+  - `process_environment_present.client_id=true`, `process_environment_present.api_key=true`.
+- Diagnosis:
+  - The current Codex process/runtime environment is still reading the old Ozon API key.
+  - Because masked key did not change from the previous run, the sprint stopped before any Ozon API probe.
+  - Likely boundary: the user may have replaced credentials in a new PowerShell, but the running Codex desktop/session process still inherited or cached the old environment.
+- Execution skipped:
+  - `/v4/product/info/limit` was not called.
+  - `/v3/product/import` was not called.
+  - Product 38 import was not attempted.
+- Next recommendation:
+  - Restart the Codex desktop/session process or launch Codex from an environment that already contains the new `OZON_CLIENT_ID` / `OZON_API_KEY`.
+  - Re-run `py -3.14 tools\check_ozon_api_credentials_masked.py`.
+  - Continue only if masked key differs from `bf9f...6a49`.
+- Safety boundary preserved: no full secret was printed into docs, no `.env` plaintext was read/displayed, no Ozon API call was made, no stock endpoint/quantity was touched, no daily workflow or auto listing was run, no `git add .`, and no push.
