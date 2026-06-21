@@ -2,6 +2,7 @@ from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_cost_gate,
     build_image_production_plan,
+    build_image_quality_gate_contract,
     build_image_source_router,
     build_image_strategy,
     build_performance_upgrade_gate,
@@ -253,3 +254,66 @@ def test_product_38_image_production_plan_is_record_only_and_auditable():
     assert plan["product_38_archive"]["image_api_pipeline_status"] == "SUCCESS"
     assert plan["product_38_archive"]["image_asset_quality_status"] == "FAILED"
     assert plan["product_38_archive"]["failure_scope"] == "ASSET_STRATEGY_NOT_API"
+
+
+def test_product_38_image_quality_gate_contract_blocks_reimport_until_evidence():
+    contract = build_image_quality_gate_contract(make_product_38_context())
+
+    assert contract["version"] == "image_quality_gate_contract_v1"
+    assert contract["status"] == "CONTRACT_ONLY"
+    assert contract["execution_allowed"] is False
+    assert contract["provider_calls_allowed"] is False
+    assert contract["real_image_read_allowed"] is False
+    assert contract["ozon_reimport_allowed"] is False
+    assert contract["current_quality_status"] == "FAILED"
+    assert (
+        contract["reimport_readiness_status"]
+        == "BLOCKED_UNTIL_QUALITY_EVIDENCE"
+    )
+
+    main_gate = contract["main_image_quality_gate"]
+    assert main_gate["status"] == "AWAITING_EVIDENCE"
+    assert main_gate["required_output_ratio"] == "3:4"
+    assert main_gate["product_fidelity_required"] is True
+    assert main_gate["ai_hallucination_allowed"] is False
+    assert "OUTPUT_RATIO_IS_3_4" in main_gate["required_checks"]
+    assert "NO_LOW_QUALITY_POSTER_STYLE" in main_gate["required_checks"]
+
+    detail_gate = contract["detail_image_quality_gate"]
+    assert detail_gate["status"] == "AWAITING_EVIDENCE"
+    assert detail_gate["chinese_text_allowed"] is False
+    assert detail_gate["russian_text_required"] is True
+    assert detail_gate["detail_ai_generation_allowed"] is False
+    assert "CHINESE_TEXT_REMOVED_OR_COVERED" in detail_gate["required_checks"]
+    assert "RUSSIAN_TEXT_READABLE" in detail_gate["required_checks"]
+
+    image_set_gate = contract["image_set_quality_gate"]
+    assert image_set_gate["status"] == "AWAITING_EVIDENCE"
+    assert image_set_gate["minimum_image_count"] >= 4
+    assert image_set_gate["fixed_template_required"] is False
+    assert "VISUAL_STYLE_NOT_OVER_UNIFORM" in image_set_gate["required_checks"]
+
+    assert "main_image_evidence_fields" in contract["evidence_schema"]
+    assert "detail_image_evidence_fields" in contract["evidence_schema"]
+
+    blocked_actions = contract["blocked_actions"]
+    assert "CALL_OZON_API" in blocked_actions
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in blocked_actions
+    assert "CALL_OCR_PROVIDER" in blocked_actions
+    assert "READ_REAL_IMAGE_BYTES" in blocked_actions
+    assert "MARK_QUALITY_AS_PASSED_WITHOUT_EVIDENCE" in blocked_actions
+
+    quality_archive = contract["product_38_quality_archive"]
+    assert quality_archive["image_api_pipeline_status"] == "SUCCESS"
+    assert quality_archive["image_asset_quality_status"] == "FAILED"
+    assert quality_archive["failure_scope"] == "ASSET_STRATEGY_NOT_API"
+
+    assert contract["final_decision"]["quality_gate_status"] == "BLOCKED"
+    assert contract["final_decision"]["reimport_allowed"] is False
+
+    gates = [
+        contract["main_image_quality_gate"],
+        contract["detail_image_quality_gate"],
+        contract["image_set_quality_gate"],
+    ]
+    assert all(gate["status"] != "PASSED" for gate in gates)

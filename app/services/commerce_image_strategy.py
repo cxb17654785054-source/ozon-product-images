@@ -38,6 +38,54 @@ IMAGE_PRODUCTION_BLOCKED_ACTIONS = [
     "TOUCH_PRICE_STOCK_ATTRIBUTES",
 ]
 
+MAIN_IMAGE_QUALITY_REQUIRED_CHECKS = [
+    "OUTPUT_RATIO_IS_3_4",
+    "JPEG_OR_PNG_EXPORT",
+    "PRODUCT_SUBJECT_CLEAR",
+    "PRODUCT_FIDELITY_PRESERVED",
+    "NO_FAKE_ACCESSORIES_OR_FEATURES",
+    "NO_LOW_QUALITY_POSTER_STYLE",
+    "NO_EXCESSIVE_TEXT_OVERLAY",
+    "NO_OZON_RATIO_WARNING",
+    "PRIMARY_IMAGE_MARKED",
+]
+
+DETAIL_IMAGE_QUALITY_REQUIRED_CHECKS = [
+    "SOURCE_IMAGE_ROLE_CLASSIFIED",
+    "SOURCE_FACTS_PRESERVED",
+    "CHINESE_TEXT_REMOVED_OR_COVERED",
+    "RUSSIAN_TEXT_TRANSLATED",
+    "RUSSIAN_TEXT_READABLE",
+    "TEXT_DOES_NOT_OVERLAP_PRODUCT",
+    "NO_UNSUPPORTED_CLAIMS",
+    "JPEG_OR_PNG_EXPORT",
+    "DETAIL_IMAGE_PURPOSE_CLEAR",
+]
+
+IMAGE_SET_QUALITY_REQUIRED_CHECKS = [
+    "HAS_PRIMARY_IMAGE",
+    "HAS_MINIMUM_DETAIL_IMAGES",
+    "ALL_IMAGES_EXPORTABLE",
+    "NO_CHINESE_TEXT_IN_FINAL_SET",
+    "VISUAL_STYLE_CONSISTENT",
+    "VISUAL_STYLE_NOT_OVER_UNIFORM",
+    "PRODUCT_CLAIMS_SAFE",
+    "OZON_REIMPORT_NOT_ALLOWED_WITHOUT_PASSING_GATES",
+]
+
+IMAGE_QUALITY_BLOCKED_ACTIONS = [
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "MARK_QUALITY_AS_PASSED_WITHOUT_EVIDENCE",
+    "FULL_SET_AI_GENERATION",
+    "SKIP_MAIN_IMAGE_QUALITY_GATE",
+    "SKIP_DETAIL_IMAGE_QUALITY_GATE",
+]
+
 
 def _as_bool(value: object) -> bool:
     return value is True
@@ -364,4 +412,129 @@ def build_image_production_plan(
         "creative_profile": creative_profile,
         "product_38_archive": product_38_archive,
         "next_machine_action": "WAIT_FOR_IMAGE_PRODUCTION_PLAN_REVIEW",
+    }
+
+
+def build_image_quality_gate_contract(
+    product_context: dict,
+    production_plan: dict | None = None,
+) -> dict:
+    """Define record-only quality gates before any image execution or reimport."""
+    if production_plan is None:
+        production_plan = build_image_production_plan(product_context)
+
+    archive = production_plan.get("product_38_archive")
+    if not isinstance(archive, dict):
+        archive = build_product_38_image_strategy_archive(product_context)
+
+    return {
+        "version": "image_quality_gate_contract_v1",
+        "status": "CONTRACT_ONLY",
+        "product_id": production_plan.get(
+            "product_id",
+            product_context.get("product_id"),
+        ),
+        "offer_id": production_plan.get(
+            "offer_id",
+            product_context.get("offer_id"),
+        ),
+        "ozon_product_id": production_plan.get(
+            "ozon_product_id",
+            product_context.get("ozon_product_id"),
+        ),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "ozon_reimport_allowed": False,
+        "quality_evidence_required": True,
+        "current_quality_status": "FAILED",
+        "reimport_readiness_status": "BLOCKED_UNTIL_QUALITY_EVIDENCE",
+        "next_machine_action": (
+            "WAIT_FOR_IMAGE_QUALITY_EVIDENCE_OR_PIPELINE_CONTRACT"
+        ),
+        "main_image_quality_gate": {
+            "gate_name": "main_image_quality_gate_v1",
+            "required_output_ratio": "3:4",
+            "required_format": "JPEG_OR_PNG",
+            "product_fidelity_required": True,
+            "ai_hallucination_allowed": False,
+            "text_overlay_allowed": True,
+            "max_text_density": "LOW",
+            "commercial_style_required": True,
+            "low_quality_poster_allowed": False,
+            "ozon_ratio_warning_allowed": False,
+            "primary_image_required": True,
+            "status": "AWAITING_EVIDENCE",
+            "execution_allowed": False,
+            "required_checks": list(MAIN_IMAGE_QUALITY_REQUIRED_CHECKS),
+        },
+        "detail_image_quality_gate": {
+            "gate_name": "detail_image_quality_gate_v1",
+            "localized_1688_allowed": True,
+            "detail_ai_generation_allowed": False,
+            "source_fact_preservation_required": True,
+            "chinese_text_allowed": False,
+            "russian_text_required": True,
+            "layout_readability_required": True,
+            "status": "AWAITING_EVIDENCE",
+            "execution_allowed": False,
+            "required_checks": list(DETAIL_IMAGE_QUALITY_REQUIRED_CHECKS),
+        },
+        "image_set_quality_gate": {
+            "gate_name": "image_set_quality_gate_v1",
+            "minimum_image_count": 4,
+            "preferred_ratio": "3:4",
+            "main_image_required": True,
+            "detail_images_required": True,
+            "consistent_but_not_identical_style_required": True,
+            "fixed_template_required": False,
+            "status": "AWAITING_EVIDENCE",
+            "execution_allowed": False,
+            "required_checks": list(IMAGE_SET_QUALITY_REQUIRED_CHECKS),
+        },
+        "evidence_schema": {
+            "main_image_evidence_fields": [
+                "output_ratio",
+                "file_format",
+                "product_fidelity_review",
+                "hallucination_check",
+                "ozon_ui_ratio_warning",
+                "primary_image_flag",
+            ],
+            "detail_image_evidence_fields": [
+                "source_role",
+                "chinese_text_detection_result",
+                "russian_translation_status",
+                "layout_readability_status",
+                "unsupported_claims_check",
+                "export_format",
+            ],
+            "image_set_evidence_fields": [
+                "image_count",
+                "primary_image_present",
+                "final_language_check",
+                "style_consistency_check",
+                "over_uniformity_check",
+                "reimport_readiness_decision",
+            ],
+        },
+        "blocked_actions": list(IMAGE_QUALITY_BLOCKED_ACTIONS),
+        "product_38_quality_archive": {
+            "image_api_pipeline_status": archive["image_api_pipeline_status"],
+            "image_asset_quality_status": archive[
+                "image_asset_quality_status"
+            ],
+            "failure_reason": archive["failure_reason"],
+            "failure_scope": archive["failure_scope"],
+            "current_image_strategy": archive["current_image_strategy"],
+            "next_image_action": archive["next_image_action"],
+            "do_not_reimport_until_v2_strategy_ready": archive[
+                "do_not_reimport_until_v2_strategy_ready"
+            ],
+        },
+        "final_decision": {
+            "quality_gate_status": "BLOCKED",
+            "reimport_allowed": False,
+            "reason": "QUALITY_EVIDENCE_MISSING_AND_CURRENT_ASSET_FAILED",
+        },
     }
