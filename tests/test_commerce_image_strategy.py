@@ -1,0 +1,217 @@
+from app.services.commerce_image_strategy import (
+    build_creative_variation_profile,
+    build_image_cost_gate,
+    build_image_source_router,
+    build_image_strategy,
+    build_performance_upgrade_gate,
+    build_product_38_image_strategy_archive,
+)
+
+
+def make_product_38_context() -> dict:
+    return {
+        "product_id": 38,
+        "offer_id": "PLATFORM-38",
+        "ozon_product_id": 5178756010,
+        "import_status": "imported",
+        "card_exists": True,
+        "price": "735.00",
+        "description_category_id": 17028673,
+        "type_id": 95189,
+        "stock_quantity_set": 0,
+        "category_token": "pet_feeding",
+    }
+
+
+def test_product_38_default_strategy_is_initial_mvp_and_blocks_execution():
+    strategy = build_image_strategy(make_product_38_context())
+
+    assert strategy["version"] == "commerce_image_strategy_v2"
+    assert strategy["status"] == "INITIAL_MVP"
+    assert strategy["product_stage"] == "IMPORTED_CARD_EXISTS"
+    assert strategy["traffic_stage"] == "NO_TRAFFIC_YET"
+    assert strategy["primary_goal"] == "CLICK_TEST"
+    assert strategy["full_set_generation_allowed"] is False
+    assert strategy["main_image_ai_allowed"] is True
+    assert strategy["detail_image_ai_allowed"] is False
+    assert strategy["detail_image_localization_allowed"] is True
+    assert strategy["execution_allowed"] is False
+    assert strategy["real_image_generation_allowed"] is False
+    assert strategy["ozon_reimport_allowed"] is False
+    assert strategy["strategy_summary"] == {
+        "main_image": "AI_OR_REBUILT_MAIN_IMAGE_ONLY",
+        "detail_images": "LOCALIZE_1688_SOURCE_IMAGES",
+        "upgrade": "WAIT_FOR_PERFORMANCE_DATA",
+    }
+
+
+def test_product_38_source_router_uses_ai_rebuilt_main_and_1688_detail_sources():
+    context = make_product_38_context()
+    strategy = build_image_strategy(context)
+
+    router = build_image_source_router(context, strategy)
+
+    assert router["version"] == "image_source_router_v1"
+    assert router["routing_mode"] == "STRATEGY_ONLY"
+    assert router["full_set_generation_allowed"] is False
+    assert router["execution_allowed"] is False
+    assert router["ozon_reimport_allowed"] is False
+    assert (
+        router["slots"]["main_image"]["preferred_source"]
+        == "AI_REBUILT_FROM_REAL_PRODUCT_REFERENCE"
+    )
+    assert (
+        router["slots"]["main_image"]["fallback_source"]
+        == "CLEANED_ORIGINAL_PRODUCT_IMAGE"
+    )
+    assert router["slots"]["main_image"]["ai_allowed"] is True
+    assert router["slots"]["main_image"]["requires_product_fidelity"] is True
+    assert (
+        router["slots"]["detail_image_1"]["preferred_source"]
+        == "LOCALIZED_1688_IMAGE"
+    )
+    assert (
+        router["slots"]["detail_image_2"]["preferred_source"]
+        == "LOCALIZED_1688_IMAGE"
+    )
+    assert router["slots"]["detail_image_1"]["ai_allowed"] is False
+    assert router["slots"]["detail_image_2"]["ai_allowed"] is False
+    assert router["slots"]["detail_image_3"]["preferred_source"] in {
+        "LOCALIZED_1688_IMAGE",
+        "PURE_LAYOUT_RENDER",
+    }
+    assert router["slots"]["detail_image_3"]["ai_allowed"] is False
+
+
+def test_product_38_cost_gate_limits_initial_paid_generation_scope():
+    context = make_product_38_context()
+    strategy = build_image_strategy(context)
+
+    gate = build_image_cost_gate(context, strategy)
+
+    assert gate["version"] == "image_cost_gate_v1"
+    assert gate["cost_tier"] == "LOW_COST_INITIAL_MVP"
+    assert gate["paid_generation_allowed"] is True
+    assert gate["full_set_generation_allowed"] is False
+    assert gate["main_image_generation_allowed"] is True
+    assert gate["detail_image_generation_allowed"] is False
+    assert gate["max_main_image_variants"] <= 2
+    assert gate["max_regeneration_rounds"] == 1
+    assert gate["requires_upgrade_gate_for_more_spend"] is True
+    assert gate["execution_allowed"] is False
+    assert gate["ozon_reimport_allowed"] is False
+
+
+def test_performance_upgrade_gate_waits_for_metrics_by_default():
+    strategy = build_image_strategy(make_product_38_context())
+
+    gate = build_performance_upgrade_gate(None, strategy)
+
+    assert gate["version"] == "performance_upgrade_gate_v1"
+    assert gate["status"] == "WAIT_FOR_DATA"
+    assert gate["recommended_action"] == "NO_UPGRADE"
+    assert gate["main_image_upgrade_allowed"] is False
+    assert gate["detail_image_upgrade_allowed"] is False
+    assert gate["premium_pack_allowed"] is False
+    assert gate["execution_allowed"] is False
+    assert gate["ozon_reimport_allowed"] is False
+
+
+def test_performance_upgrade_gate_recommends_expected_upgrade_levels():
+    strategy = build_image_strategy(make_product_38_context())
+
+    assert (
+        build_performance_upgrade_gate({"impressions": 30}, strategy)["status"]
+        == "NO_UPGRADE"
+    )
+    assert (
+        build_performance_upgrade_gate(
+            {"impressions": 1000, "clicks": 5},
+            strategy,
+        )["status"]
+        == "MAIN_IMAGE_UPGRADE_RECOMMENDED"
+    )
+    assert (
+        build_performance_upgrade_gate(
+            {"impressions": 1000, "clicks": 60, "orders": 0},
+            strategy,
+        )["status"]
+        == "DETAIL_IMAGE_UPGRADE_RECOMMENDED"
+    )
+    assert (
+        build_performance_upgrade_gate(
+            {
+                "impressions": 1000,
+                "clicks": 80,
+                "orders": 3,
+                "profit_rub": 500,
+                "advertising_plan": True,
+            },
+            strategy,
+        )["status"]
+        == "PREMIUM_PACK_RECOMMENDED"
+    )
+
+
+def test_product_38_creative_variation_profile_uses_controlled_variation():
+    context = make_product_38_context()
+    strategy = build_image_strategy(context)
+
+    profile = build_creative_variation_profile(context, strategy)
+
+    assert profile["version"] == "creative_variation_profile_v1"
+    assert profile["category_token"] == "pet_feeding"
+    assert profile["visual_family"] == "pet_clean_blue"
+    assert profile["allowed_visual_families"] == [
+        "pet_clean_blue",
+        "pet_warm_home",
+        "pet_playful_soft",
+    ]
+    assert profile["visual_family"] in profile["allowed_visual_families"]
+    assert profile["layout_token"] == "large_product_hero"
+    assert profile["copy_density"] == "short"
+    assert profile["style_variation_mode"] == "CONTROLLED_VARIATION"
+    assert profile["variation_seed_source"] == "offer_id"
+    assert profile["fixed_template"] is False
+    assert profile["execution_allowed"] is False
+    assert profile["ozon_reimport_allowed"] is False
+
+
+def test_product_38_image_strategy_archive_records_api_success_asset_failure():
+    archive = build_product_38_image_strategy_archive(make_product_38_context())
+
+    assert archive["version"] == "product_38_image_strategy_archive_v1"
+    assert archive["product_id"] == 38
+    assert archive["offer_id"] == "PLATFORM-38"
+    assert archive["ozon_product_id"] == 5178756010
+    assert archive["image_api_pipeline_status"] == "SUCCESS"
+    assert (
+        archive["official_picture_import_endpoint"]
+        == "v1/product/pictures/import"
+    )
+    assert archive["image_import_result"] == "SUCCESS"
+    assert archive["image_asset_quality_status"] == "FAILED"
+    assert archive["failure_reason"] == "LOW_COMMERCIAL_IMAGE_QUALITY"
+    assert archive["failure_scope"] == "ASSET_STRATEGY_NOT_API"
+    assert archive["current_image_strategy"] == "TO_BE_REDESIGNED"
+    assert archive["next_image_action"] == "WAIT_FOR_IMAGE_STRATEGY_V2"
+    assert archive["do_not_reimport_until_v2_strategy_ready"] is True
+    assert archive["execution_allowed"] is False
+    assert archive["ozon_reimport_allowed"] is False
+
+
+def test_all_strategy_outputs_keep_execution_and_reimport_blocked():
+    context = make_product_38_context()
+    strategy = build_image_strategy(context)
+    outputs = [
+        strategy,
+        build_image_source_router(context, strategy),
+        build_image_cost_gate(context, strategy),
+        build_performance_upgrade_gate(None, strategy),
+        build_creative_variation_profile(context, strategy),
+        build_product_38_image_strategy_archive(context),
+    ]
+
+    for output in outputs:
+        assert output["execution_allowed"] is False
+        assert output.get("ozon_reimport_allowed", False) is False
