@@ -72,9 +72,14 @@ def _build_item(item: Any) -> dict:
         "attribute_status": statuses["attribute_status"],
         "authorization_status": statuses["authorization_status"],
         "blocker_count": blocker_count,
+        "blockers": list(blockers),
         "next_action": next_action,
         "safe_actions": list(source.get("safe_actions") or SAFE_ACTIONS),
         "forbidden_actions": list(FORBIDDEN_ACTIONS),
+        "read_only": True,
+        "execution_allowed": False,
+        "ozon_write_allowed": False,
+        "db_write_allowed": False,
     }
 
 
@@ -123,6 +128,7 @@ def _is_blocked(item: dict) -> bool:
 def _needs_authorization(item: dict) -> bool:
     return str(item["authorization_status"]).lower() in {
         "needs_authorization",
+        "required",
         "authorization_required",
         "approval_required",
         "not_authorized",
@@ -148,6 +154,7 @@ def _next_action(statuses: dict, blocker_count: int) -> str:
         return "resolve_blockers"
     if str(statuses["authorization_status"]).lower() in {
         "needs_authorization",
+        "required",
         "authorization_required",
         "approval_required",
         "not_authorized",
