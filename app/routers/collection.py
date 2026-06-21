@@ -26,11 +26,34 @@ from app.services.collection_image_evidence import (
     build_manual_image_asset_manifest,
     run_image_evidence_vision_analysis,
 )
+from app.services.collector_review_view_model import build_collector_review_view_model_v1
 from app.utils import safe_json_loads, extract_price_cny, clean_sku_name, PipelineStatus, Verdict
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/collection", tags=["collection"])
+
+
+@router.get("/collector-review/view-model/preview")
+async def get_collector_review_view_model_preview() -> dict:
+    """Return a pure in-memory read-only collector review preview contract."""
+    return build_collector_review_view_model_v1(
+        product_id="preview",
+        raw_collection={
+            "title": "Preview collector item",
+            "price_cny": 0,
+            "image_count": 0,
+        },
+        normalized_facts={},
+        source_evidence=[],
+        blockers=[
+            {
+                "code": "preview_only",
+                "message": "Read-only preview data; no collector execution is allowed.",
+                "next_action": "open_collector_review",
+            }
+        ],
+    )
 
 
 def _utcnow_naive() -> datetime:
