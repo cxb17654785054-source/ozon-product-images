@@ -6,6 +6,7 @@ from app.services.commerce_image_strategy import (
     build_image_quality_gate_contract,
     build_image_source_router,
     build_image_strategy,
+    build_image_strategy_v2_bundle,
     build_performance_upgrade_gate,
     build_product_38_image_strategy_archive,
 )
@@ -449,3 +450,69 @@ def test_image_quality_evidence_validation_blocks_failing_fake_evidence():
         == "IMAGE_QUALITY_EVIDENCE_FAILED"
     )
     assert validation["final_decision"]["reimport_allowed"] is False
+
+
+def test_image_strategy_v2_bundle_blocks_without_quality_evidence():
+    bundle = build_image_strategy_v2_bundle(make_product_38_context())
+
+    assert bundle["version"] == "image_strategy_v2_bundle_v1"
+    assert bundle["status"] == "BLOCKED_WAITING_FOR_QUALITY_EVIDENCE"
+    assert bundle["execution_allowed"] is False
+    assert bundle["provider_calls_allowed"] is False
+    assert bundle["real_image_read_allowed"] is False
+    assert bundle["ozon_reimport_allowed"] is False
+    assert bundle["strategy_layer"]["strategy_status"] == "INITIAL_MVP"
+    assert bundle["strategy_layer"]["full_set_generation_allowed"] is False
+    assert (
+        bundle["routing_layer"]["main_image_preferred_source"]
+        == "AI_REBUILT_FROM_REAL_PRODUCT_REFERENCE"
+    )
+    assert (
+        bundle["routing_layer"]["detail_image_preferred_source"]
+        == "LOCALIZED_1688_IMAGE"
+    )
+    assert bundle["production_layer"]["production_status"] == "PLANNED_ONLY"
+    assert (
+        bundle["production_layer"]["main_image_task_type"]
+        == "MAIN_IMAGE_REBUILD_PLAN"
+    )
+    assert bundle["production_layer"]["detail_image_tasks_count"] == 3
+    assert "CALL_OZON_API" in bundle["production_layer"]["blocked_actions"]
+    assert (
+        "CALL_IMAGE_GENERATION_PROVIDER"
+        in bundle["production_layer"]["blocked_actions"]
+    )
+    assert "READ_REAL_IMAGE_BYTES" in bundle["production_layer"]["blocked_actions"]
+    assert bundle["quality_layer"]["current_quality_status"] == "FAILED"
+    assert bundle["quality_layer"]["quality_gate_final_status"] == "BLOCKED"
+    assert bundle["evidence_layer"]["evidence_present"] is False
+    assert bundle["evidence_layer"]["quality_gate_status"] == "BLOCKED"
+    assert bundle["cost_layer"]["detail_image_generation_allowed"] is False
+    assert bundle["creative_layer"]["fixed_template"] is False
+    assert bundle["archive_layer"]["image_api_pipeline_status"] == "SUCCESS"
+    assert bundle["archive_layer"]["image_asset_quality_status"] == "FAILED"
+    assert bundle["final_decision"]["reimport_allowed"] is False
+    assert (
+        bundle["final_decision"]["reason"]
+        == "IMAGE_ASSET_FAILED_AND_QUALITY_EVIDENCE_MISSING"
+    )
+
+
+def test_image_strategy_v2_bundle_accepts_fake_evidence_but_blocks_reimport():
+    bundle = build_image_strategy_v2_bundle(
+        make_product_38_context(),
+        evidence=make_passing_quality_evidence(),
+    )
+
+    assert bundle["evidence_layer"]["evidence_present"] is True
+    assert bundle["evidence_layer"]["quality_gate_status"] == "PASSED"
+    assert (
+        bundle["final_decision"]["bundle_status"]
+        == "QUALITY_EVIDENCE_PASSED_AUTH_REQUIRED"
+    )
+    assert bundle["final_decision"]["reimport_allowed"] is False
+    assert (
+        bundle["final_decision"]["reason"]
+        == "QUALITY_EVIDENCE_PASSED_BUT_REIMPORT_REQUIRES_SEPARATE_AUTHORIZATION"
+    )
+    assert bundle["ozon_reimport_allowed"] is False

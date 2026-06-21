@@ -198,6 +198,21 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert "ozon_main_image_generation_plan" in proposal
     assert "image_execution_readiness_gate" in proposal
     assert "image_mvp_automation_readiness_summary" in proposal
+    image_strategy_bundle = proposal["image_strategy_v2_bundle"]
+    assert image_strategy_bundle["version"] == "image_strategy_v2_bundle_v1"
+    assert image_strategy_bundle["execution_allowed"] is False
+    assert image_strategy_bundle["provider_calls_allowed"] is False
+    assert image_strategy_bundle["real_image_read_allowed"] is False
+    assert image_strategy_bundle["ozon_reimport_allowed"] is False
+    assert (
+        image_strategy_bundle["archive_layer"]["image_api_pipeline_status"]
+        == "SUCCESS"
+    )
+    assert (
+        image_strategy_bundle["archive_layer"]["image_asset_quality_status"]
+        == "FAILED"
+    )
+    assert image_strategy_bundle["final_decision"]["reimport_allowed"] is False
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
     assert "image_localization_planned_only" in proposal["auto_approval_gate"]["review_reasons"]

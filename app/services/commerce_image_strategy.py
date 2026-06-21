@@ -694,6 +694,160 @@ def build_image_quality_evidence_validation(
     }
 
 
+def build_image_strategy_v2_bundle(
+    product_context: dict,
+    metrics: dict | None = None,
+    evidence: dict | None = None,
+) -> dict:
+    """Assemble Product 38 image strategy v2 into one record-only bundle."""
+    image_strategy = build_image_strategy(product_context, metrics)
+    source_router = build_image_source_router(product_context, image_strategy)
+    cost_gate = build_image_cost_gate(product_context, image_strategy)
+    performance_upgrade_gate = build_performance_upgrade_gate(metrics, image_strategy)
+    creative_profile = build_creative_variation_profile(product_context, image_strategy)
+    archive = build_product_38_image_strategy_archive(product_context)
+    production_plan = build_image_production_plan(product_context, metrics)
+    quality_contract = build_image_quality_gate_contract(product_context, production_plan)
+    evidence_validation = build_image_quality_evidence_validation(
+        product_context,
+        evidence,
+        quality_contract,
+    )
+
+    detail_tasks = production_plan["detail_image_tasks"]
+    evidence_final_decision = evidence_validation["final_decision"]
+    quality_gate_status = evidence_validation["quality_gate_status"]
+    evidence_passed = quality_gate_status == "PASSED"
+
+    if evidence_passed:
+        bundle_status = "QUALITY_EVIDENCE_PASSED_AUTH_REQUIRED"
+        final_reason = evidence_final_decision["reason"]
+        next_machine_action = "WAIT_FOR_REIMPORT_AUTHORIZATION"
+    elif evidence_validation["evidence_present"]:
+        bundle_status = "BLOCKED"
+        final_reason = evidence_final_decision["reason"]
+        next_machine_action = "WAIT_FOR_IMAGE_QUALITY_EVIDENCE"
+    else:
+        bundle_status = "BLOCKED"
+        final_reason = "IMAGE_ASSET_FAILED_AND_QUALITY_EVIDENCE_MISSING"
+        next_machine_action = "WAIT_FOR_IMAGE_QUALITY_EVIDENCE"
+
+    return {
+        "version": "image_strategy_v2_bundle_v1",
+        "status": (
+            "QUALITY_EVIDENCE_PASSED_AUTH_REQUIRED"
+            if evidence_passed
+            else "BLOCKED_WAITING_FOR_QUALITY_EVIDENCE"
+        ),
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "ozon_reimport_allowed": False,
+        "strategy_layer": {
+            "strategy_status": image_strategy["status"],
+            "full_set_generation_allowed": image_strategy[
+                "full_set_generation_allowed"
+            ],
+            "main_image_ai_allowed": image_strategy["main_image_ai_allowed"],
+            "detail_image_ai_allowed": image_strategy["detail_image_ai_allowed"],
+            "detail_image_localization_allowed": image_strategy[
+                "detail_image_localization_allowed"
+            ],
+            "primary_goal": image_strategy["primary_goal"],
+        },
+        "routing_layer": {
+            "routing_mode": source_router["routing_mode"],
+            "main_image_preferred_source": source_router["slots"]["main_image"][
+                "preferred_source"
+            ],
+            "detail_image_preferred_source": source_router["slots"][
+                "detail_image_1"
+            ]["preferred_source"],
+            "full_set_generation_allowed": source_router[
+                "full_set_generation_allowed"
+            ],
+        },
+        "production_layer": {
+            "production_plan_version": production_plan["version"],
+            "production_status": production_plan["status"],
+            "main_image_task_type": production_plan["main_image_task"][
+                "task_type"
+            ],
+            "detail_image_tasks_count": len(detail_tasks),
+            "blocked_actions": list(production_plan["blocked_actions"]),
+        },
+        "quality_layer": {
+            "quality_contract_version": quality_contract["version"],
+            "current_quality_status": quality_contract["current_quality_status"],
+            "reimport_readiness_status": quality_contract[
+                "reimport_readiness_status"
+            ],
+            "main_image_gate_status": quality_contract["main_image_quality_gate"][
+                "status"
+            ],
+            "detail_image_gate_status": quality_contract[
+                "detail_image_quality_gate"
+            ]["status"],
+            "image_set_gate_status": quality_contract["image_set_quality_gate"][
+                "status"
+            ],
+            "quality_gate_final_status": quality_contract["final_decision"][
+                "quality_gate_status"
+            ],
+        },
+        "evidence_layer": {
+            "evidence_validation_version": evidence_validation["version"],
+            "evidence_present": evidence_validation["evidence_present"],
+            "quality_gate_status": quality_gate_status,
+            "reimport_readiness_status": evidence_validation[
+                "reimport_readiness_status"
+            ],
+            "final_decision_reason": evidence_final_decision["reason"],
+        },
+        "cost_layer": {
+            "cost_tier": cost_gate["cost_tier"],
+            "paid_generation_allowed": cost_gate["paid_generation_allowed"],
+            "full_set_generation_allowed": cost_gate[
+                "full_set_generation_allowed"
+            ],
+            "main_image_generation_allowed": cost_gate[
+                "main_image_generation_allowed"
+            ],
+            "detail_image_generation_allowed": cost_gate[
+                "detail_image_generation_allowed"
+            ],
+            "max_main_image_variants": cost_gate["max_main_image_variants"],
+            "max_regeneration_rounds": cost_gate["max_regeneration_rounds"],
+        },
+        "creative_layer": {
+            "category_token": creative_profile["category_token"],
+            "visual_family": creative_profile["visual_family"],
+            "fixed_template": creative_profile["fixed_template"],
+            "style_variation_mode": creative_profile["style_variation_mode"],
+        },
+        "archive_layer": {
+            "image_api_pipeline_status": archive["image_api_pipeline_status"],
+            "image_asset_quality_status": archive["image_asset_quality_status"],
+            "failure_scope": archive["failure_scope"],
+            "next_image_action": archive["next_image_action"],
+            "do_not_reimport_until_v2_strategy_ready": archive[
+                "do_not_reimport_until_v2_strategy_ready"
+            ],
+        },
+        "performance_upgrade_gate": performance_upgrade_gate,
+        "final_decision": {
+            "bundle_status": bundle_status,
+            "quality_gate_status": quality_gate_status,
+            "reimport_allowed": False,
+            "reason": final_reason,
+            "next_machine_action": next_machine_action,
+        },
+    }
+
+
 def _validate_main_image_evidence(
     main_evidence: object,
     required_fields: list[str],

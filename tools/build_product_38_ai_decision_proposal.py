@@ -17,6 +17,7 @@ from tools.build_product_38_draft_readiness import (
     PRODUCT_ID,
     build_readiness,
 )
+from app.services.commerce_image_strategy import build_image_strategy_v2_bundle
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
@@ -1170,6 +1171,16 @@ def build_proposal(
         listing_fields_path=listing_fields_path,
     )
     description_category_id, type_id = (int(part) for part in CATEGORY_TYPE.split("/", 1))
+    image_strategy_product_context = {
+        "product_id": PRODUCT_ID,
+        "offer_id": "PLATFORM-38",
+        "ozon_product_id": 5178756010,
+        "description_category_id": description_category_id,
+        "type_id": type_id,
+        "import_status": "imported",
+        "card_exists": True,
+        "category_token": "pet_feeding",
+    }
 
     proposal = {
         "product_id": PRODUCT_ID,
@@ -1264,6 +1275,9 @@ def build_proposal(
             "attribute_draft_contains_category_type": CATEGORY_TYPE in attribute_text,
             "listing_draft_contains_category_type": CATEGORY_TYPE in listing_text,
         },
+        "image_strategy_v2_bundle": build_image_strategy_v2_bundle(
+            image_strategy_product_context
+        ),
     }
     local_sell_price_proposal = build_local_sell_price_proposal(
         {"id": PRODUCT_ID, "price_cny": 35.0, "shipping_fee": 5.0, "sell_price_rub": 0},
