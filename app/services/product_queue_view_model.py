@@ -41,6 +41,7 @@ def build_product_queue_view_model_v1(
         "db_write_allowed": False,
         "summary": _summary(items),
         "items": items,
+        "forbidden_actions": list(FORBIDDEN_ACTIONS),
         "safety_flags": _safety_flags(safety_flags),
     }
 

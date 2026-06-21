@@ -29,6 +29,7 @@ from app.services.operator_candidate_queue_reader import (
     CandidateQueueReadError,
     read_latest_candidate_queue,
 )
+from app.services.product_queue_view_model import build_product_queue_view_model_v1
 from app.services.candidate_queue_repair_planner import read_latest_candidate_repair_plan
 from app.services.low_review_moat_replacement_planner import read_latest_low_review_moat_replacement_plan
 from app.services.low_review_moat_refill_package import build_low_review_moat_refill_package
@@ -334,6 +335,17 @@ async def get_latest_candidate_queue() -> dict:
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         ) from exc
+
+
+@router.get("/candidate-queue/view-model/latest")
+async def get_product_queue_view_model_preview() -> dict:
+    """Return a stable read-only product queue view model preview.
+
+    This preview intentionally does not read persisted artifacts or trigger
+    operator acceptance generation. A later adapter can map candidate queue
+    artifacts into candidate_items after that read path is authorized.
+    """
+    return build_product_queue_view_model_v1(candidate_items=[])
 
 
 @router.get("/candidate-queue/repair-plan/latest")

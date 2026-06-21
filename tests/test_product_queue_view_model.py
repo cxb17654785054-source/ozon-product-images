@@ -13,6 +13,9 @@ def test_empty_input_returns_stable_read_only_contract():
     assert view_model["execution_allowed"] is False
     assert view_model["ozon_write_allowed"] is False
     assert view_model["db_write_allowed"] is False
+    assert "publish_to_ozon" in view_model["forbidden_actions"]
+    assert "update_stock" in view_model["forbidden_actions"]
+    assert "update_price" in view_model["forbidden_actions"]
     assert view_model["summary"] == {
         "total": 0,
         "blocked": 0,
