@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   checkCDPStatus();
   loadCandidateQueue();
   fetchProductQueueViewModel();
+  fetchCollectorReviewPreviewViewModel();
   refreshProducts();
 });
 
@@ -239,6 +240,74 @@ function renderProductQueueViewModel(viewModel) {
           </div>
         `).join('') : '<div class="listing-empty" style="padding:24px;">当前暂无只读候选商品</div>'}
       </div>
+    </div>
+  `;
+}
+
+async function fetchCollectorReviewPreviewViewModel() {
+  const panel = document.getElementById('collector-review-view-model-preview-panel');
+  if (!panel) {
+    console.info('collector-review-view-model-preview-panel not found; skipping read-only collector review render');
+    return;
+  }
+
+  panel.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载采集审核预览</div>';
+
+  try {
+    const response = await fetch('/api/collection/collector-review/view-model/preview');
+    const viewModel = await response.json();
+    if (!response.ok) {
+      const detail = viewModel.detail?.message || viewModel.detail || 'collector review view model unavailable';
+      throw new Error(detail);
+    }
+    renderCollectorReviewPreviewViewModel(viewModel);
+  } catch (error) {
+    panel.innerHTML = `<div class="listing-empty" style="padding:24px;">采集审核预览暂不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderCollectorReviewPreviewViewModel(viewModel) {
+  const panel = document.getElementById('collector-review-view-model-preview-panel');
+  if (!panel) {
+    console.info('collector-review-view-model-preview-panel not found; skipping read-only collector review render');
+    return;
+  }
+
+  const renderReadonlyJson = (title, value) => `
+    <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+      <h3>${escapeHtml(title)}</h3>
+      <pre class="listing-code" style="margin-top:10px;white-space:pre-wrap;">${escapeHtml(JSON.stringify(value ?? {}, null, 2))}</pre>
+    </div>
+  `;
+
+  panel.innerHTML = `
+    <div class="listing-section" style="margin:0;padding:0;border:0;">
+      <div class="listing-meta">
+        <span class="listing-chip">version=${escapeHtml(viewModel?.version || 'collector_review_view_model_v1')}</span>
+        <span class="listing-chip">product_id=${escapeHtml(viewModel?.product_id ?? '-')}</span>
+        <span class="listing-chip">quality_status=${escapeHtml(viewModel?.quality_status || '-')}</span>
+        <span class="listing-chip">collector_quality_score=${escapeHtml(viewModel?.collector_quality_score ?? 0)}</span>
+        <span class="listing-chip">next_action=${escapeHtml(viewModel?.next_action || '-')}</span>
+      </div>
+      <div class="listing-meta" style="margin-top:12px;">
+        <span class="listing-chip ${viewModel?.read_only === true ? 'ok' : 'fail'}">read_only=${escapeHtml(viewModel?.read_only)}</span>
+        <span class="listing-chip ${viewModel?.execution_allowed ? 'fail' : 'ok'}">execution_allowed=${escapeHtml(viewModel?.execution_allowed)}</span>
+        <span class="listing-chip ${viewModel?.ozon_write_allowed ? 'fail' : 'ok'}">ozon_write_allowed=${escapeHtml(viewModel?.ozon_write_allowed)}</span>
+        <span class="listing-chip ${viewModel?.db_write_allowed ? 'fail' : 'ok'}">db_write_allowed=${escapeHtml(viewModel?.db_write_allowed)}</span>
+        <span class="listing-chip ${viewModel?.pipeline_entry_allowed ? 'fail' : 'ok'}">pipeline_entry_allowed=${escapeHtml(viewModel?.pipeline_entry_allowed)}</span>
+      </div>
+      ${renderReadonlyJson('raw collection', viewModel?.raw_fields || {})}
+      ${renderReadonlyJson('normalized facts', viewModel?.normalized_fields || {})}
+      ${renderReadonlyJson('source evidence', viewModel?.source_evidence || [])}
+      ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
+      ${renderReadonlyJson('safety contract', {
+        read_only: viewModel?.read_only,
+        execution_allowed: viewModel?.execution_allowed,
+        ozon_write_allowed: viewModel?.ozon_write_allowed,
+        db_write_allowed: viewModel?.db_write_allowed,
+        pipeline_entry_allowed: viewModel?.pipeline_entry_allowed,
+        safety_flags: viewModel?.safety_flags || {},
+      })}
     </div>
   `;
 }

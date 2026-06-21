@@ -1,0 +1,94 @@
+# -*- coding: utf-8 -*-
+"""Static checks for the read-only collector review preview UI."""
+from __future__ import annotations
+
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+MANUAL_JS = BASE_DIR / "app" / "static" / "js" / "selection-manual.js"
+MANUAL_TEMPLATE = BASE_DIR / "app" / "templates" / "selection" / "manual.html"
+
+
+def _manual_js() -> str:
+    return MANUAL_JS.read_text(encoding="utf-8")
+
+
+def _manual_template() -> str:
+    return MANUAL_TEMPLATE.read_text(encoding="utf-8")
+
+
+def _collector_review_preview_block() -> str:
+    js = _manual_js()
+    start = js.index("async function fetchCollectorReviewPreviewViewModel")
+    end = js.index("async function loadCandidateRepairPlan")
+    return js[start:end]
+
+
+def test_selection_manual_fetches_collector_review_preview_endpoint():
+    js = _manual_js()
+    block = _collector_review_preview_block()
+
+    assert "fetchCollectorReviewPreviewViewModel();" in js
+    assert "/api/collection/collector-review/view-model/preview" in block
+    assert "async function fetchCollectorReviewPreviewViewModel" in block
+    assert "function renderCollectorReviewPreviewViewModel" in block
+    assert "collector-review-view-model-preview-panel" in block
+
+
+def test_collector_review_preview_renders_read_only_contract_sections():
+    block = _collector_review_preview_block()
+
+    assert "raw collection" in block
+    assert "normalized facts" in block
+    assert "source evidence" in block
+    assert "blockers" in block
+    assert "safety contract" in block
+    assert "read_only=" in block
+    assert "execution_allowed=" in block
+    assert "ozon_write_allowed=" in block
+    assert "db_write_allowed=" in block
+    assert "pipeline_entry_allowed=" in block
+
+
+def test_collector_review_preview_has_safe_degradation_and_error_copy():
+    block = _collector_review_preview_block()
+
+    assert "console.info" in block
+    assert "skipping read-only collector review render" in block
+    assert "采集审核预览暂不可用" in block
+    assert "catch (error)" in block
+
+
+def test_collector_review_preview_template_has_read_only_container():
+    template = _manual_template()
+
+    assert 'id="collector-review-preview-panel"' in template
+    assert 'id="collector-review-view-model-preview-panel"' in template
+    assert "collector_review_view_model_v1" in template
+    assert "read-only preview" in template
+
+
+def test_collector_review_preview_block_does_not_add_execution_controls():
+    block = _collector_review_preview_block()
+    lowered = block.lower()
+
+    assert "<button" not in lowered
+    assert "onclick=" not in lowered
+    assert "method: 'post'" not in lowered
+    assert 'method: "post"' not in lowered
+    assert "method: 'put'" not in lowered
+    assert 'method: "put"' not in lowered
+    for forbidden in (
+        "publish",
+        "submit",
+        "import",
+        "reimport",
+        "updateprice",
+        "updatestock",
+        "confirmauthorization",
+        "pipeline start",
+        "pipeline_start",
+        "startpipeline",
+    ):
+        assert forbidden not in lowered
