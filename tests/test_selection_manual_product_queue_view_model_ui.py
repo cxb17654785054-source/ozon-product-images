@@ -82,3 +82,13 @@ def test_main_workspace_does_not_expose_forbidden_primary_buttons():
 
     for forbidden_copy in ("改价", "改库存", "重新采集", "重新导入图片", "授权确认", "调试执行", "运行 pipeline"):
         assert forbidden_copy not in template
+
+
+def test_listing_actions_render_local_dry_run_job_results():
+    block = _product_queue_view_model_block()
+
+    assert "buildListingDryRunJobFromSnapshot" in block
+    assert "buildBatchListingDryRunJobFromSnapshots" in block
+    assert "image_readiness_check" in block
+    assert "payload_preview" in block
+    assert "renderListingDryRunLogs(job)" in block

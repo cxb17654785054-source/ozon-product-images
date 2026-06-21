@@ -188,30 +188,222 @@ function updateListingOperatorItem(index, status) {
   updateListingOperatorOverview();
 }
 
+const LISTING_DRY_RUN_PASS_VALUES = new Set(['passed', 'ready', 'completed', 'ok', 'valid', 'available']);
+const LISTING_DRY_RUN_BLOCK_VALUES = new Set(['blocked', 'failed', 'missing', 'invalid', 'not_ready', 'error']);
+
+function listingDryRunStamp(message) {
+  const stamp = new Date().toTimeString().slice(0, 8);
+  return `[${stamp}] ${message}`;
+}
+
+function listingDryRunText(value) {
+  if (value === undefined || value === null) return '';
+  if (Array.isArray(value) || typeof value === 'object') return '';
+  return String(value).trim();
+}
+
+function listingDryRunFirstText(snapshot, keys) {
+  for (const key of keys) {
+    const value = listingDryRunText(snapshot?.[key]);
+    if (value) return value;
+  }
+  return '';
+}
+
+function listingDryRunNormalize(value) {
+  return listingDryRunText(value).toLowerCase().replace(/-/g, '_');
+}
+
+function listingDryRunPositiveNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0;
+}
+
+function listingDryRunStep(code, label, status, message) {
+  return { code, label, status, message };
+}
+
+function listingDryRunSafetyFlags() {
+  return {
+    ozon_api_called: false,
+    db_write: false,
+    provider_called: false,
+    image_generation_called: false,
+    stock_write: false,
+    payload_sent: false,
+  };
+}
+
+function listingDryRunImageCandidates(snapshot, readiness) {
+  for (const key of ['candidates', 'images', 'selected_images', 'image_candidates']) {
+    const value = readiness?.[key] ?? snapshot?.[key];
+    if (Array.isArray(value) && value.length) return value;
+  }
+  return [];
+}
+
+function listingDryRunPrimaryImage(snapshot, readiness, candidates) {
+  for (const key of ['primary_image', 'main_image', 'cover_image']) {
+    const value = readiness?.[key] ?? snapshot?.[key];
+    if (value) return value;
+  }
+  return candidates.find((candidate) => (
+    candidate && typeof candidate === 'object' &&
+    (candidate.is_primary || candidate.primary || candidate.role === 'main')
+  )) || null;
+}
+
+function buildListingDryRunJobFromSnapshot(productSnapshot) {
+  const snapshot = productSnapshot || {};
+  const productId = listingDryRunFirstText(snapshot, ['product_id', 'id', 'sku']) || 'UNKNOWN';
+  const offerId = listingDryRunFirstText(snapshot, ['offer_id', 'offerId', 'sku']) || productId;
+  const title = listingDryRunFirstText(snapshot, ['title', 'name', 'display_title']);
+  const description = listingDryRunFirstText(snapshot, ['description', 'rich_description', 'description_text']);
+  const category = listingDryRunFirstText(snapshot, ['category_id', 'category', 'ozon_category_id']);
+  const attributes = snapshot.attributes || snapshot.attribute_values || {};
+  const price = snapshot.price || snapshot.target_price || snapshot.ozon_price;
+  const weight = snapshot.weight_g || snapshot.weight || snapshot.package_weight_g;
+  const readiness = snapshot.image_readiness && typeof snapshot.image_readiness === 'object' ? snapshot.image_readiness : {};
+  const imageStatus = listingDryRunNormalize(readiness.status || snapshot.image_status);
+  const imageCandidates = listingDryRunImageCandidates(snapshot, readiness);
+  const primaryImage = listingDryRunPrimaryImage(snapshot, readiness, imageCandidates);
+  const steps = [];
+
+  const missingFacts = [];
+  if (!productId || productId === 'UNKNOWN') missingFacts.push('product_id');
+  if (!title) missingFacts.push('title');
+  steps.push(missingFacts.length
+    ? listingDryRunStep('basic_facts_check', '检查商品基础信息', 'blocked', `缺少 ${missingFacts.join(', ')}。`)
+    : listingDryRunStep('basic_facts_check', '检查商品基础信息', 'passed', '商品基础信息已满足本地 dry-run。'));
+
+  steps.push(category && Object.keys(attributes).length
+    ? listingDryRunStep('category_attributes_check', '检查类目/属性', 'passed', '类目和属性快照已存在。')
+    : listingDryRunStep('category_attributes_check', '检查类目/属性', 'blocked', '缺少类目或属性快照。'));
+
+  const missingText = [];
+  if (!title) missingText.push('title');
+  if (!description) missingText.push('description');
+  steps.push(missingText.length
+    ? listingDryRunStep('title_description_check', '检查标题/描述', 'blocked', `缺少 ${missingText.join(', ')}。`)
+    : listingDryRunStep('title_description_check', '检查标题/描述', 'passed', '标题和描述已满足本地 dry-run。'));
+
+  steps.push(listingDryRunPositiveNumber(price) && listingDryRunPositiveNumber(weight)
+    ? listingDryRunStep('price_weight_check', '检查价格/重量', 'passed', '价格和重量已满足本地 dry-run。')
+    : listingDryRunStep('price_weight_check', '检查价格/重量', 'blocked', '缺少有效价格或重量。'));
+
+  let imageStep = listingDryRunStep('image_readiness_check', '检查图片就绪状态', 'passed', 'image readiness passed（图片就绪检查通过）。');
+  if (LISTING_DRY_RUN_BLOCK_VALUES.has(imageStatus)) {
+    imageStep = listingDryRunStep('image_readiness_check', '检查图片就绪状态', 'blocked', 'image readiness 为阻断状态。');
+  } else if (!imageCandidates.length) {
+    imageStep = listingDryRunStep('image_readiness_check', '检查图片就绪状态', 'blocked', '缺少图片候选。');
+  } else if (!primaryImage) {
+    imageStep = listingDryRunStep('image_readiness_check', '检查图片就绪状态', 'blocked', '缺少主图。');
+  } else if (imageStatus && !LISTING_DRY_RUN_PASS_VALUES.has(imageStatus)) {
+    imageStep = listingDryRunStep('image_readiness_check', '检查图片就绪状态', 'blocked', 'image readiness 未通过。');
+  }
+  steps.push(imageStep);
+
+  const blocked = steps.some((step) => step.status === 'blocked');
+  const payload_preview = blocked ? {} : {
+    product_id: productId,
+    offer_id: offerId,
+    title,
+    description,
+    category_id: category,
+    attributes,
+    price,
+    weight_g: weight,
+    images: { primary_image: primaryImage, candidates: imageCandidates },
+  };
+  steps.push(blocked
+    ? listingDryRunStep('payload_preview', '生成 Ozon payload 预览', 'blocked', '存在阻断项，仅保留本地检查结果，未生成可发布 payload。')
+    : listingDryRunStep('payload_preview', '生成 Ozon payload 预览', 'passed', '仅生成本地请求体预览，未发送 Ozon API。'));
+
+  const status = blocked ? 'blocked' : 'completed';
+  const logs = [
+    listingDryRunStamp(`准备上架商品 ${productId}`),
+    listingDryRunStamp('当前模式：dry-run（空跑），不会调用 Ozon 写接口'),
+    ...steps.flatMap((step) => [listingDryRunStamp(step.label), listingDryRunStamp(step.message)]),
+    listingDryRunStamp(status === 'completed'
+      ? `商品 ${productId} dry-run completed（空跑完成）`
+      : `商品 ${productId} blocked（已阻断）`),
+  ];
+
+  return {
+    version: 'listing_operator_dry_run_job_v1',
+    mode: 'dry_run',
+    ozon_api_allowed: false,
+    would_publish: false,
+    would_update_price: false,
+    would_update_stock: false,
+    product_id: productId,
+    offer_id: offerId,
+    status,
+    steps,
+    payload_preview,
+    logs,
+    safety: listingDryRunSafetyFlags(),
+  };
+}
+
+function buildBatchListingDryRunJobFromSnapshots(productSnapshots) {
+  const items = (productSnapshots || []).map((snapshot) => buildListingDryRunJobFromSnapshot(snapshot));
+  const completed = items.filter((item) => item.status === 'completed').length;
+  const blocked = items.filter((item) => item.status === 'blocked').length;
+  const logs = [listingDryRunStamp('开始批量上架 dry-run（空跑）')];
+  items.forEach((item) => {
+    logs.push(listingDryRunStamp(`逐个处理商品 ${item.product_id}`));
+    logs.push(...item.logs);
+    if (item.status === 'blocked') {
+      logs.push(listingDryRunStamp(`商品 ${item.product_id} blocked（阻断），跳过真实发布`));
+    }
+  });
+  logs.push(listingDryRunStamp(`批量结果：completed=${completed}，blocked=${blocked}，未调用 Ozon 写接口`));
+  return {
+    version: 'batch_listing_operator_dry_run_job_v1',
+    mode: 'dry_run',
+    total: items.length,
+    completed,
+    blocked,
+    items,
+    logs,
+    safety: listingDryRunSafetyFlags(),
+  };
+}
+
+function renderListingDryRunLogs(job) {
+  const log = document.getElementById('listing-run-log');
+  if (!log) return;
+  const lines = Array.isArray(job?.logs) ? job.logs : [];
+  log.textContent = '';
+  lines.forEach((line) => {
+    log.textContent += `${log.textContent ? '\n' : ''}${line}`;
+  });
+  log.scrollTop = log.scrollHeight;
+}
+
 function listingRunSingle(index) {
   const item = listingOperatorItems[index];
   if (!item) return;
-  if (item.status !== '可上架') {
-    appendListingRunLog(`跳过商品 ${item.productId}：blocked（已阻断）`);
-    return;
-  }
-  updateListingOperatorItem(index, '上架中');
-  appendListingRunLog(`准备上架商品 ${item.productId}`);
-  appendListingRunLog('检查商品基础信息');
-  appendListingRunLog('检查标题、价格、重量、类目、属性');
-  appendListingRunLog('当前模式：dry-run（空跑），不会调用 Ozon 写接口');
-  updateListingOperatorItem(index, '已完成');
-  appendListingRunLog(`商品 ${item.productId} dry-run completed（空跑完成）`);
+  updateListingOperatorItem(index, formatActionLabel('listing'));
+  const job = buildListingDryRunJobFromSnapshot(item.raw || {});
+  renderListingDryRunLogs(job);
+  updateListingOperatorItem(index, job.status === 'completed' ? formatActionLabel('done') : formatActionLabel('failed'));
 }
 
 function listingRunBatch() {
-  const readyIndexes = listingOperatorItems
+  const readyStatus = formatActionLabel('ready_for_listing');
+  const blockedStatus = formatActionLabel('blocked');
+  const readyEntries = listingOperatorItems
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.status === '可上架');
-  const blockedCount = listingOperatorItems.filter((item) => item.status === '不可上架').length;
-  appendListingRunLog(`批量上架：选中 ${readyIndexes.length} 个可上架商品，跳过 ${blockedCount} 个 blocked（已阻断）商品`);
-  readyIndexes.forEach(({ index }) => listingRunSingle(index));
-  appendListingRunLog(`批量结果：dry-run completed（空跑完成）${readyIndexes.length} 个，blocked（已阻断）${blockedCount} 个`);
+    .filter(({ item }) => item.status === readyStatus);
+  const blockedCount = listingOperatorItems.filter((item) => item.status === blockedStatus).length;
+  const job = buildBatchListingDryRunJobFromSnapshots(readyEntries.map(({ item }) => item.raw || {}));
+  job.logs.push(listingDryRunStamp(`已跳过 ${blockedCount} 个 blocked（已阻断）商品`));
+  renderListingDryRunLogs(job);
+  readyEntries.forEach(({ index }, itemIndex) => {
+    updateListingOperatorItem(index, job.items[itemIndex]?.status === 'completed' ? formatActionLabel('done') : formatActionLabel('failed'));
+  });
 }
 
 async function fetchCollectorReviewPreviewViewModel() {
