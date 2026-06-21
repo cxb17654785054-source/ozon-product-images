@@ -15,6 +15,15 @@ from app.services.listing_real_test_request_package import (
     build_listing_payload_preview_v1,
     build_single_item_real_test_request_package_v1,
 )
+from app.services.listing_real_test_authorization_gate import (
+    build_allowed_api_manifest_v1,
+    build_failure_stop_policy_v1,
+    build_image_import_authorization_gate_v1,
+    build_operator_final_real_test_checklist_v1,
+    build_payload_freeze_audit_v1,
+    build_real_test_authorization_gate_v1,
+    build_response_recording_contract_v1,
+)
 
 
 PASS_VALUES = {"passed", "ready", "completed", "ok", "valid", "available"}
@@ -61,6 +70,17 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
     listing_payload_preview_v1 = build_listing_payload_preview_v1(product)
     real_test_request_package = build_single_item_real_test_request_package_v1(product)
     image_real_test_readiness = build_image_real_test_readiness_v1(listing_payload_preview_v1)
+    real_test_authorization_gate = build_real_test_authorization_gate_v1(
+        real_test_request_package,
+        listing_payload_preview_v1,
+        image_real_test_readiness,
+    )
+    allowed_api_manifest = build_allowed_api_manifest_v1()
+    payload_freeze_audit = build_payload_freeze_audit_v1(listing_payload_preview_v1)
+    image_import_authorization_gate = build_image_import_authorization_gate_v1(image_real_test_readiness)
+    response_recording_contract = build_response_recording_contract_v1()
+    failure_stop_policy = build_failure_stop_policy_v1()
+    operator_final_checklist = build_operator_final_real_test_checklist_v1()
     return {
         "version": "listing_operator_dry_run_job_v1",
         "mode": "dry_run",
@@ -76,6 +96,13 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
         "listing_payload_preview_v1": listing_payload_preview_v1,
         "real_test_request_package": real_test_request_package,
         "image_real_test_readiness": image_real_test_readiness,
+        "real_test_authorization_gate": real_test_authorization_gate,
+        "allowed_api_manifest": allowed_api_manifest,
+        "payload_freeze_audit": payload_freeze_audit,
+        "image_import_authorization_gate": image_import_authorization_gate,
+        "response_recording_contract": response_recording_contract,
+        "failure_stop_policy": failure_stop_policy,
+        "operator_final_checklist": operator_final_checklist,
         "logs": _build_logs(product_id, steps, status),
         "safety": _safety_flags(),
     }

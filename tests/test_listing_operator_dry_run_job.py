@@ -47,6 +47,14 @@ def test_single_listing_dry_run_completed_with_payload_preview_and_safety_flags(
     assert job["real_test_request_package"]["real_test_allowed"] is False
     assert job["image_real_test_readiness"]["version"] == "image_real_test_readiness_v1"
     assert job["image_real_test_readiness"]["real_image_import_allowed"] is False
+    assert job["real_test_authorization_gate"]["version"] == "real_test_authorization_gate_v1"
+    assert job["real_test_authorization_gate"]["execution_allowed"] is False
+    assert job["allowed_api_manifest"]["version"] == "allowed_api_manifest_v1"
+    assert job["payload_freeze_audit"]["version"] == "payload_freeze_audit_v1"
+    assert job["image_import_authorization_gate"]["image_import_allowed"] is False
+    assert job["response_recording_contract"]["version"] == "real_test_response_recording_contract_v1"
+    assert job["failure_stop_policy"]["stop_on_first_failure"] is True
+    assert job["operator_final_checklist"]["version"] == "operator_final_real_test_checklist_v1"
     assert "dry-run completed" in "\n".join(job["logs"])
     assert "image readiness passed" in "\n".join(job["logs"])
     assert all(value is False for value in job["safety"].values())
