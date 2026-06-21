@@ -672,6 +672,28 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert production_module["execution_guard"]["provider_calls_allowed"] is False
     assert "reimport_ozon_images" in production_module["blocked_actions"]
     assert "call_image_generation_provider" in production_module["blocked_actions"]
+    task_plan = proposal["image_production_task_plan_v1"]
+    assert task_plan["version"] == "image_production_task_plan_v1"
+    assert task_plan["status"] == "CONTRACT_ONLY"
+    assert task_plan["execution_allowed"] is False
+    assert "main_image" in task_plan["tasks"]
+    assert "detail_image_1" in task_plan["tasks"]
+    assert "detail_image_2" in task_plan["tasks"]
+    assert "detail_image_3" in task_plan["tasks"]
+    assert task_plan["summary"]["total_tasks"] == 4
+    assert task_plan["summary"]["ai_tasks_count"] == 1
+    assert task_plan["summary"]["localization_tasks_count"] == 3
+    assert task_plan["summary"]["provider_calls_allowed"] is False
+    assert task_plan["summary"]["ozon_reimport_allowed"] is False
+    main_task = task_plan["tasks"]["main_image"]
+    assert main_task["ai_allowed"] is True
+    assert main_task["execution_allowed"] is False
+    for slot_name in ("detail_image_1", "detail_image_2", "detail_image_3"):
+        detail_task = task_plan["tasks"][slot_name]
+        assert detail_task["ai_allowed"] is False
+        assert detail_task["localization_allowed"] is True
+    assert task_plan["execution_guard"]["provider_calls_allowed"] is False
+    assert task_plan["execution_guard"]["ozon_reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

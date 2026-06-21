@@ -27,6 +27,7 @@ from app.services.commerce_image_strategy import (
     build_image_strategy_v2_bundle,
 )
 from app.services.image_production_module import build_image_production_module_v1
+from app.services.image_production_tasks import build_image_production_task_plan_v1
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
@@ -1320,6 +1321,10 @@ def build_proposal(
     )
     proposal["image_production_module_v1"] = build_image_production_module_v1(
         product_context=image_strategy_product_context,
+    )
+    proposal["image_production_task_plan_v1"] = build_image_production_task_plan_v1(
+        product_context=image_strategy_product_context,
+        source_manifest=None,
     )
     local_sell_price_proposal = build_local_sell_price_proposal(
         {"id": PRODUCT_ID, "price_cny": 35.0, "shipping_fee": 5.0, "sell_price_rub": 0},
