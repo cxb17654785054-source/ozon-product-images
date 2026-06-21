@@ -3,6 +3,7 @@ let listingOperatorItems = [];
 document.addEventListener('DOMContentLoaded', () => {
   fetchProductQueueViewModel();
   fetchCollectorReviewPreviewViewModel();
+  fetchRealTestOperatorAcceptanceExportPreview();
 });
 
 function escapeHtml(value) {
@@ -451,6 +452,97 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
         'source evidence': viewModel?.source_evidence || {},
       }, null, 2))}</pre>
     </details>
+  `;
+}
+
+async function fetchRealTestOperatorAcceptanceExportPreview() {
+  const panel = document.getElementById('real-test-operator-acceptance-export-panel');
+  if (!panel) {
+    console.info('real-test-operator-acceptance-export-panel not found; skipping read-only acceptance export render');
+    return;
+  }
+
+  panel.innerHTML = '<div class="operator-empty">正在加载真实测试验收包预览</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/real-test/operator-acceptance/export-preview', {
+      method: 'GET',
+    });
+    const viewModel = await response.json();
+    if (!response.ok) {
+      const detail = viewModel.detail?.message || viewModel.detail || 'operator acceptance export preview unavailable';
+      throw new Error(detail);
+    }
+    renderRealTestOperatorAcceptanceExportPreview(viewModel);
+  } catch (error) {
+    panel.innerHTML = `<div class="operator-empty">真实测试验收包预览暂不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderRealTestOperatorAcceptanceExportPreview(viewModel) {
+  const panel = document.getElementById('real-test-operator-acceptance-export-panel');
+  if (!panel) {
+    console.info('real-test-operator-acceptance-export-panel not found; skipping read-only acceptance export render');
+    return;
+  }
+
+  const summary = viewModel?.operator_acceptance_summary || {};
+  const finalDecision = viewModel?.final_decision || {};
+  const manifest = viewModel?.export_manifest || {};
+  const checklist = Array.isArray(viewModel?.checklist) ? viewModel.checklist : [];
+  const safety = viewModel?.sections?.safety || {};
+  const blockers = Array.isArray(summary.blocking_sections) ? summary.blocking_sections : [];
+  const warnings = Array.isArray(summary.warning_sections) ? summary.warning_sections : [];
+
+  panel.innerHTML = `
+    <div class="operator-products">
+      <article class="operator-card">
+        <div class="operator-card-main">
+          <div>
+            <div class="operator-name">真实测试验收包预览</div>
+            <div class="operator-id">version: ${escapeHtml(viewModel?.version || '')}</div>
+            <div class="operator-id">mode: ${escapeHtml(viewModel?.mode || '')}</div>
+          </div>
+          <span class="operator-status blocked">只读 / record-only</span>
+        </div>
+        <div class="operator-issue"><strong>final_decision：</strong>${escapeHtml(finalDecision.status || '')}</div>
+        <div class="operator-issue"><strong>real_test_authorization_allowed：</strong>${escapeHtml(finalDecision.real_test_authorization_allowed)}</div>
+        <div class="operator-issue"><strong>product_id：</strong>${escapeHtml(summary.product_id || '')}</div>
+        <div class="operator-issue"><strong>offer_id：</strong>${escapeHtml(summary.offer_id || '')}</div>
+      </article>
+      <article class="operator-card">
+        <div class="operator-name">检查清单 / checklist</div>
+        ${checklist.length ? checklist.map((item) => `
+          <div class="operator-issue">
+            <strong>${escapeHtml(item.id)}：</strong>${escapeHtml(item.status)} / required=${escapeHtml(item.required)}
+          </div>
+        `).join('') : '<div class="operator-empty">checklist empty</div>'}
+      </article>
+      <article class="operator-card">
+        <div class="operator-name">安全标记 / safety flags</div>
+        <div class="operator-issue">execution_allowed=${escapeHtml(viewModel?.execution_allowed)}</div>
+        <div class="operator-issue">ozon_api_allowed=${escapeHtml(viewModel?.ozon_api_allowed)}</div>
+        <div class="operator-issue">would_publish=${escapeHtml(viewModel?.would_publish)}</div>
+        <div class="operator-issue">would_import_images=${escapeHtml(viewModel?.would_import_images)}</div>
+        <div class="operator-issue">would_update_price=${escapeHtml(viewModel?.would_update_price)}</div>
+        <div class="operator-issue">would_update_stock=${escapeHtml(viewModel?.would_update_stock)}</div>
+        <details class="operator-product-details">
+          <summary>查看安全详情</summary>
+          <pre class="operator-code">${escapeHtml(JSON.stringify(safety, null, 2))}</pre>
+        </details>
+      </article>
+      <article class="operator-card">
+        <div class="operator-name">导出清单 / export_manifest</div>
+        <div class="operator-issue">record_only=${escapeHtml(manifest.record_only)}</div>
+        <div class="operator-issue">files_created=${escapeHtml(JSON.stringify(manifest.files_created || []))}</div>
+        <div class="operator-issue">files_would_be_created=${escapeHtml(JSON.stringify(manifest.files_would_be_created || []))}</div>
+      </article>
+      <article class="operator-card">
+        <div class="operator-name">阻断 / 警告</div>
+        <div class="operator-issue">blockers=${escapeHtml(JSON.stringify(blockers))}</div>
+        <div class="operator-issue">warnings=${escapeHtml(JSON.stringify(warnings))}</div>
+      </article>
+    </div>
   `;
 }
 

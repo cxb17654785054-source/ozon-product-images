@@ -30,6 +30,9 @@ from app.services.operator_candidate_queue_reader import (
     read_latest_candidate_queue,
 )
 from app.services.product_queue_view_model import build_product_queue_view_model_v1
+from app.services.listing_operator_dry_run_job import build_listing_dry_run_job
+from app.services.listing_real_test_authorization_gate import build_real_test_authorization_gate_v1
+from app.services.real_test_operator_acceptance_export import build_real_test_operator_acceptance_export_v1
 from app.services.candidate_queue_repair_planner import read_latest_candidate_repair_plan
 from app.services.low_review_moat_replacement_planner import read_latest_low_review_moat_replacement_plan
 from app.services.low_review_moat_refill_package import build_low_review_moat_refill_package
@@ -346,6 +349,48 @@ async def get_product_queue_view_model_preview() -> dict:
     artifacts into candidate_items after that read path is authorized.
     """
     return build_product_queue_view_model_v1(candidate_items=[])
+
+
+def _build_real_test_operator_acceptance_export_preview_job() -> dict:
+    snapshot = {
+        "product_id": "PREVIEW-REAL-TEST",
+        "offer_id": "PREVIEW-REAL-TEST",
+        "title": "Operator acceptance preview item",
+        "description": "Local record-only preview for operator acceptance review.",
+        "category_id": "preview-category",
+        "type_id": "preview-type",
+        "attributes": {"preview": "record_only"},
+        "price": 100,
+        "weight_g": 100,
+        "dimensions": {"length": 10, "width": 10, "height": 10},
+        "image_readiness": {
+            "status": "ready",
+            "primary_image": {"url": "https://example.test/preview-main.jpg", "role": "main"},
+            "candidates": [{"url": "https://example.test/preview-main.jpg", "role": "main"}],
+        },
+    }
+    job = build_listing_dry_run_job(snapshot)
+    job["real_test_authorization_gate"] = build_real_test_authorization_gate_v1(
+        job["real_test_request_package"],
+        job["listing_payload_preview_v1"],
+        job["image_real_test_readiness"],
+        operator_authorization=True,
+    )
+    job["operator_review_package"]["authorization_review"]["gate_status"] = "READY_FOR_MANUAL_REVIEW_ONLY"
+    job["operator_review_package"]["authorization_review"]["authorization_status"] = "AUTHORIZATION_RECORDED_ONLY"
+    return job
+
+
+@router.get("/real-test/operator-acceptance/export-preview")
+async def get_real_test_operator_acceptance_export_preview() -> dict:
+    """Return a local record-only operator acceptance export preview.
+
+    The preview is assembled in memory only. It does not read persisted
+    artifacts, write files, write DB state, or call Ozon/provider services.
+    """
+    return build_real_test_operator_acceptance_export_v1(
+        _build_real_test_operator_acceptance_export_preview_job()
+    )
 
 
 @router.get("/candidate-queue/repair-plan/latest")

@@ -21,7 +21,7 @@ def _manual_template() -> str:
 def _collector_review_preview_block() -> str:
     js = _manual_js()
     start = js.index("async function fetchCollectorReviewPreviewViewModel")
-    end = js.index("async function loadCandidateRepairPlan")
+    end = js.index("async function fetchRealTestOperatorAcceptanceExportPreview")
     return js[start:end]
 
 
