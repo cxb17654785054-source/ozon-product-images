@@ -646,6 +646,13 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert auth_gate["ozon_reimport_allowed"] is False
     assert auth_gate["authorization_matrix"]["ozon_image_reimport"]["status"] == "BLOCKED"
     assert auth_gate["final_decision"]["reimport_allowed"] is False
+    auth_request = proposal["image_real_execution_authorization_request_package_v1"]
+    assert auth_request["version"] == "image_real_execution_authorization_request_package_v1"
+    assert auth_request["status"] == "REQUEST_PACKAGE_ONLY"
+    assert auth_request["recommended_authorization_sequence"]["stage_1_real_image_read"]["stage_status"] == "RECOMMENDED_FIRST_REQUEST"
+    assert auth_request["recommended_authorization_sequence"]["stage_2_detail_localization_processing"]["stage_status"] == "WAIT_UNTIL_STAGE_1_EVIDENCE"
+    assert auth_request["recommended_authorization_sequence"]["stage_3_main_image_generation"]["stage_status"] == "WAIT_UNTIL_ASSET_REVIEW"
+    assert auth_request["final_decision"]["reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

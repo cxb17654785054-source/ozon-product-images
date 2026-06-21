@@ -2081,3 +2081,199 @@ def build_image_real_execution_authorization_gate_v1(
             ),
         },
     }
+
+
+IMAGE_AUTHORIZATION_REQUEST_PACKAGE_BLOCKED_ACTIONS = [
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "GRANT_AUTHORIZATION_FROM_REQUEST_PACKAGE",
+    "GRANT_BLANKET_IMAGE_AUTHORIZATION",
+    "REQUEST_REIMPORT_BEFORE_REAL_QUALITY_EVIDENCE",
+    "TOUCH_PRICE_STOCK_ATTRIBUTES",
+]
+
+
+def build_image_real_execution_authorization_request_package_v1(
+    product_context: dict,
+    authorization_gate: dict | None = None,
+) -> dict:
+    """Build authorization request package for real image pipeline execution.
+
+    This function creates a request package for user review. It does NOT grant
+    any authorization. All actions remain BLOCKED until explicit user approval.
+    """
+    if authorization_gate is None:
+        authorization_gate = build_image_real_execution_authorization_gate_v1(
+            product_context
+        )
+
+    return {
+        "version": "image_real_execution_authorization_request_package_v1",
+        "status": "REQUEST_PACKAGE_ONLY",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "authorization_granted": False,
+        "request_scope": {
+            "request_layer": "IMAGE_REAL_EXECUTION_AUTHORIZATION_REQUEST",
+            "depends_on": "image_real_execution_authorization_gate_v1",
+            "authorization_gate_status": authorization_gate.get(
+                "final_decision", {}
+            ).get("authorization_gate_status", "BLOCKED"),
+            "separate_authorization_required_per_action": True,
+            "blanket_authorization_allowed": False,
+            "request_package_does_not_grant_authorization": True,
+            "real_execution_requires_explicit_user_token": True,
+            "reimport_requires_separate_final_authorization": True,
+        },
+        "recommended_authorization_sequence": {
+            "stage_1_real_image_read": {
+                "stage_status": "RECOMMENDED_FIRST_REQUEST",
+                "requested_actions": ["real_image_read"],
+                "required_tokens": ["AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ"],
+                "purpose": (
+                    "允许系统读取/检查 Product 38 现有图片资产，"
+                    "为后续真实 OCR/本地化/主图重建准备"
+                ),
+                "grants_execution": False,
+                "grants_provider_calls": False,
+                "grants_reimport": False,
+            },
+            "stage_2_detail_localization_processing": {
+                "stage_status": "WAIT_UNTIL_STAGE_1_EVIDENCE",
+                "requested_actions": [
+                    "ocr_text_detection",
+                    "translation_provider",
+                    "text_removal_inpainting",
+                    "russian_relayout_render",
+                    "export_real_files",
+                ],
+                "required_tokens": [
+                    "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION",
+                    "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER",
+                    "AUTHORIZE_PRODUCT_38_TEXT_REMOVAL_INPAINTING",
+                    "AUTHORIZE_PRODUCT_38_RENDER_EXPORT",
+                ],
+                "grants_reimport": False,
+            },
+            "stage_3_main_image_generation": {
+                "stage_status": "WAIT_UNTIL_ASSET_REVIEW",
+                "requested_actions": ["main_image_generation_provider"],
+                "required_tokens": ["AUTHORIZE_PRODUCT_38_MAIN_IMAGE_GENERATION"],
+                "paid_generation_expected": True,
+                "full_set_generation_allowed": False,
+                "max_variants": 2,
+                "grants_reimport": False,
+            },
+            "stage_4_mark_real_quality_evidence": {
+                "stage_status": "WAIT_UNTIL_REAL_PIPELINE_OUTPUT_EXISTS",
+                "requested_actions": ["quality_evidence_mark_real"],
+                "required_tokens": ["AUTHORIZE_PRODUCT_38_MARK_REAL_QUALITY_EVIDENCE"],
+                "grants_reimport": False,
+            },
+            "stage_5_ozon_image_reimport": {
+                "stage_status": "WAIT_UNTIL_REAL_QUALITY_EVIDENCE_PASSED",
+                "requested_actions": ["ozon_image_reimport"],
+                "required_tokens": ["AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT"],
+                "requires_passed_real_quality_evidence": True,
+                "grants_price_stock_attribute_changes": False,
+            },
+        },
+        "next_recommended_request": {
+            "recommended_action": "REQUEST_REAL_IMAGE_READ_ONLY",
+            "recommended_token": "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ",
+            "reason": (
+                "NEED_REAL_ASSET_REVIEW_BEFORE_PROVIDER_OR_REIMPORT_AUTHORIZATION"
+            ),
+            "do_not_request_provider_or_reimport_yet": True,
+        },
+        "token_catalog": {
+            "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ": {
+                "action": "real_image_read",
+                "scope": "Read Product 38 existing image assets",
+                "risk_level": "LOW",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION": {
+                "action": "ocr_text_detection",
+                "scope": "Detect Chinese text in 1688 source images",
+                "risk_level": "MEDIUM",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER": {
+                "action": "translation_provider",
+                "scope": "Translate Chinese to Russian",
+                "risk_level": "MEDIUM",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_TEXT_REMOVAL_INPAINTING": {
+                "action": "text_removal_inpainting",
+                "scope": "Remove/cover Chinese text in images",
+                "risk_level": "MEDIUM",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_RENDER_EXPORT": {
+                "action": "russian_relayout_render",
+                "scope": "Render Russian text layout and export",
+                "risk_level": "MEDIUM",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_MAIN_IMAGE_GENERATION": {
+                "action": "main_image_generation_provider",
+                "scope": "Generate main image with AI provider",
+                "risk_level": "MEDIUM",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_MARK_REAL_QUALITY_EVIDENCE": {
+                "action": "quality_evidence_mark_real",
+                "scope": "Mark real quality evidence as passed",
+                "risk_level": "HIGH",
+                "grants_reimport": False,
+            },
+            "AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT": {
+                "action": "ozon_image_reimport",
+                "scope": "Reimport images to Ozon",
+                "risk_level": "HIGH",
+                "grants_reimport": True,
+            },
+        },
+        "approval_input_schema": {
+            "required_fields": [
+                "product_id",
+                "offer_id",
+                "approved_actions",
+                "approval_tokens",
+                "explicit_user_confirmation",
+            ],
+            "example_minimal_stage_1_approval": {
+                "product_id": 38,
+                "offer_id": "PLATFORM-38",
+                "approved_actions": ["real_image_read"],
+                "approval_tokens": ["AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ"],
+                "explicit_user_confirmation": True,
+            },
+        },
+        "blocked_actions": list(IMAGE_AUTHORIZATION_REQUEST_PACKAGE_BLOCKED_ACTIONS),
+        "final_decision": {
+            "request_package_status": "READY_FOR_USER_REVIEW",
+            "authorization_granted": False,
+            "real_execution_allowed": False,
+            "provider_calls_allowed": False,
+            "real_image_read_allowed": False,
+            "export_allowed": False,
+            "reimport_allowed": False,
+            "reason": "AUTHORIZATION_REQUEST_PACKAGE_CREATED_BUT_NOT_APPROVED",
+            "next_machine_action": "WAIT_FOR_USER_TO_APPROVE_EXPLICIT_ACTION_TOKEN",
+        },
+    }

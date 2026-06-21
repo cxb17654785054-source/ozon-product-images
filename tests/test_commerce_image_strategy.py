@@ -9,6 +9,7 @@ from app.services.commerce_image_strategy import (
     build_image_quality_evidence_validation,
     build_image_quality_gate_contract,
     build_image_real_execution_authorization_gate_v1,
+    build_image_real_execution_authorization_request_package_v1,
     build_image_source_router,
     build_image_strategy,
     build_image_strategy_v2_bundle,
@@ -1257,3 +1258,142 @@ def test_authorization_gate_token_requirements_defined():
     assert tokens["ocr_token"] == "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION"
     assert tokens["translation_token"] == "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER"
     assert tokens["ozon_reimport_token"] == "AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT"
+
+
+def test_authorization_request_package_default_blocks_all():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+
+    assert package["version"] == "image_real_execution_authorization_request_package_v1"
+    assert package["status"] == "REQUEST_PACKAGE_ONLY"
+    assert package["execution_allowed"] is False
+    assert package["provider_calls_allowed"] is False
+    assert package["real_image_read_allowed"] is False
+    assert package["export_allowed"] is False
+    assert package["ozon_reimport_allowed"] is False
+    assert package["authorization_granted"] is False
+
+
+def test_request_package_scope_does_not_grant_authorization():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    scope = package["request_scope"]
+
+    assert scope["depends_on"] == "image_real_execution_authorization_gate_v1"
+    assert scope["request_package_does_not_grant_authorization"] is True
+    assert scope["blanket_authorization_allowed"] is False
+    assert scope["separate_authorization_required_per_action"] is True
+
+
+def test_request_package_recommended_sequence_stages():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    sequence = package["recommended_authorization_sequence"]
+
+    stage1 = sequence["stage_1_real_image_read"]
+    assert stage1["stage_status"] == "RECOMMENDED_FIRST_REQUEST"
+    assert "real_image_read" in stage1["requested_actions"]
+    assert stage1["grants_reimport"] is False
+
+    stage2 = sequence["stage_2_detail_localization_processing"]
+    assert stage2["grants_reimport"] is False
+    assert "ocr_text_detection" in stage2["requested_actions"]
+
+    stage3 = sequence["stage_3_main_image_generation"]
+    assert stage3["full_set_generation_allowed"] is False
+    assert stage3["max_variants"] <= 2
+    assert stage3["grants_reimport"] is False
+
+    stage4 = sequence["stage_4_mark_real_quality_evidence"]
+    assert stage4["grants_reimport"] is False
+
+    stage5 = sequence["stage_5_ozon_image_reimport"]
+    assert stage5["requires_passed_real_quality_evidence"] is True
+    assert stage5["grants_price_stock_attribute_changes"] is False
+
+
+def test_request_package_next_recommended_request():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    next_req = package["next_recommended_request"]
+
+    assert next_req["recommended_action"] == "REQUEST_REAL_IMAGE_READ_ONLY"
+    assert next_req["recommended_token"] == "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ"
+    assert next_req["do_not_request_provider_or_reimport_yet"] is True
+
+
+def test_request_package_token_catalog():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    catalog = package["token_catalog"]
+
+    assert "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ" in catalog
+    assert "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION" in catalog
+    assert "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER" in catalog
+    assert "AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT" in catalog
+
+    real_read = catalog["AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ"]
+    assert real_read["action"] == "real_image_read"
+    assert real_read["grants_reimport"] is False
+
+    reimport = catalog["AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT"]
+    assert reimport["grants_reimport"] is True
+
+
+def test_request_package_approval_input_schema():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    schema = package["approval_input_schema"]
+
+    assert "product_id" in schema["required_fields"]
+    assert "approved_actions" in schema["required_fields"]
+    assert "approval_tokens" in schema["required_fields"]
+    assert "explicit_user_confirmation" in schema["required_fields"]
+
+    example = schema["example_minimal_stage_1_approval"]
+    assert example["product_id"] == 38
+    assert "real_image_read" in example["approved_actions"]
+
+
+def test_request_package_blocked_actions():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    blocked = package["blocked_actions"]
+
+    assert "GRANT_AUTHORIZATION_FROM_REQUEST_PACKAGE" in blocked
+    assert "GRANT_BLANKET_IMAGE_AUTHORIZATION" in blocked
+    assert "REQUEST_REIMPORT_BEFORE_REAL_QUALITY_EVIDENCE" in blocked
+    assert "CALL_OZON_API" in blocked
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked
+
+
+def test_request_package_final_decision():
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context()
+    )
+    final = package["final_decision"]
+
+    assert final["request_package_status"] == "READY_FOR_USER_REVIEW"
+    assert final["authorization_granted"] is False
+    assert final["real_execution_allowed"] is False
+    assert final["reimport_allowed"] is False
+    assert final["reason"] == "AUTHORIZATION_REQUEST_PACKAGE_CREATED_BUT_NOT_APPROVED"
+
+
+def test_request_package_uses_authorization_gate_if_provided():
+    gate = build_image_real_execution_authorization_gate_v1(make_product_38_context())
+    package = build_image_real_execution_authorization_request_package_v1(
+        make_product_38_context(),
+        authorization_gate=gate,
+    )
+
+    assert package["version"] == "image_real_execution_authorization_request_package_v1"
+    assert package["request_scope"]["depends_on"] == "image_real_execution_authorization_gate_v1"
+    assert package["authorization_granted"] is False

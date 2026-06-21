@@ -23,6 +23,7 @@ from app.services.commerce_image_strategy import (
     build_image_execution_readiness_router,
     build_image_pipeline_contracts_v2_bundle,
     build_image_real_execution_authorization_gate_v1,
+    build_image_real_execution_authorization_request_package_v1,
     build_image_strategy_v2_bundle,
 )
 from app.services.image_localization import build_image_localization_plan
@@ -1308,6 +1309,12 @@ def build_proposal(
         build_image_real_execution_authorization_gate_v1(
             image_strategy_product_context,
             dry_run_simulation=proposal["image_adapter_dry_run_simulation_v1"],
+        )
+    )
+    proposal["image_real_execution_authorization_request_package_v1"] = (
+        build_image_real_execution_authorization_request_package_v1(
+            image_strategy_product_context,
+            authorization_gate=proposal["image_real_execution_authorization_gate_v1"],
         )
     )
     local_sell_price_proposal = build_local_sell_price_proposal(
