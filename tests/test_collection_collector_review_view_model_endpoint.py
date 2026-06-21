@@ -90,3 +90,4 @@ def test_endpoint_latest_source_contract_disallows_reads():
     assert source_contract["data_dir_read_allowed"] is False
     assert source_contract["execution_allowed"] is False
     assert source_contract["pipeline_entry_allowed"] is False
+    assert source_contract["provider_calls_allowed"] is False
