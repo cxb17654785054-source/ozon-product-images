@@ -80,6 +80,42 @@ def test_collector_review_preview_renders_read_only_contract_sections():
     assert "pipeline_entry_allowed=" in block
 
 
+def test_collector_review_preview_defaults_to_operator_summary():
+    block = _collector_review_preview_block()
+
+    for visible_copy in (
+        "当前状态",
+        "当前采集审核",
+        "当前采集审核：等待只读数据源启用",
+        "阻断原因",
+        "下一步建议",
+        "只读安全锁已开启",
+        "当前还没有启用只读数据源",
+        "不会读取数据库、data 目录或产物文件",
+        "不会触发采集、流水线或 Ozon 写入",
+        "等待管理员启用只读来源",
+        "或返回商品队列，先处理已有可审核商品",
+        "本页面当前只用于查看状态，不会执行任何写操作",
+        "本页面不会发布商品、改价、改库存或写入数据",
+    ):
+        assert visible_copy in block
+
+
+def test_collector_review_preview_moves_technical_fields_into_collapsed_details():
+    block = _collector_review_preview_block()
+
+    assert '<details class="collector-review-technical-details"' in block
+    assert "<summary>查看技术详情</summary>" in block
+    assert " open" not in block.split('<details class="collector-review-technical-details"', 1)[1].split(">", 1)[0]
+    for technical_field in (
+        "latest_source_contract",
+        "source_resolver_plan",
+        "source_allowlist_contract",
+        "source_resolver_dry_run_decision",
+    ):
+        assert technical_field in block
+
+
 def test_collector_review_preview_renders_source_resolver_plan_copy():
     block = _collector_review_preview_block()
 

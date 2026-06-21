@@ -579,39 +579,86 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       </div>
     `;
   };
+  const allowlistWaiting = sourceAllowlistContract?.allowlist_status === 'DEFINED_BUT_NOT_ENABLED'
+    || sourceResolverDryRunDecision?.decision === 'BLOCKED_WAITING_FOR_ALLOWLIST_ENABLEMENT';
+  const reviewStatusText = allowlistWaiting
+    ? '当前采集审核：等待只读数据源启用'
+    : '当前采集审核：暂不可继续';
+  const renderOperatorSummary = () => `
+    <div class="listing-section" style="margin:0;padding:0;border:0;">
+      <div class="listing-section" style="margin:0 0 12px;padding:12px;">
+        <h3>当前状态</h3>
+        <div class="listing-empty" style="margin-top:10px;padding:12px;">
+          <strong>${escapeHtml(reviewStatusText)}</strong>
+        </div>
+      </div>
+      <div class="listing-section" style="margin:0 0 12px;padding:12px;">
+        <h3>阻断原因</h3>
+        <ul style="margin:10px 0 0;padding-left:20px;">
+          <li>当前还没有启用只读数据源</li>
+          <li>不会读取数据库、data 目录或产物文件</li>
+          <li>不会触发采集、流水线或 Ozon 写入</li>
+        </ul>
+      </div>
+      <div class="listing-section" style="margin:0 0 12px;padding:12px;">
+        <h3>下一步建议</h3>
+        <ul style="margin:10px 0 0;padding-left:20px;">
+          <li>等待管理员启用只读来源</li>
+          <li>或返回商品队列，先处理已有可审核商品</li>
+          <li>本页面当前只用于查看状态，不会执行任何写操作</li>
+        </ul>
+      </div>
+      <div class="listing-empty" style="padding:12px;">
+        <strong>只读安全锁已开启：</strong>本页面不会发布商品、改价、改库存或写入数据。
+      </div>
+    </div>
+  `;
+  const renderTechnicalDetails = () => `
+    <details class="collector-review-technical-details" style="margin-top:12px;">
+      <summary>查看技术详情</summary>
+      <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+        <div class="listing-meta">
+          <span class="listing-chip">version=${escapeHtml(viewModel?.version || 'collector_review_view_model_v1')}</span>
+          <span class="listing-chip">product_id=${escapeHtml(viewModel?.product_id ?? '-')}</span>
+          <span class="listing-chip">quality_status=${escapeHtml(viewModel?.quality_status || '-')}</span>
+          <span class="listing-chip">collector_quality_score=${escapeHtml(viewModel?.collector_quality_score ?? 0)}</span>
+          <span class="listing-chip">next_action=${escapeHtml(viewModel?.next_action || '-')}</span>
+        </div>
+        <div class="listing-meta" style="margin-top:12px;">
+          <span class="listing-chip ${viewModel?.read_only === true ? 'ok' : 'fail'}">read_only=${escapeHtml(viewModel?.read_only)}</span>
+          <span class="listing-chip ${viewModel?.execution_allowed ? 'fail' : 'ok'}">execution_allowed=${escapeHtml(viewModel?.execution_allowed)}</span>
+          <span class="listing-chip ${viewModel?.ozon_write_allowed ? 'fail' : 'ok'}">ozon_write_allowed=${escapeHtml(viewModel?.ozon_write_allowed)}</span>
+          <span class="listing-chip ${viewModel?.db_write_allowed ? 'fail' : 'ok'}">db_write_allowed=${escapeHtml(viewModel?.db_write_allowed)}</span>
+          <span class="listing-chip ${viewModel?.pipeline_entry_allowed ? 'fail' : 'ok'}">pipeline_entry_allowed=${escapeHtml(viewModel?.pipeline_entry_allowed)}</span>
+        </div>
+        ${renderReadonlyJson('raw collection', viewModel?.raw_fields || {})}
+        ${renderReadonlyJson('normalized facts', viewModel?.normalized_fields || {})}
+        ${renderReadonlyJson('source evidence', viewModel?.source_evidence || [])}
+        ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
+        ${renderReadonlyJson('latest_source_contract', latestSourceContract || {})}
+        ${renderLatestSourceContract()}
+        ${renderReadonlyJson('source_resolver_plan', sourceResolverPlan || {})}
+        ${renderSourceResolverPlan()}
+        ${renderReadonlyJson('source_allowlist_contract', sourceAllowlistContract || {})}
+        ${renderSourceAllowlistContract()}
+        ${renderReadonlyJson('source_resolver_dry_run_decision', sourceResolverDryRunDecision || {})}
+        ${renderSourceResolverDryRunDecision()}
+        ${renderReadonlyJson('safety contract', {
+          read_only: viewModel?.read_only,
+          execution_allowed: viewModel?.execution_allowed,
+          ozon_write_allowed: viewModel?.ozon_write_allowed,
+          db_write_allowed: viewModel?.db_write_allowed,
+          pipeline_entry_allowed: viewModel?.pipeline_entry_allowed,
+          safety_flags: viewModel?.safety_flags || {},
+        })}
+      </div>
+    </details>
+  `;
 
   panel.innerHTML = `
     <div class="listing-section" style="margin:0;padding:0;border:0;">
-      <div class="listing-meta">
-        <span class="listing-chip">version=${escapeHtml(viewModel?.version || 'collector_review_view_model_v1')}</span>
-        <span class="listing-chip">product_id=${escapeHtml(viewModel?.product_id ?? '-')}</span>
-        <span class="listing-chip">quality_status=${escapeHtml(viewModel?.quality_status || '-')}</span>
-        <span class="listing-chip">collector_quality_score=${escapeHtml(viewModel?.collector_quality_score ?? 0)}</span>
-        <span class="listing-chip">next_action=${escapeHtml(viewModel?.next_action || '-')}</span>
-      </div>
-      <div class="listing-meta" style="margin-top:12px;">
-        <span class="listing-chip ${viewModel?.read_only === true ? 'ok' : 'fail'}">read_only=${escapeHtml(viewModel?.read_only)}</span>
-        <span class="listing-chip ${viewModel?.execution_allowed ? 'fail' : 'ok'}">execution_allowed=${escapeHtml(viewModel?.execution_allowed)}</span>
-        <span class="listing-chip ${viewModel?.ozon_write_allowed ? 'fail' : 'ok'}">ozon_write_allowed=${escapeHtml(viewModel?.ozon_write_allowed)}</span>
-        <span class="listing-chip ${viewModel?.db_write_allowed ? 'fail' : 'ok'}">db_write_allowed=${escapeHtml(viewModel?.db_write_allowed)}</span>
-        <span class="listing-chip ${viewModel?.pipeline_entry_allowed ? 'fail' : 'ok'}">pipeline_entry_allowed=${escapeHtml(viewModel?.pipeline_entry_allowed)}</span>
-      </div>
-      ${renderReadonlyJson('raw collection', viewModel?.raw_fields || {})}
-      ${renderReadonlyJson('normalized facts', viewModel?.normalized_fields || {})}
-      ${renderReadonlyJson('source evidence', viewModel?.source_evidence || [])}
-      ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
-      ${renderLatestSourceContract()}
-      ${renderSourceResolverPlan()}
-      ${renderSourceAllowlistContract()}
-      ${renderSourceResolverDryRunDecision()}
-      ${renderReadonlyJson('safety contract', {
-        read_only: viewModel?.read_only,
-        execution_allowed: viewModel?.execution_allowed,
-        ozon_write_allowed: viewModel?.ozon_write_allowed,
-        db_write_allowed: viewModel?.db_write_allowed,
-        pipeline_entry_allowed: viewModel?.pipeline_entry_allowed,
-        safety_flags: viewModel?.safety_flags || {},
-      })}
+      ${renderOperatorSummary()}
+      ${renderTechnicalDetails()}
     </div>
   `;
 }

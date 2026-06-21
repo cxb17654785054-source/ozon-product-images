@@ -78,6 +78,23 @@ def test_readonly_view_model_renderers_are_present():
     assert 'id="collector-review-view-model-preview-panel"' in template
 
 
+def test_collector_review_preview_keeps_short_safety_lock_and_collapsed_details():
+    block = _between(
+        _manual_js(),
+        "async function fetchCollectorReviewPreviewViewModel",
+        "async function loadCandidateRepairPlan",
+    )
+
+    assert "只读安全锁已开启" in block
+    assert "本页面不会发布商品、改价、改库存或写入数据" in block
+    assert '<details class="collector-review-technical-details"' in block
+    assert "<summary>查看技术详情</summary>" in block
+    assert "latest_source_contract" in block
+    assert "source_resolver_plan" in block
+    assert "source_allowlist_contract" in block
+    assert "source_resolver_dry_run_decision" in block
+
+
 def test_readonly_view_model_blocks_do_not_define_execution_handlers():
     block = _readonly_view_model_blocks()
     lowered = block.lower()
