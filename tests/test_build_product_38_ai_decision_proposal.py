@@ -601,6 +601,30 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     )
     assert contracts_bundle["final_decision"]["real_execution_allowed"] is False
     assert contracts_bundle["final_decision"]["reimport_allowed"] is False
+    adapter_contracts = proposal["image_adapter_contracts_v1"]
+    assert adapter_contracts["version"] == "image_adapter_contracts_v1"
+    assert adapter_contracts["status"] == "ADAPTER_CONTRACTS_DEFINED"
+    assert adapter_contracts["execution_allowed"] is False
+    assert adapter_contracts["provider_calls_allowed"] is False
+    assert adapter_contracts["real_image_read_allowed"] is False
+    assert adapter_contracts["export_allowed"] is False
+    assert adapter_contracts["ozon_reimport_allowed"] is False
+    assert (
+        adapter_contracts["ocr_text_detection_adapter_contract"]["provider_call_allowed"]
+        is False
+    )
+    assert (
+        adapter_contracts["translation_adapter_contract"]["provider_call_allowed"]
+        is False
+    )
+    assert (
+        adapter_contracts["main_image_generation_provider_adapter_contract"][
+            "provider_call_allowed"
+        ]
+        is False
+    )
+    assert adapter_contracts["final_decision"]["real_execution_allowed"] is False
+    assert adapter_contracts["final_decision"]["reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

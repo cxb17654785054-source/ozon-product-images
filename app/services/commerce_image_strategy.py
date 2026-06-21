@@ -1430,3 +1430,273 @@ def build_image_pipeline_contracts_v2_bundle(
             ),
         },
     }
+
+
+IMAGE_ADAPTER_CONTRACTS_V1_BLOCKED_ACTIONS = [
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "ERASE_REAL_IMAGE_TEXT",
+    "GENERATE_FULL_IMAGE_SET",
+    "GENERATE_UNBOUNDED_VARIANTS",
+    "MARK_READY_FOR_OZON_WITHOUT_VALIDATION",
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+]
+
+
+def build_image_adapter_contracts_v1(
+    product_context: dict,
+    pipeline_contracts_bundle: dict | None = None,
+) -> dict:
+    """Define adapter contracts for future image pipeline execution.
+
+    This function defines the machine-readable contracts for adapters that
+    will be used by the image pipelines, but does not enable real execution.
+    """
+    if pipeline_contracts_bundle is None:
+        pipeline_contracts_bundle = build_image_pipeline_contracts_v2_bundle(
+            product_context
+        )
+
+    return {
+        "version": "image_adapter_contracts_v1",
+        "status": "ADAPTER_CONTRACTS_DEFINED",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "adapter_scope": {
+            "contract_layer": "IMAGE_ADAPTER_CONTRACTS",
+            "depends_on": "image_pipeline_contracts_v2_bundle_v1",
+            "target_pipelines": [
+                "main_image_generator_v2",
+                "localized_detail_image_pipeline_v2",
+            ],
+            "real_execution_allowed": False,
+            "provider_calls_allowed": False,
+        },
+        "ocr_text_detection_adapter_contract": {
+            "adapter_name": "ocr_text_detection_adapter",
+            "adapter_type": "OCR_TEXT_DETECTION",
+            "status": "CONTRACT_ONLY",
+            "provider_call_allowed": False,
+            "real_image_read_allowed": False,
+            "execution_allowed": False,
+            "input_schema": [
+                "image_reference",
+                "language_hint",
+                "expected_source_language",
+            ],
+            "output_schema": [
+                "detected_text_blocks",
+                "bounding_boxes",
+                "source_language",
+                "confidence_summary",
+            ],
+            "required_safety_guards": [
+                "NO_PROVIDER_CALL_WITHOUT_AUTHORIZATION",
+                "NO_REAL_IMAGE_READ_WITHOUT_AUTHORIZATION",
+                "DO_NOT_MARK_NO_TEXT_WITHOUT_EVIDENCE",
+            ],
+            "blocked_actions": [
+                "CALL_OCR_PROVIDER",
+                "READ_REAL_IMAGE_BYTES",
+                "MARK_NO_TEXT_DETECTED_WITHOUT_EVIDENCE",
+            ],
+        },
+        "translation_adapter_contract": {
+            "adapter_name": "chinese_to_russian_translation_adapter",
+            "adapter_type": "TEXT_TRANSLATION",
+            "status": "CONTRACT_ONLY",
+            "provider_call_allowed": False,
+            "execution_allowed": False,
+            "source_language": "zh",
+            "target_language": "ru",
+            "input_schema": [
+                "source_text_blocks",
+                "product_context",
+                "glossary_terms",
+            ],
+            "output_schema": [
+                "translated_text_blocks",
+                "translation_confidence",
+                "review_required",
+                "unsupported_claims_flags",
+            ],
+            "required_safety_guards": [
+                "NO_TRANSLATION_PROVIDER_WITHOUT_AUTHORIZATION",
+                "PRESERVE_PRODUCT_FACTS",
+                "FLAG_UNSUPPORTED_CLAIMS",
+                "KEEP_COPY_SHORT_FOR_IMAGE_LAYOUT",
+            ],
+            "blocked_actions": [
+                "CALL_TRANSLATION_PROVIDER",
+                "MODIFY_PRODUCT_FACTS_IN_TRANSLATION",
+                "SKIP_UNSUPPORTED_CLAIMS_CHECK",
+            ],
+        },
+        "text_removal_inpainting_adapter_contract": {
+            "adapter_name": "text_removal_inpainting_adapter",
+            "adapter_type": "TEXT_REMOVAL_OR_INPAINTING",
+            "status": "CONTRACT_ONLY",
+            "provider_call_allowed": False,
+            "real_image_read_allowed": False,
+            "execution_allowed": False,
+            "input_schema": [
+                "image_reference",
+                "text_bounding_boxes",
+                "removal_strategy",
+            ],
+            "output_schema": [
+                "cleaned_image_reference",
+                "removal_quality_status",
+                "artifact_risk_flags",
+            ],
+            "required_safety_guards": [
+                "NO_INPAINT_PROVIDER_WITHOUT_AUTHORIZATION",
+                "PRESERVE_PRODUCT_SUBJECT",
+                "DO_NOT_ERASE_PRODUCT_DETAILS",
+                "QUALITY_EVIDENCE_REQUIRED",
+            ],
+            "blocked_actions": [
+                "CALL_VISION_PROVIDER",
+                "READ_REAL_IMAGE_BYTES",
+                "ERASE_REAL_IMAGE_TEXT",
+                "INPAINT_WITHOUT_QUALITY_EVIDENCE",
+            ],
+        },
+        "russian_relayout_render_adapter_contract": {
+            "adapter_name": "russian_relayout_render_adapter",
+            "adapter_type": "TEXT_RELAYOUT_AND_RENDER",
+            "status": "CONTRACT_ONLY",
+            "execution_allowed": False,
+            "real_image_read_allowed": False,
+            "export_allowed": False,
+            "input_schema": [
+                "cleaned_image_reference",
+                "translated_text_blocks",
+                "layout_policy",
+                "style_policy",
+            ],
+            "output_schema": [
+                "rendered_image_reference",
+                "text_overlap_check",
+                "readability_status",
+                "style_consistency_status",
+            ],
+            "required_safety_guards": [
+                "NO_EXPORT_WITHOUT_AUTHORIZATION",
+                "TEXT_MUST_NOT_OVERLAP_PRODUCT",
+                "RUSSIAN_TEXT_READABILITY_REQUIRED",
+                "STYLE_CONSISTENT_BUT_NOT_IDENTICAL",
+            ],
+            "blocked_actions": [
+                "EXPORT_REAL_IMAGE_FILE",
+                "READ_REAL_IMAGE_BYTES",
+                "ALLOW_TEXT_OVERLAP_PRODUCT",
+            ],
+        },
+        "export_file_validation_adapter_contract": {
+            "adapter_name": "export_file_validation_adapter",
+            "adapter_type": "EXPORT_AND_FILE_VALIDATION",
+            "status": "CONTRACT_ONLY",
+            "execution_allowed": False,
+            "real_file_read_allowed": False,
+            "export_allowed": False,
+            "input_schema": [
+                "candidate_image_reference",
+                "expected_ratio",
+                "expected_format",
+            ],
+            "output_schema": [
+                "file_format",
+                "output_ratio",
+                "export_status",
+                "ozon_upload_readiness",
+            ],
+            "required_safety_guards": [
+                "NO_FILE_EXPORT_WITHOUT_AUTHORIZATION",
+                "JPEG_OR_PNG_REQUIRED",
+                "RATIO_3_4_REQUIRED_FOR_PRODUCT_38",
+                "DO_NOT_MARK_UPLOAD_READY_WITHOUT_VALIDATION",
+            ],
+            "blocked_actions": [
+                "EXPORT_REAL_IMAGE_FILE",
+                "MARK_READY_FOR_OZON_WITHOUT_VALIDATION",
+                "SKIP_FILE_VALIDATION",
+            ],
+        },
+        "main_image_generation_provider_adapter_contract": {
+            "adapter_name": "main_image_generation_provider_adapter",
+            "adapter_type": "IMAGE_GENERATION_PROVIDER",
+            "status": "CONTRACT_ONLY",
+            "provider_call_allowed": False,
+            "execution_allowed": False,
+            "paid_generation_allowed_by_strategy": True,
+            "full_set_generation_allowed": False,
+            "max_variants": 2,
+            "max_regeneration_rounds": 1,
+            "input_schema": [
+                "product_reference",
+                "product_fidelity_constraints",
+                "visual_family",
+                "output_ratio",
+                "text_policy",
+            ],
+            "output_schema": [
+                "generated_candidate_references",
+                "generation_metadata",
+                "cost_metadata",
+                "fidelity_risk_flags",
+            ],
+            "required_safety_guards": [
+                "NO_PROVIDER_CALL_WITHOUT_AUTHORIZATION",
+                "DO_NOT_GENERATE_FULL_SET",
+                "PRESERVE_PRODUCT_FIDELITY",
+                "LIMIT_VARIANTS_AND_REGENERATION",
+                "QUALITY_GATE_REQUIRED",
+            ],
+            "blocked_actions": [
+                "CALL_IMAGE_GENERATION_PROVIDER",
+                "GENERATE_FULL_IMAGE_SET",
+                "GENERATE_UNBOUNDED_VARIANTS",
+                "SKIP_PRODUCT_FIDELITY_CHECK",
+            ],
+        },
+        "adapter_route_map": {
+            "main_image_generator_v2": [
+                "main_image_generation_provider_adapter",
+                "export_file_validation_adapter",
+                "russian_relayout_render_adapter_optional",
+            ],
+            "localized_detail_image_pipeline_v2": [
+                "ocr_text_detection_adapter",
+                "chinese_to_russian_translation_adapter",
+                "text_removal_inpainting_adapter",
+                "russian_relayout_render_adapter",
+                "export_file_validation_adapter",
+            ],
+        },
+        "blocked_actions_union": list(IMAGE_ADAPTER_CONTRACTS_V1_BLOCKED_ACTIONS),
+        "final_decision": {
+            "adapter_contracts_status": "READY_FOR_FUTURE_AUTHORIZATION_PLANNING",
+            "real_execution_allowed": False,
+            "provider_calls_allowed": False,
+            "real_image_read_allowed": False,
+            "export_allowed": False,
+            "reimport_allowed": False,
+            "reason": "ADAPTER_CONTRACTS_DEFINED_ONLY",
+            "next_machine_action": (
+                "WAIT_FOR_USER_AUTHORIZATION_FOR_REAL_IMAGE_PIPELINE"
+                "_OR_BUILD_DRY_RUN_ADAPTER_SIMULATION"
+            ),
+        },
+    }

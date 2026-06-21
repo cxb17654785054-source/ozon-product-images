@@ -1,5 +1,6 @@
 from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
+    build_image_adapter_contracts_v1,
     build_image_cost_gate,
     build_image_execution_readiness_router,
     build_image_pipeline_contracts_v2_bundle,
@@ -814,3 +815,172 @@ def test_bundle_uses_router_if_provided():
 
     assert bundle["version"] == "image_pipeline_contracts_v2_bundle_v1"
     assert bundle["readiness_router_snapshot"]["version"] == router["version"]
+
+
+def test_image_adapter_contracts_v1_is_contract_only():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+
+    assert contracts["version"] == "image_adapter_contracts_v1"
+    assert contracts["status"] == "ADAPTER_CONTRACTS_DEFINED"
+    assert contracts["execution_allowed"] is False
+    assert contracts["provider_calls_allowed"] is False
+    assert contracts["real_image_read_allowed"] is False
+    assert contracts["export_allowed"] is False
+    assert contracts["ozon_reimport_allowed"] is False
+
+    adapter_scope = contracts["adapter_scope"]
+    assert adapter_scope["contract_layer"] == "IMAGE_ADAPTER_CONTRACTS"
+    assert adapter_scope["depends_on"] == "image_pipeline_contracts_v2_bundle_v1"
+    assert "main_image_generator_v2" in adapter_scope["target_pipelines"]
+    assert "localized_detail_image_pipeline_v2" in adapter_scope["target_pipelines"]
+    assert adapter_scope["real_execution_allowed"] is False
+    assert adapter_scope["provider_calls_allowed"] is False
+
+
+def test_ocr_text_detection_adapter_contract_blocks_provider_call():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    ocr_contract = contracts["ocr_text_detection_adapter_contract"]
+
+    assert ocr_contract["adapter_name"] == "ocr_text_detection_adapter"
+    assert ocr_contract["adapter_type"] == "OCR_TEXT_DETECTION"
+    assert ocr_contract["status"] == "CONTRACT_ONLY"
+    assert ocr_contract["provider_call_allowed"] is False
+    assert ocr_contract["real_image_read_allowed"] is False
+    assert ocr_contract["execution_allowed"] is False
+    assert "image_reference" in ocr_contract["input_schema"]
+    assert "detected_text_blocks" in ocr_contract["output_schema"]
+    assert "CALL_OCR_PROVIDER" in ocr_contract["blocked_actions"]
+    assert "READ_REAL_IMAGE_BYTES" in ocr_contract["blocked_actions"]
+
+
+def test_translation_adapter_contract_blocks_provider_call():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    translation_contract = contracts["translation_adapter_contract"]
+
+    assert translation_contract["adapter_name"] == "chinese_to_russian_translation_adapter"
+    assert translation_contract["adapter_type"] == "TEXT_TRANSLATION"
+    assert translation_contract["status"] == "CONTRACT_ONLY"
+    assert translation_contract["provider_call_allowed"] is False
+    assert translation_contract["execution_allowed"] is False
+    assert translation_contract["source_language"] == "zh"
+    assert translation_contract["target_language"] == "ru"
+    assert "CALL_TRANSLATION_PROVIDER" in translation_contract["blocked_actions"]
+    assert "PRESERVE_PRODUCT_FACTS" in translation_contract["required_safety_guards"]
+
+
+def test_text_removal_inpainting_adapter_contract_blocks_inpaint():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    inpaint_contract = contracts["text_removal_inpainting_adapter_contract"]
+
+    assert inpaint_contract["adapter_name"] == "text_removal_inpainting_adapter"
+    assert inpaint_contract["adapter_type"] == "TEXT_REMOVAL_OR_INPAINTING"
+    assert inpaint_contract["status"] == "CONTRACT_ONLY"
+    assert inpaint_contract["provider_call_allowed"] is False
+    assert inpaint_contract["real_image_read_allowed"] is False
+    assert inpaint_contract["execution_allowed"] is False
+    assert "CALL_VISION_PROVIDER" in inpaint_contract["blocked_actions"]
+    assert "READ_REAL_IMAGE_BYTES" in inpaint_contract["blocked_actions"]
+    assert "ERASE_REAL_IMAGE_TEXT" in inpaint_contract["blocked_actions"]
+
+
+def test_russian_relayout_render_adapter_contract_blocks_export():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    render_contract = contracts["russian_relayout_render_adapter_contract"]
+
+    assert render_contract["adapter_name"] == "russian_relayout_render_adapter"
+    assert render_contract["adapter_type"] == "TEXT_RELAYOUT_AND_RENDER"
+    assert render_contract["status"] == "CONTRACT_ONLY"
+    assert render_contract["execution_allowed"] is False
+    assert render_contract["real_image_read_allowed"] is False
+    assert render_contract["export_allowed"] is False
+    assert "EXPORT_REAL_IMAGE_FILE" in render_contract["blocked_actions"]
+    assert "NO_EXPORT_WITHOUT_AUTHORIZATION" in render_contract["required_safety_guards"]
+
+
+def test_export_file_validation_adapter_contract_blocks_export():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    export_contract = contracts["export_file_validation_adapter_contract"]
+
+    assert export_contract["adapter_name"] == "export_file_validation_adapter"
+    assert export_contract["adapter_type"] == "EXPORT_AND_FILE_VALIDATION"
+    assert export_contract["status"] == "CONTRACT_ONLY"
+    assert export_contract["execution_allowed"] is False
+    assert export_contract["real_file_read_allowed"] is False
+    assert export_contract["export_allowed"] is False
+    assert "EXPORT_REAL_IMAGE_FILE" in export_contract["blocked_actions"]
+    assert "MARK_READY_FOR_OZON_WITHOUT_VALIDATION" in export_contract["blocked_actions"]
+    assert "JPEG_OR_PNG_REQUIRED" in export_contract["required_safety_guards"]
+
+
+def test_main_image_generation_provider_adapter_contract_limits_generation():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    generation_contract = contracts["main_image_generation_provider_adapter_contract"]
+
+    assert generation_contract["adapter_name"] == "main_image_generation_provider_adapter"
+    assert generation_contract["adapter_type"] == "IMAGE_GENERATION_PROVIDER"
+    assert generation_contract["status"] == "CONTRACT_ONLY"
+    assert generation_contract["provider_call_allowed"] is False
+    assert generation_contract["execution_allowed"] is False
+    assert generation_contract["paid_generation_allowed_by_strategy"] is True
+    assert generation_contract["full_set_generation_allowed"] is False
+    assert generation_contract["max_variants"] <= 2
+    assert generation_contract["max_regeneration_rounds"] == 1
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in generation_contract["blocked_actions"]
+    assert "GENERATE_FULL_IMAGE_SET" in generation_contract["blocked_actions"]
+    assert "GENERATE_UNBOUNDED_VARIANTS" in generation_contract["blocked_actions"]
+    assert "PRESERVE_PRODUCT_FIDELITY" in generation_contract["required_safety_guards"]
+
+
+def test_adapter_route_map_defines_pipeline_adapter_mapping():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    route_map = contracts["adapter_route_map"]
+
+    assert "main_image_generator_v2" in route_map
+    assert "localized_detail_image_pipeline_v2" in route_map
+    assert "main_image_generation_provider_adapter" in route_map["main_image_generator_v2"]
+    assert "export_file_validation_adapter" in route_map["main_image_generator_v2"]
+    assert "ocr_text_detection_adapter" in route_map["localized_detail_image_pipeline_v2"]
+    assert "chinese_to_russian_translation_adapter" in route_map["localized_detail_image_pipeline_v2"]
+    assert "text_removal_inpainting_adapter" in route_map["localized_detail_image_pipeline_v2"]
+    assert "russian_relayout_render_adapter" in route_map["localized_detail_image_pipeline_v2"]
+    assert "export_file_validation_adapter" in route_map["localized_detail_image_pipeline_v2"]
+
+
+def test_adapter_contracts_blocked_actions_union():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    blocked_union = contracts["blocked_actions_union"]
+
+    assert "CALL_OCR_PROVIDER" in blocked_union
+    assert "CALL_TRANSLATION_PROVIDER" in blocked_union
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in blocked_union
+    assert "READ_REAL_IMAGE_BYTES" in blocked_union
+    assert "EXPORT_REAL_IMAGE_FILE" in blocked_union
+    assert "ERASE_REAL_IMAGE_TEXT" in blocked_union
+    assert "GENERATE_FULL_IMAGE_SET" in blocked_union
+    assert "CALL_OZON_API" in blocked_union
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked_union
+
+
+def test_adapter_contracts_final_decision_blocks_execution():
+    contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    final_decision = contracts["final_decision"]
+
+    assert final_decision["adapter_contracts_status"] == "READY_FOR_FUTURE_AUTHORIZATION_PLANNING"
+    assert final_decision["real_execution_allowed"] is False
+    assert final_decision["provider_calls_allowed"] is False
+    assert final_decision["real_image_read_allowed"] is False
+    assert final_decision["export_allowed"] is False
+    assert final_decision["reimport_allowed"] is False
+    assert final_decision["reason"] == "ADAPTER_CONTRACTS_DEFINED_ONLY"
+
+
+def test_adapter_contracts_uses_pipeline_bundle_if_provided():
+    pipeline_bundle = build_image_pipeline_contracts_v2_bundle(make_product_38_context())
+    contracts = build_image_adapter_contracts_v1(
+        make_product_38_context(),
+        pipeline_contracts_bundle=pipeline_bundle,
+    )
+
+    assert contracts["version"] == "image_adapter_contracts_v1"
+    assert contracts["adapter_scope"]["depends_on"] == "image_pipeline_contracts_v2_bundle_v1"
+    assert contracts["execution_allowed"] is False
