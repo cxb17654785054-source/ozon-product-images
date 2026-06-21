@@ -124,3 +124,19 @@ def test_latest_source_contract_safety_flags_locked():
     assert safety_flags["db_read_allowed"] is False
     assert safety_flags["artifact_read_allowed"] is False
     assert safety_flags["data_dir_read_allowed"] is False
+
+
+def test_view_model_contains_read_only_source_resolver_plan():
+    view_model = build_collector_review_view_model_v1(product_id=38)
+
+    assert "source_resolver_plan" in view_model
+    resolver_plan = view_model["source_resolver_plan"]
+    assert resolver_plan["version"] == "collector_review_source_resolver_plan_v1"
+    assert resolver_plan["resolver_status"] == "PLANNED_ONLY"
+    assert resolver_plan["read_only"] is True
+    assert resolver_plan["execution_allowed"] is False
+    assert resolver_plan["source_resolution_allowed"] is False
+    assert resolver_plan["db_read_allowed"] is False
+    assert resolver_plan["artifact_read_allowed"] is False
+    assert resolver_plan["data_dir_read_allowed"] is False
+    assert resolver_plan["source_contract"]["source_status"] == "NO_SOURCE_AVAILABLE"

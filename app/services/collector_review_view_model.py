@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.services.collector_review_source_contract import build_collector_review_latest_source_contract
+from app.services.collector_review_source_resolver_plan import build_collector_review_source_resolver_plan
 
 RAW_REQUIRED_FIELDS = ("title", "url_1688", "price_cny", "images", "supplier")
 NORMALIZED_REQUIRED_FIELDS = ("title_ru", "weight_g", "length_cm", "width_cm", "height_cm")
@@ -54,6 +55,9 @@ def build_collector_review_view_model_v1(
     )
     quality_status = _quality_status(blocker_list, missing_fields, low_confidence_fields, conflicting_fields)
     pipeline_entry_allowed = bool(quality_status == "ready_for_review")
+    latest_source_contract = build_collector_review_latest_source_contract(
+        requested_product_id=product_id,
+    )
 
     return {
         "version": "collector_review_view_model_v1",
@@ -73,9 +77,8 @@ def build_collector_review_view_model_v1(
         "source_evidence": evidence_list,
         "blockers": blocker_list,
         "pipeline_entry_allowed": pipeline_entry_allowed,
-        "latest_source_contract": build_collector_review_latest_source_contract(
-            requested_product_id=product_id,
-        ),
+        "latest_source_contract": latest_source_contract,
+        "source_resolver_plan": build_collector_review_source_resolver_plan(latest_source_contract),
         "next_action": _next_action(quality_status, missing_fields, low_confidence_fields, conflicting_fields),
         "safety_flags": dict(SAFETY_FLAGS),
     }
