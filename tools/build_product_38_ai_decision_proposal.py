@@ -19,6 +19,7 @@ from tools.build_product_38_draft_readiness import (
 )
 from app.services.commerce_image_strategy import (
     build_image_execution_readiness_router,
+    build_image_pipeline_contracts_v2_bundle,
     build_image_strategy_v2_bundle,
 )
 from app.services.image_localization import build_image_localization_plan
@@ -1288,6 +1289,10 @@ def build_proposal(
             bundle=image_strategy_v2_bundle,
         ),
     }
+    proposal["image_pipeline_contracts_v2_bundle"] = build_image_pipeline_contracts_v2_bundle(
+        image_strategy_product_context,
+        readiness_router=proposal["image_execution_readiness_router"],
+    )
     local_sell_price_proposal = build_local_sell_price_proposal(
         {"id": PRODUCT_ID, "price_cny": 35.0, "shipping_fee": 5.0, "sell_price_rub": 0},
         draft_readiness=readiness,

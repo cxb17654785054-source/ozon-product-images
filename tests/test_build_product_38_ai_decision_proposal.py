@@ -584,6 +584,23 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert authorization_guard["safety_flags"]["provider_execution_allowed"] is False
     assert authorization_guard["safety_flags"]["real_execution_allowed"] is False
     assert automation_summary["real_execution_blockers"]
+    contracts_bundle = proposal["image_pipeline_contracts_v2_bundle"]
+    assert contracts_bundle["version"] == "image_pipeline_contracts_v2_bundle_v1"
+    assert contracts_bundle["status"] == "CONTRACTS_DEFINED"
+    assert contracts_bundle["execution_allowed"] is False
+    assert contracts_bundle["provider_calls_allowed"] is False
+    assert contracts_bundle["real_image_read_allowed"] is False
+    assert contracts_bundle["export_allowed"] is False
+    assert contracts_bundle["ozon_reimport_allowed"] is False
+    assert contracts_bundle["main_image_generator_v2_contract"]["version"] == (
+        "main_image_generator_v2_contract_v1"
+    )
+    assert (
+        contracts_bundle["localized_detail_image_pipeline_v2_contract"]["version"]
+        == "localized_detail_image_pipeline_v2_contract_v1"
+    )
+    assert contracts_bundle["final_decision"]["real_execution_allowed"] is False
+    assert contracts_bundle["final_decision"]["reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

@@ -1123,3 +1123,310 @@ def _validate_image_set_evidence(
         "failed_checks": failed_checks,
         "reimport_blocking": not passed,
     }
+
+
+MAIN_IMAGE_GENERATOR_V2_BLOCKED_ACTIONS = [
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "GENERATE_UNBOUNDED_VARIANTS",
+    "GENERATE_FULL_IMAGE_SET",
+    "ALLOW_PRODUCT_HALLUCINATION",
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+]
+
+MAIN_IMAGE_GENERATOR_V2_PLANNED_STEPS = [
+    "SELECT_REAL_PRODUCT_REFERENCE",
+    "PREPARE_PRODUCT_FIDELITY_CONSTRAINTS",
+    "CHOOSE_CONTROLLED_VISUAL_FAMILY",
+    "PLAN_3_4_COMPOSITION",
+    "PLAN_SHORT_RUSSIAN_HEADLINE_OPTIONAL",
+    "GENERATE_OR_REBUILD_MAIN_IMAGE_FUTURE_AUTH_ONLY",
+    "RUN_MAIN_IMAGE_QUALITY_GATE",
+    "EMIT_MAIN_IMAGE_QUALITY_EVIDENCE",
+]
+
+MAIN_IMAGE_EVIDENCE_OUTPUT_SCHEMA = [
+    "output_ratio",
+    "file_format",
+    "product_fidelity_review",
+    "hallucination_check",
+    "ozon_ui_ratio_warning",
+    "primary_image_flag",
+    "commercial_style_review",
+    "text_density_review",
+]
+
+
+def build_main_image_generator_v2_contract(
+    product_context: dict,
+    readiness_router: dict | None = None,
+) -> dict:
+    """Define main image generation/rebuild v2 contract-only schema.
+
+    This function does not execute image generation. It only defines the
+    machine-readable contract for future authorization and pipeline execution.
+    """
+    if readiness_router is None:
+        readiness_router = build_image_execution_readiness_router(product_context)
+
+    strategy = build_image_strategy(product_context)
+    creative_profile = build_creative_variation_profile(product_context, strategy)
+
+    return {
+        "version": "main_image_generator_v2_contract_v1",
+        "status": "CONTRACT_ONLY",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "real_image_generation_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "contract_scope": {
+            "pipeline_name": "main_image_generator_v2",
+            "pipeline_type": "MAIN_IMAGE_REBUILD_CONTRACT",
+            "target_slot": "main_image",
+            "primary_goal": "CLICK_TEST",
+            "output_ratio": "3:4",
+            "output_format": "JPEG_OR_PNG",
+            "max_variants": 2,
+            "max_regeneration_rounds": 1,
+            "full_set_generation_allowed": False,
+            "detail_image_generation_allowed": False,
+        },
+        "input_requirements": {
+            "requires_real_product_reference": True,
+            "requires_product_cutout_or_clean_reference": True,
+            "requires_product_fidelity_constraints": True,
+            "requires_style_profile": True,
+            "requires_quality_gate_contract": True,
+            "requires_quality_evidence_output": True,
+            "real_image_read_allowed_now": False,
+        },
+        "generation_policy": {
+            "ai_allowed_by_strategy": True,
+            "provider_call_allowed_now": False,
+            "product_fidelity_required": True,
+            "ai_hallucination_allowed": False,
+            "fake_accessories_allowed": False,
+            "fake_features_allowed": False,
+            "color_drift_allowed": False,
+            "text_overlay_allowed": True,
+            "max_text_density": "LOW",
+            "commercial_style_required": True,
+            "low_quality_poster_allowed": False,
+        },
+        "style_policy": {
+            "category_token": creative_profile["category_token"],
+            "visual_family": creative_profile["visual_family"],
+            "allowed_visual_families": list(creative_profile["allowed_visual_families"]),
+            "fixed_template": creative_profile["fixed_template"],
+            "style_variation_mode": creative_profile["style_variation_mode"],
+            "variation_seed_source": creative_profile["variation_seed_source"],
+        },
+        "planned_steps": list(MAIN_IMAGE_GENERATOR_V2_PLANNED_STEPS),
+        "evidence_output_schema": list(MAIN_IMAGE_EVIDENCE_OUTPUT_SCHEMA),
+        "blocked_actions": list(MAIN_IMAGE_GENERATOR_V2_BLOCKED_ACTIONS),
+        "final_decision": {
+            "contract_status": "READY_TO_USE_AS_FUTURE_PIPELINE_SPEC",
+            "real_execution_allowed": False,
+            "provider_call_allowed": False,
+            "reimport_allowed": False,
+            "reason": "CONTRACT_ONLY_MAIN_IMAGE_PIPELINE_DEFINED",
+            "next_machine_action": (
+                "DEFINE_OR_VALIDATE_LOCALIZED_DETAIL_PIPELINE_CONTRACT"
+            ),
+        },
+    }
+
+
+LOCALIZED_DETAIL_IMAGE_PIPELINE_V2_BLOCKED_ACTIONS = [
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "ERASE_REAL_IMAGE_TEXT",
+    "EXPORT_REAL_IMAGE_FILE",
+    "GENERATE_DETAIL_IMAGES_WITH_AI",
+    "FULL_DETAIL_SET_REDESIGN",
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+]
+
+LOCALIZED_DETAIL_IMAGE_PIPELINE_V2_PLANNED_STEPS = [
+    "CLASSIFY_1688_SOURCE_IMAGE_ROLE",
+    "DETECT_CHINESE_TEXT_FUTURE_AUTH_ONLY",
+    "TRANSLATE_CHINESE_TO_RUSSIAN_FUTURE_AUTH_ONLY",
+    "PLAN_TEXT_REMOVAL_OR_COVERING",
+    "PLAN_RUSSIAN_RELAYOUT",
+    "PLAN_JPEG_OR_PNG_EXPORT",
+    "RUN_DETAIL_IMAGE_QUALITY_GATE",
+    "EMIT_DETAIL_IMAGE_QUALITY_EVIDENCE",
+]
+
+LOCALIZED_DETAIL_IMAGE_EVIDENCE_OUTPUT_SCHEMA = [
+    "source_role",
+    "chinese_text_detection_result",
+    "russian_translation_status",
+    "layout_readability_status",
+    "unsupported_claims_check",
+    "export_format",
+    "text_overlap_check",
+    "source_fact_preservation_check",
+]
+
+
+def build_localized_detail_image_pipeline_v2_contract(
+    product_context: dict,
+    readiness_router: dict | None = None,
+) -> dict:
+    """Define 1688 detail image localization v2 contract-only schema.
+
+    This function does not execute OCR, translation, inpainting, or export.
+    It only defines the machine-readable contract for future authorization.
+    """
+    if readiness_router is None:
+        readiness_router = build_image_execution_readiness_router(product_context)
+
+    return {
+        "version": "localized_detail_image_pipeline_v2_contract_v1",
+        "status": "CONTRACT_ONLY",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "ocr_provider_allowed": False,
+        "translation_provider_allowed": False,
+        "vision_provider_allowed": False,
+        "real_image_read_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "contract_scope": {
+            "pipeline_name": "localized_detail_image_pipeline_v2",
+            "pipeline_type": "LOCALIZED_1688_DETAIL_IMAGE_CONTRACT",
+            "target_slots": ["detail_image_1", "detail_image_2", "detail_image_3"],
+            "minimum_detail_images": 3,
+            "preferred_output_ratio": "3:4",
+            "output_format": "JPEG_OR_PNG",
+            "detail_ai_generation_allowed": False,
+        },
+        "input_requirements": {
+            "requires_1688_source_images": True,
+            "requires_source_role_classification": True,
+            "requires_text_detection": True,
+            "requires_chinese_to_russian_translation": True,
+            "requires_text_removal_or_covering": True,
+            "requires_russian_relayout": True,
+            "requires_quality_gate_contract": True,
+            "requires_quality_evidence_output": True,
+            "real_image_read_allowed_now": False,
+        },
+        "localization_policy": {
+            "source_fact_preservation_required": True,
+            "chinese_text_allowed_in_final": False,
+            "russian_text_required": True,
+            "machine_translation_must_be_reviewable": True,
+            "layout_readability_required": True,
+            "unsupported_claims_allowed": False,
+            "text_must_not_overlap_product": True,
+            "detail_ai_generation_allowed": False,
+            "full_redesign_allowed": False,
+        },
+        "planned_steps": list(LOCALIZED_DETAIL_IMAGE_PIPELINE_V2_PLANNED_STEPS),
+        "detail_image_roles": {
+            "detail_image_1": "FUNCTION_OR_BENEFIT_IMAGE",
+            "detail_image_2": "USAGE_OR_SCENE_IMAGE",
+            "detail_image_3": "SIZE_OR_DETAIL_IMAGE",
+        },
+        "evidence_output_schema": list(LOCALIZED_DETAIL_IMAGE_EVIDENCE_OUTPUT_SCHEMA),
+        "blocked_actions": list(LOCALIZED_DETAIL_IMAGE_PIPELINE_V2_BLOCKED_ACTIONS),
+        "final_decision": {
+            "contract_status": "READY_TO_USE_AS_FUTURE_PIPELINE_SPEC",
+            "real_execution_allowed": False,
+            "ocr_allowed": False,
+            "translation_allowed": False,
+            "export_allowed": False,
+            "reimport_allowed": False,
+            "reason": "CONTRACT_ONLY_LOCALIZED_DETAIL_PIPELINE_DEFINED",
+            "next_machine_action": (
+                "WAIT_FOR_REAL_IMAGE_PIPELINE_AUTHORIZATION_OR_ADAPTER_CONTRACTS"
+            ),
+        },
+    }
+
+
+IMAGE_PIPELINE_CONTRACTS_V2_BUNDLE_BLOCKED_ACTIONS = [
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "ERASE_REAL_IMAGE_TEXT",
+    "GENERATE_DETAIL_IMAGES_WITH_AI",
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+]
+
+
+def build_image_pipeline_contracts_v2_bundle(
+    product_context: dict,
+    readiness_router: dict | None = None,
+) -> dict:
+    """Assemble main image and detail image pipeline contracts into one bundle.
+
+    This bundle is record-only and does not enable real execution.
+    """
+    if readiness_router is None:
+        readiness_router = build_image_execution_readiness_router(product_context)
+
+    main_contract = build_main_image_generator_v2_contract(
+        product_context,
+        readiness_router=readiness_router,
+    )
+    detail_contract = build_localized_detail_image_pipeline_v2_contract(
+        product_context,
+        readiness_router=readiness_router,
+    )
+
+    blocked_actions_union = list(IMAGE_PIPELINE_CONTRACTS_V2_BUNDLE_BLOCKED_ACTIONS)
+
+    return {
+        "version": "image_pipeline_contracts_v2_bundle_v1",
+        "status": "CONTRACTS_DEFINED",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "main_image_generator_v2_contract": main_contract,
+        "localized_detail_image_pipeline_v2_contract": detail_contract,
+        "readiness_router_snapshot": {
+            "version": readiness_router["version"],
+            "status": readiness_router["status"],
+            "execution_allowed": readiness_router["execution_allowed"],
+            "provider_calls_allowed": readiness_router["provider_calls_allowed"],
+            "real_image_read_allowed": readiness_router["real_image_read_allowed"],
+            "ozon_reimport_allowed": readiness_router["ozon_reimport_allowed"],
+            "router_status": readiness_router["readiness_decision"]["router_status"],
+        },
+        "blocked_actions_union": blocked_actions_union,
+        "final_decision": {
+            "contracts_status": "READY_FOR_ADAPTER_CONTRACT_PLANNING",
+            "real_execution_allowed": False,
+            "reimport_allowed": False,
+            "reason": "MAIN_AND_DETAIL_IMAGE_PIPELINE_CONTRACTS_DEFINED_ONLY",
+            "next_machine_action": (
+                "DEFINE_ADAPTER_CONTRACTS_FOR_OCR_TRANSLATION_INPAINT_RENDER"
+                "_OR_REQUEST_AUTHORIZATION"
+            ),
+        },
+    }

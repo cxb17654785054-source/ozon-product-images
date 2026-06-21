@@ -2,12 +2,15 @@ from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_cost_gate,
     build_image_execution_readiness_router,
+    build_image_pipeline_contracts_v2_bundle,
     build_image_production_plan,
     build_image_quality_evidence_validation,
     build_image_quality_gate_contract,
     build_image_source_router,
     build_image_strategy,
     build_image_strategy_v2_bundle,
+    build_localized_detail_image_pipeline_v2_contract,
+    build_main_image_generator_v2_contract,
     build_performance_upgrade_gate,
     build_product_38_image_strategy_archive,
 )
@@ -572,3 +575,242 @@ def test_image_execution_readiness_router_allows_only_contract_routes():
     )
     assert router["final_decision"]["real_execution_allowed"] is False
     assert router["final_decision"]["reimport_allowed"] is False
+
+
+def test_main_image_generator_v2_contract_is_contract_only():
+    contract = build_main_image_generator_v2_contract(make_product_38_context())
+
+    assert contract["version"] == "main_image_generator_v2_contract_v1"
+    assert contract["status"] == "CONTRACT_ONLY"
+    assert contract["execution_allowed"] is False
+    assert contract["provider_calls_allowed"] is False
+    assert contract["real_image_read_allowed"] is False
+    assert contract["real_image_generation_allowed"] is False
+    assert contract["ozon_reimport_allowed"] is False
+
+    scope = contract["contract_scope"]
+    assert scope["pipeline_name"] == "main_image_generator_v2"
+    assert scope["pipeline_type"] == "MAIN_IMAGE_REBUILD_CONTRACT"
+    assert scope["target_slot"] == "main_image"
+    assert scope["output_ratio"] == "3:4"
+    assert scope["max_variants"] <= 2
+    assert scope["max_regeneration_rounds"] == 1
+    assert scope["full_set_generation_allowed"] is False
+    assert scope["detail_image_generation_allowed"] is False
+
+    generation_policy = contract["generation_policy"]
+    assert generation_policy["ai_allowed_by_strategy"] is True
+    assert generation_policy["provider_call_allowed_now"] is False
+    assert generation_policy["product_fidelity_required"] is True
+    assert generation_policy["ai_hallucination_allowed"] is False
+    assert generation_policy["fake_accessories_allowed"] is False
+    assert generation_policy["fake_features_allowed"] is False
+    assert generation_policy["color_drift_allowed"] is False
+    assert generation_policy["text_overlay_allowed"] is True
+    assert generation_policy["max_text_density"] == "LOW"
+    assert generation_policy["commercial_style_required"] is True
+    assert generation_policy["low_quality_poster_allowed"] is False
+
+    style_policy = contract["style_policy"]
+    assert style_policy["category_token"] == "pet_feeding"
+    assert style_policy["visual_family"] == "pet_clean_blue"
+    assert style_policy["fixed_template"] is False
+    assert "pet_clean_blue" in style_policy["allowed_visual_families"]
+    assert style_policy["style_variation_mode"] == "CONTROLLED_VARIATION"
+    assert style_policy["variation_seed_source"] == "offer_id"
+
+    planned_steps = contract["planned_steps"]
+    assert "RUN_MAIN_IMAGE_QUALITY_GATE" in planned_steps
+    assert "EMIT_MAIN_IMAGE_QUALITY_EVIDENCE" in planned_steps
+    assert any(
+        "FUTURE_AUTH_ONLY" in step for step in planned_steps
+    )
+
+    evidence_schema = contract["evidence_output_schema"]
+    assert "product_fidelity_review" in evidence_schema
+    assert "hallucination_check" in evidence_schema
+    assert "output_ratio" in evidence_schema
+    assert "primary_image_flag" in evidence_schema
+    assert "commercial_style_review" in evidence_schema
+    assert "text_density_review" in evidence_schema
+
+    blocked_actions = contract["blocked_actions"]
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in blocked_actions
+    assert "READ_REAL_IMAGE_BYTES" in blocked_actions
+    assert "EXPORT_REAL_IMAGE_FILE" in blocked_actions
+    assert "GENERATE_UNBOUNDED_VARIANTS" in blocked_actions
+    assert "GENERATE_FULL_IMAGE_SET" in blocked_actions
+    assert "ALLOW_PRODUCT_HALLUCINATION" in blocked_actions
+    assert "CALL_OZON_API" in blocked_actions
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked_actions
+
+    final_decision = contract["final_decision"]
+    assert final_decision["contract_status"] == "READY_TO_USE_AS_FUTURE_PIPELINE_SPEC"
+    assert final_decision["real_execution_allowed"] is False
+    assert final_decision["provider_call_allowed"] is False
+    assert final_decision["reimport_allowed"] is False
+    assert final_decision["reason"] == "CONTRACT_ONLY_MAIN_IMAGE_PIPELINE_DEFINED"
+
+
+def test_localized_detail_image_pipeline_v2_contract_is_contract_only():
+    contract = build_localized_detail_image_pipeline_v2_contract(
+        make_product_38_context()
+    )
+
+    assert contract["version"] == "localized_detail_image_pipeline_v2_contract_v1"
+    assert contract["status"] == "CONTRACT_ONLY"
+    assert contract["execution_allowed"] is False
+    assert contract["provider_calls_allowed"] is False
+    assert contract["ocr_provider_allowed"] is False
+    assert contract["translation_provider_allowed"] is False
+    assert contract["vision_provider_allowed"] is False
+    assert contract["real_image_read_allowed"] is False
+    assert contract["ozon_reimport_allowed"] is False
+
+    scope = contract["contract_scope"]
+    assert scope["pipeline_name"] == "localized_detail_image_pipeline_v2"
+    assert scope["pipeline_type"] == "LOCALIZED_1688_DETAIL_IMAGE_CONTRACT"
+    assert scope["minimum_detail_images"] >= 3
+    assert scope["preferred_output_ratio"] == "3:4"
+    assert scope["detail_ai_generation_allowed"] is False
+
+    input_requirements = contract["input_requirements"]
+    assert input_requirements["requires_1688_source_images"] is True
+    assert input_requirements["requires_source_role_classification"] is True
+    assert input_requirements["requires_text_detection"] is True
+    assert input_requirements["requires_chinese_to_russian_translation"] is True
+    assert input_requirements["requires_text_removal_or_covering"] is True
+    assert input_requirements["requires_russian_relayout"] is True
+    assert input_requirements["real_image_read_allowed_now"] is False
+
+    localization_policy = contract["localization_policy"]
+    assert localization_policy["source_fact_preservation_required"] is True
+    assert localization_policy["chinese_text_allowed_in_final"] is False
+    assert localization_policy["russian_text_required"] is True
+    assert localization_policy["machine_translation_must_be_reviewable"] is True
+    assert localization_policy["layout_readability_required"] is True
+    assert localization_policy["unsupported_claims_allowed"] is False
+    assert localization_policy["text_must_not_overlap_product"] is True
+    assert localization_policy["detail_ai_generation_allowed"] is False
+    assert localization_policy["full_redesign_allowed"] is False
+
+    planned_steps = contract["planned_steps"]
+    assert "CLASSIFY_1688_SOURCE_IMAGE_ROLE" in planned_steps
+    assert any(
+        "TRANSLATE_CHINESE_TO_RUSSIAN" in step for step in planned_steps
+    )
+    assert "RUN_DETAIL_IMAGE_QUALITY_GATE" in planned_steps
+    assert "EMIT_DETAIL_IMAGE_QUALITY_EVIDENCE" in planned_steps
+
+    detail_roles = contract["detail_image_roles"]
+    assert "detail_image_1" in detail_roles
+    assert "detail_image_2" in detail_roles
+    assert "detail_image_3" in detail_roles
+
+    evidence_schema = contract["evidence_output_schema"]
+    assert "source_role" in evidence_schema
+    assert "chinese_text_detection_result" in evidence_schema
+    assert "russian_translation_status" in evidence_schema
+    assert "layout_readability_status" in evidence_schema
+    assert "unsupported_claims_check" in evidence_schema
+    assert "export_format" in evidence_schema
+    assert "text_overlap_check" in evidence_schema
+    assert "source_fact_preservation_check" in evidence_schema
+
+    blocked_actions = contract["blocked_actions"]
+    assert "CALL_OCR_PROVIDER" in blocked_actions
+    assert "CALL_TRANSLATION_PROVIDER" in blocked_actions
+    assert "CALL_VISION_PROVIDER" in blocked_actions
+    assert "READ_REAL_IMAGE_BYTES" in blocked_actions
+    assert "ERASE_REAL_IMAGE_TEXT" in blocked_actions
+    assert "EXPORT_REAL_IMAGE_FILE" in blocked_actions
+    assert "GENERATE_DETAIL_IMAGES_WITH_AI" in blocked_actions
+    assert "FULL_DETAIL_SET_REDESIGN" in blocked_actions
+    assert "CALL_OZON_API" in blocked_actions
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked_actions
+
+    final_decision = contract["final_decision"]
+    assert final_decision["contract_status"] == "READY_TO_USE_AS_FUTURE_PIPELINE_SPEC"
+    assert final_decision["real_execution_allowed"] is False
+    assert final_decision["ocr_allowed"] is False
+    assert final_decision["translation_allowed"] is False
+    assert final_decision["export_allowed"] is False
+    assert final_decision["reimport_allowed"] is False
+    assert final_decision["reason"] == "CONTRACT_ONLY_LOCALIZED_DETAIL_PIPELINE_DEFINED"
+
+
+def test_image_pipeline_contracts_v2_bundle_aggregates_both_contracts():
+    bundle = build_image_pipeline_contracts_v2_bundle(make_product_38_context())
+
+    assert bundle["version"] == "image_pipeline_contracts_v2_bundle_v1"
+    assert bundle["status"] == "CONTRACTS_DEFINED"
+    assert bundle["execution_allowed"] is False
+    assert bundle["provider_calls_allowed"] is False
+    assert bundle["real_image_read_allowed"] is False
+    assert bundle["export_allowed"] is False
+    assert bundle["ozon_reimport_allowed"] is False
+
+    main_contract = bundle["main_image_generator_v2_contract"]
+    assert main_contract["version"] == "main_image_generator_v2_contract_v1"
+    assert main_contract["status"] == "CONTRACT_ONLY"
+    assert main_contract["execution_allowed"] is False
+
+    detail_contract = bundle["localized_detail_image_pipeline_v2_contract"]
+    assert detail_contract["version"] == "localized_detail_image_pipeline_v2_contract_v1"
+    assert detail_contract["status"] == "CONTRACT_ONLY"
+    assert detail_contract["execution_allowed"] is False
+
+    router_snapshot = bundle["readiness_router_snapshot"]
+    assert router_snapshot["version"] == "image_execution_readiness_router_v1"
+    assert router_snapshot["status"] == "CONTRACT_ONLY_READY"
+    assert router_snapshot["execution_allowed"] is False
+
+    blocked_union = bundle["blocked_actions_union"]
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in blocked_union
+    assert "CALL_OCR_PROVIDER" in blocked_union
+    assert "CALL_TRANSLATION_PROVIDER" in blocked_union
+    assert "READ_REAL_IMAGE_BYTES" in blocked_union
+    assert "CALL_OZON_API" in blocked_union
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked_union
+
+    final_decision = bundle["final_decision"]
+    assert final_decision["contracts_status"] == "READY_FOR_ADAPTER_CONTRACT_PLANNING"
+    assert final_decision["real_execution_allowed"] is False
+    assert final_decision["reimport_allowed"] is False
+    assert (
+        final_decision["reason"]
+        == "MAIN_AND_DETAIL_IMAGE_PIPELINE_CONTRACTS_DEFINED_ONLY"
+    )
+
+
+def test_main_image_contract_uses_router_if_provided():
+    router = build_image_execution_readiness_router(make_product_38_context())
+    contract = build_main_image_generator_v2_contract(
+        make_product_38_context(),
+        readiness_router=router,
+    )
+
+    assert contract["version"] == "main_image_generator_v2_contract_v1"
+    assert contract["execution_allowed"] is False
+
+
+def test_detail_image_contract_uses_router_if_provided():
+    router = build_image_execution_readiness_router(make_product_38_context())
+    contract = build_localized_detail_image_pipeline_v2_contract(
+        make_product_38_context(),
+        readiness_router=router,
+    )
+
+    assert contract["version"] == "localized_detail_image_pipeline_v2_contract_v1"
+    assert contract["execution_allowed"] is False
+
+
+def test_bundle_uses_router_if_provided():
+    router = build_image_execution_readiness_router(make_product_38_context())
+    bundle = build_image_pipeline_contracts_v2_bundle(
+        make_product_38_context(),
+        readiness_router=router,
+    )
+
+    assert bundle["version"] == "image_pipeline_contracts_v2_bundle_v1"
+    assert bundle["readiness_router_snapshot"]["version"] == router["version"]
