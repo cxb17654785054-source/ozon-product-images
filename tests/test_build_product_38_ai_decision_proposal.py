@@ -694,6 +694,21 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
         assert detail_task["localization_allowed"] is True
     assert task_plan["execution_guard"]["provider_calls_allowed"] is False
     assert task_plan["execution_guard"]["ozon_reimport_allowed"] is False
+    evidence_bridge = proposal["image_quality_evidence_bridge_v1"]
+    assert evidence_bridge["version"] == "image_quality_evidence_bridge_v1"
+    assert evidence_bridge["execution_allowed"] is False
+    assert evidence_bridge["evidence_status"]["reimport_allowed"] is False
+    assert evidence_bridge["reimport_readiness"]["ozon_reimport_allowed"] is False
+    assert evidence_bridge["reimport_readiness"]["requires_quality_evidence"] is True
+    assert evidence_bridge["reimport_readiness"]["requires_separate_reimport_authorization"] is True
+    assert "main_image" in evidence_bridge["gate_mapping"]
+    assert "detail_image_1" in evidence_bridge["gate_mapping"]
+    assert "detail_image_2" in evidence_bridge["gate_mapping"]
+    assert "detail_image_3" in evidence_bridge["gate_mapping"]
+    assert evidence_bridge["execution_guard"]["provider_calls_allowed"] is False
+    assert evidence_bridge["execution_guard"]["ozon_reimport_allowed"] is False
+    assert "reimport_ozon_images" in evidence_bridge["blocked_actions"]
+    assert "call_image_generation_provider" in evidence_bridge["blocked_actions"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
