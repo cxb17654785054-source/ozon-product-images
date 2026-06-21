@@ -24,6 +24,9 @@ from app.services.listing_real_test_authorization_gate import (
     build_real_test_authorization_gate_v1,
     build_response_recording_contract_v1,
 )
+from app.services.listing_real_test_operator_package import (
+    build_single_item_real_test_operator_review_package_v1,
+)
 
 
 PASS_VALUES = {"passed", "ready", "completed", "ok", "valid", "available"}
@@ -81,7 +84,7 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
     response_recording_contract = build_response_recording_contract_v1()
     failure_stop_policy = build_failure_stop_policy_v1()
     operator_final_checklist = build_operator_final_real_test_checklist_v1()
-    return {
+    result = {
         "version": "listing_operator_dry_run_job_v1",
         "mode": "dry_run",
         "ozon_api_allowed": False,
@@ -106,6 +109,8 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
         "logs": _build_logs(product_id, steps, status),
         "safety": _safety_flags(),
     }
+    result["operator_review_package"] = build_single_item_real_test_operator_review_package_v1(result)
+    return result
 
 
 def build_batch_listing_dry_run_job(product_view_models: list[dict[str, Any]]) -> dict[str, Any]:
