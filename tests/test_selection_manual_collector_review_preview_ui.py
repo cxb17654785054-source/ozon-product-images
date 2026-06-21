@@ -49,6 +49,9 @@ def test_collector_review_preview_renders_read_only_contract_sections():
     assert "最新采集数据源未接入" in block
     assert "仅预览 / 空状态兜底" in block
     assert "最新采集数据源尚未接入，当前只展示预览数据" in block
+    assert "当前仅展示采集审核预览" in block
+    assert "不会读取数据库、data 目录或产物文件" in block
+    assert "不会触发采集、流水线或 Ozon 写入" in block
     assert "允许" in block
     assert "禁止" in block
     for field in (

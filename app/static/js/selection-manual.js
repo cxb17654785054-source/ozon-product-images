@@ -337,9 +337,18 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
         </span>
       `;
     }).join('');
+    const emptyStateNotice = latestSourceContract.source_status === 'NO_SOURCE_AVAILABLE' ? `
+      <div class="listing-empty" style="margin-top:10px;padding:12px;">
+        <strong>当前仅展示采集审核预览</strong>
+        <div style="margin-top:6px;">最新采集数据源尚未接入</div>
+        <div style="margin-top:6px;">不会读取数据库、data 目录或产物文件</div>
+        <div style="margin-top:6px;">不会触发采集、流水线或 Ozon 写入</div>
+      </div>
+    ` : '';
     return `
       <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
         <h3>最新数据源契约</h3>
+        ${emptyStateNotice}
         <div class="listing-meta" style="margin-top:10px;">${chips}</div>
       </div>
     `;
