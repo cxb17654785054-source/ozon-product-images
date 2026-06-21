@@ -18,6 +18,7 @@ let manualImageSelectionSavedAt = null;
 document.addEventListener('DOMContentLoaded', () => {
   checkCDPStatus();
   loadCandidateQueue();
+  fetchProductQueueViewModel();
   refreshProducts();
 });
 
@@ -160,6 +161,86 @@ async function loadCandidateQueue() {
   } catch (error) {
     body.innerHTML = `<div class="listing-empty" style="padding:24px;">候选队列不可用：${escapeHtml(error.message)}</div>`;
   }
+}
+
+async function fetchProductQueueViewModel() {
+  const panel = document.getElementById('product-queue-view-model-panel');
+  if (!panel) {
+    console.info('product-queue-view-model-panel not found; skipping read-only queue render');
+    return;
+  }
+
+  panel.innerHTML = '<div class="listing-empty" style="padding:24px;">正在加载只读候选商品队列</div>';
+
+  try {
+    const response = await fetch('/api/listing-preflight/candidate-queue/view-model/latest');
+    const viewModel = await response.json();
+    if (!response.ok) {
+      const detail = viewModel.detail?.message || viewModel.detail || 'product queue view model unavailable';
+      throw new Error(detail);
+    }
+    renderProductQueueViewModel(viewModel);
+  } catch (error) {
+    panel.innerHTML = `<div class="listing-empty" style="padding:24px;">只读队列暂不可用：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderProductQueueViewModel(viewModel) {
+  const panel = document.getElementById('product-queue-view-model-panel');
+  if (!panel) {
+    console.info('product-queue-view-model-panel not found; skipping read-only queue render');
+    return;
+  }
+
+  const summary = viewModel?.summary || {};
+  const items = Array.isArray(viewModel?.items) ? viewModel.items : [];
+  const safetyFlags = viewModel?.safety_flags || {};
+  const forbiddenActions = new Set([
+    'publish_to_ozon',
+    'update_stock',
+    'update_price',
+    ...(Array.isArray(safetyFlags.forbidden_actions) ? safetyFlags.forbidden_actions : []),
+  ]);
+
+  panel.innerHTML = `
+    <div class="listing-section" style="margin:0;padding:0;border:0;">
+      <div class="listing-meta">
+        <span class="listing-chip">version=${escapeHtml(viewModel?.version || 'product_queue_view_model_v1')}</span>
+        <span class="listing-chip ${viewModel?.read_only === true ? 'ok' : 'fail'}">read_only=${escapeHtml(viewModel?.read_only)}</span>
+        <span class="listing-chip ${viewModel?.execution_allowed ? 'fail' : 'ok'}">execution_allowed=${escapeHtml(viewModel?.execution_allowed)}</span>
+        <span class="listing-chip ${viewModel?.ozon_write_allowed ? 'fail' : 'ok'}">ozon_write_allowed=${escapeHtml(viewModel?.ozon_write_allowed)}</span>
+        <span class="listing-chip ${viewModel?.db_write_allowed ? 'fail' : 'ok'}">db_write_allowed=${escapeHtml(viewModel?.db_write_allowed)}</span>
+      </div>
+      <div class="candidate-queue-summary" style="margin-top:12px;">
+        <div class="listing-metric"><span>total</span><strong>${escapeHtml(summary.total || 0)}</strong></div>
+        <div class="listing-metric"><span>blocked</span><strong>${escapeHtml(summary.blocked || 0)}</strong></div>
+        <div class="listing-metric"><span>can_continue</span><strong>${escapeHtml(summary.can_continue || 0)}</strong></div>
+        <div class="listing-metric"><span>needs_review</span><strong>${escapeHtml(summary.needs_review || 0)}</strong></div>
+        <div class="listing-metric"><span>needs_authorization</span><strong>${escapeHtml(summary.needs_authorization || 0)}</strong></div>
+      </div>
+      <div class="listing-meta" style="margin-top:12px;">
+        ${Array.from(forbiddenActions).map((action) => `<span class="listing-chip fail">forbidden_actions: ${escapeHtml(action)} 禁止</span>`).join('')}
+      </div>
+      <div class="candidate-queue-list" style="margin-top:12px;">
+        ${items.length ? items.map((item) => `
+          <div class="candidate-repair-item">
+            <div class="candidate-repair-title">
+              <strong>ID ${escapeHtml(item.product_id ?? '-')}</strong>
+              <span>${escapeHtml(item.display_title || 'Untitled product')}</span>
+            </div>
+            <div class="listing-meta">
+              <span class="listing-chip">stage=${escapeHtml(item.stage || '-')}</span>
+              <span class="listing-chip">preflight_status=${escapeHtml(item.preflight_status || '-')}</span>
+              <span class="listing-chip">image_status=${escapeHtml(item.image_status || '-')}</span>
+              <span class="listing-chip">authorization_status=${escapeHtml(item.authorization_status || '-')}</span>
+              <span class="listing-chip">blocker_count=${escapeHtml(item.blocker_count || 0)}</span>
+              <span class="listing-chip">next_action=${escapeHtml(item.next_action || 'open_detail')}</span>
+            </div>
+          </div>
+        `).join('') : '<div class="listing-empty" style="padding:24px;">当前暂无只读候选商品</div>'}
+      </div>
+    </div>
+  `;
 }
 
 async function loadCandidateRepairPlan() {
