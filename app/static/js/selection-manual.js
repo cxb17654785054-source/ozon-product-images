@@ -281,6 +281,8 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
   `;
   const latestSourceContract = viewModel?.latest_source_contract || null;
   const sourceResolverPlan = viewModel?.source_resolver_plan || null;
+  const sourceAllowlistContract = viewModel?.source_allowlist_contract || null;
+  const sourceResolverDryRunDecision = viewModel?.source_resolver_dry_run_decision || null;
   const sourceContractCopy = {
     source_status: {
       NO_SOURCE_AVAILABLE: '最新采集数据源未接入',
@@ -450,6 +452,133 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       </div>
     `;
   };
+  const allowlistStatusCopy = {
+    DEFINED_BUT_NOT_ENABLED: '允许读取清单已定义但未启用',
+  };
+  const dryRunDecisionCopy = {
+    BLOCKED_WAITING_FOR_ALLOWLIST_ENABLEMENT: '等待启用允许读取清单，当前阻断',
+  };
+  const formatReadonlyValue = (field, value) => {
+    if (field === 'allowlist_status') {
+      return allowlistStatusCopy[value] || value || '-';
+    }
+    if (field === 'decision') {
+      return dryRunDecisionCopy[value] || value || '-';
+    }
+    if (field === 'source_read_allowed' && value === false) {
+      return '当前禁止读取真实数据源';
+    }
+    if (field === 'would_read_sources' && Array.isArray(value) && value.length === 0) {
+      return '本次不会读取任何来源';
+    }
+    if (Array.isArray(value)) {
+      return value.length ? value.join(' / ') : '-';
+    }
+    if (field === 'would_write' && value === false) {
+      return '本次不会写入任何数据';
+    }
+    if (typeof value === 'boolean') {
+      return value ? '允许' : '禁止';
+    }
+    return value || '-';
+  };
+  const renderReadonlyFieldChips = (fields, source, labels) => fields.map((field) => {
+    const value = source?.[field];
+    const blockedBoolean = typeof value === 'boolean' && value === false;
+    const chipClass = blockedBoolean ? 'ok' : (value === true && field.endsWith('_allowed') ? 'fail' : '');
+    const rawValue = Array.isArray(value) ? value.join(', ') : (value === undefined || value === null ? '-' : value);
+    return `
+      <span class="listing-chip ${chipClass}">
+        ${escapeHtml(labels[field] || field)}：${escapeHtml(formatReadonlyValue(field, value))}
+        <small style="opacity:.72;">（${escapeHtml(field)}=${escapeHtml(rawValue)}）</small>
+      </span>
+    `;
+  }).join('');
+  const renderSourceAllowlistContract = () => {
+    if (!sourceAllowlistContract) {
+      return `
+        <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+          <h3>数据源允许读取清单</h3>
+          <div class="listing-empty" style="padding:12px;">数据源允许读取清单暂不可用</div>
+        </div>
+      `;
+    }
+    const fields = [
+      'allowlist_status',
+      'read_only',
+      'source_read_allowed',
+      'db_read_allowed',
+      'artifact_read_allowed',
+      'data_dir_read_allowed',
+      'allowed_source_kinds',
+      'allowed_paths',
+      'allowed_tables',
+      'forbidden_sources',
+    ];
+    const labels = {
+      allowlist_status: 'allowlist 状态',
+      read_only: '是否只读',
+      source_read_allowed: '是否允许真实数据源读取',
+      db_read_allowed: '是否允许 DB 读取',
+      artifact_read_allowed: '是否允许 artifact 读取',
+      data_dir_read_allowed: '是否允许 data 目录读取',
+      allowed_source_kinds: 'allowed source kinds',
+      allowed_paths: 'allowed paths',
+      allowed_tables: 'allowed tables',
+      forbidden_sources: 'forbidden sources',
+    };
+    return `
+      <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+        <h3>数据源允许读取清单</h3>
+        <div class="listing-empty" style="margin-top:10px;padding:12px;">
+          <strong>当前仅展示允许读取规则</strong>
+          <div style="margin-top:6px;">尚未启用真实数据源读取</div>
+          <div style="margin-top:6px;">不会读取数据库、data 目录或产物文件</div>
+          <div style="margin-top:6px;">不会触发采集、流水线或 Ozon 写入</div>
+        </div>
+        <div class="listing-meta" style="margin-top:10px;">
+          ${renderReadonlyFieldChips(fields, sourceAllowlistContract, labels)}
+        </div>
+      </div>
+    `;
+  };
+  const renderSourceResolverDryRunDecision = () => {
+    if (!sourceResolverDryRunDecision) {
+      return `
+        <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+          <h3>解析器空跑决策</h3>
+          <div class="listing-empty" style="padding:12px;">解析器空跑决策暂不可用</div>
+        </div>
+      `;
+    }
+    const fields = [
+      'decision',
+      'source_resolution_allowed',
+      'would_read_sources',
+      'would_write',
+      'next_step',
+    ];
+    const labels = {
+      decision: 'decision 决策',
+      source_resolution_allowed: 'source_resolution_allowed 是否允许数据源解析',
+      would_read_sources: 'would_read_sources 将读取来源',
+      would_write: 'would_write 是否会写入',
+      next_step: 'next_step 下一步',
+    };
+    return `
+      <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+        <h3>解析器空跑决策</h3>
+        <div class="listing-empty" style="margin-top:10px;padding:12px;">
+          <strong>解析器当前只做空跑判断</strong>
+          <div style="margin-top:6px;">不会读取数据库、data 目录或产物文件</div>
+          <div style="margin-top:6px;">不会触发采集、流水线或 Ozon 写入</div>
+        </div>
+        <div class="listing-meta" style="margin-top:10px;">
+          ${renderReadonlyFieldChips(fields, sourceResolverDryRunDecision, labels)}
+        </div>
+      </div>
+    `;
+  };
 
   panel.innerHTML = `
     <div class="listing-section" style="margin:0;padding:0;border:0;">
@@ -473,6 +602,8 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
       ${renderLatestSourceContract()}
       ${renderSourceResolverPlan()}
+      ${renderSourceAllowlistContract()}
+      ${renderSourceResolverDryRunDecision()}
       ${renderReadonlyJson('safety contract', {
         read_only: viewModel?.read_only,
         execution_allowed: viewModel?.execution_allowed,

@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.services.collector_review_source_allowlist import (
+    build_collector_review_source_allowlist_contract,
+    build_collector_review_source_resolver_dry_run_decision,
+)
 from app.services.collector_review_source_contract import build_collector_review_latest_source_contract
 from app.services.collector_review_source_resolver_plan import build_collector_review_source_resolver_plan
 
@@ -58,6 +62,10 @@ def build_collector_review_view_model_v1(
     latest_source_contract = build_collector_review_latest_source_contract(
         requested_product_id=product_id,
     )
+    source_allowlist_contract = build_collector_review_source_allowlist_contract()
+    source_resolver_dry_run_decision = build_collector_review_source_resolver_dry_run_decision(
+        source_allowlist_contract
+    )
 
     return {
         "version": "collector_review_view_model_v1",
@@ -79,6 +87,8 @@ def build_collector_review_view_model_v1(
         "pipeline_entry_allowed": pipeline_entry_allowed,
         "latest_source_contract": latest_source_contract,
         "source_resolver_plan": build_collector_review_source_resolver_plan(latest_source_contract),
+        "source_allowlist_contract": source_allowlist_contract,
+        "source_resolver_dry_run_decision": source_resolver_dry_run_decision,
         "next_action": _next_action(quality_status, missing_fields, low_confidence_fields, conflicting_fields),
         "safety_flags": dict(SAFETY_FLAGS),
     }

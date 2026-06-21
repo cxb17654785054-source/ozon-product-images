@@ -117,6 +117,54 @@ def test_collector_review_preview_renders_source_resolver_plan_copy():
         assert empty_state_copy in block
 
 
+def test_collector_review_preview_renders_source_allowlist_contract_copy():
+    block = _collector_review_preview_block()
+
+    assert "source_allowlist_contract" in block
+    assert "数据源允许读取清单" in block
+    assert "允许读取清单已定义但未启用" in block
+    assert "当前禁止读取真实数据源" in block
+    for field in (
+        "allowlist_status",
+        "read_only",
+        "source_read_allowed",
+        "db_read_allowed",
+        "artifact_read_allowed",
+        "data_dir_read_allowed",
+        "allowed_source_kinds",
+        "allowed_paths",
+        "allowed_tables",
+        "forbidden_sources",
+    ):
+        assert field in block
+    for empty_state_copy in (
+        "当前仅展示允许读取规则",
+        "尚未启用真实数据源读取",
+        "不会读取数据库、data 目录或产物文件",
+        "不会触发采集、流水线或 Ozon 写入",
+    ):
+        assert empty_state_copy in block
+
+
+def test_collector_review_preview_renders_source_resolver_dry_run_decision_copy():
+    block = _collector_review_preview_block()
+
+    assert "source_resolver_dry_run_decision" in block
+    assert "解析器空跑决策" in block
+    assert "等待启用允许读取清单，当前阻断" in block
+    assert "本次不会读取任何来源" in block
+    assert "本次不会写入任何数据" in block
+    for field in (
+        "decision",
+        "source_resolution_allowed",
+        "would_read_sources",
+        "would_write",
+        "next_step",
+    ):
+        assert field in block
+    assert "解析器当前只做空跑判断" in block
+
+
 def test_collector_review_preview_has_safe_degradation_and_error_copy():
     block = _collector_review_preview_block()
 
