@@ -280,6 +280,7 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
     </div>
   `;
   const latestSourceContract = viewModel?.latest_source_contract || null;
+  const sourceResolverPlan = viewModel?.source_resolver_plan || null;
   const sourceContractCopy = {
     source_status: {
       NO_SOURCE_AVAILABLE: '最新采集数据源未接入',
@@ -353,6 +354,102 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       </div>
     `;
   };
+  const sourceResolverCopy = {
+    resolver_status: {
+      PLANNED_ONLY: '解析器仅处于计划中',
+    },
+    next_allowed_step: {
+      DEFINE_ALLOWLIST_ONLY: '下一步只能定义允许读取范围',
+    },
+    booleans: {
+      source_resolution_allowed: {
+        false: '当前不会解析真实数据源',
+      },
+      db_read_allowed: {
+        false: '禁止读取数据库',
+      },
+      artifact_read_allowed: {
+        false: '禁止读取产物文件',
+      },
+      data_dir_read_allowed: {
+        false: '禁止读取 data 目录',
+      },
+    },
+    source_kinds: {
+      in_memory_preview: '内存预览数据',
+      explicit_allowlisted_readonly_artifact: '显式允许的只读产物',
+    },
+  };
+  const sourceResolverFieldLabels = {
+    resolver_status: '解析器状态',
+    next_allowed_step: '下一步',
+    source_resolution_allowed: '真实数据源解析',
+    db_read_allowed: '数据库读取',
+    artifact_read_allowed: '产物文件读取',
+    data_dir_read_allowed: 'data 目录读取',
+    planned_source_kinds: '计划数据源类型',
+    forbidden_sources: '禁止数据源',
+  };
+  const sourceResolverFields = [
+    'resolver_status',
+    'next_allowed_step',
+    'source_resolution_allowed',
+    'db_read_allowed',
+    'artifact_read_allowed',
+    'data_dir_read_allowed',
+    'planned_source_kinds',
+    'forbidden_sources',
+  ];
+  const renderSourceResolverPlan = () => {
+    if (!sourceResolverPlan) {
+      return `
+        <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+          <h3>数据源解析器方案</h3>
+          <div class="listing-empty" style="padding:12px;">数据源解析器方案暂不可用</div>
+        </div>
+      `;
+    }
+    const formatResolverValue = (field, value) => {
+      if (field === 'planned_source_kinds' && Array.isArray(value)) {
+        return value.map((item) => sourceResolverCopy.source_kinds[item] || item).join(' / ') || '-';
+      }
+      if (field === 'forbidden_sources' && Array.isArray(value)) {
+        return value.join(' / ') || '-';
+      }
+      if (typeof value === 'boolean') {
+        return sourceResolverCopy.booleans[field]?.[String(value)] || (value ? '允许' : '禁止');
+      }
+      return sourceResolverCopy[field]?.[value] || value || '-';
+    };
+    const chips = sourceResolverFields.map((field) => {
+      const value = sourceResolverPlan[field];
+      const allowedField = field.endsWith('_allowed');
+      const chipClass = allowedField ? (value ? 'fail' : 'ok') : '';
+      const readableValue = formatResolverValue(field, value);
+      const rawValue = Array.isArray(value) ? value.join(', ') : (value === undefined || value === null ? '-' : value);
+      return `
+        <span class="listing-chip ${chipClass}">
+          ${escapeHtml(sourceResolverFieldLabels[field] || field)}：${escapeHtml(readableValue)}
+          <small style="opacity:.72;">（${escapeHtml(field)}=${escapeHtml(rawValue)}）</small>
+        </span>
+      `;
+    }).join('');
+    const plannedOnlyNotice = sourceResolverPlan.resolver_status === 'PLANNED_ONLY' ? `
+      <div class="listing-empty" style="margin-top:10px;padding:12px;">
+        <strong>当前仅展示解析器设计方案</strong>
+        <div style="margin-top:6px;">尚未启用真实数据源解析</div>
+        <div style="margin-top:6px;">不会读取数据库、data 目录或产物文件</div>
+        <div style="margin-top:6px;">不会触发采集、流水线或 Ozon 写入</div>
+      </div>
+    ` : '';
+    return `
+      <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+        <h3>数据源解析器方案</h3>
+        ${plannedOnlyNotice}
+        <div class="listing-meta" style="margin-top:10px;">${chips}</div>
+      </div>
+    `;
+  };
 
   panel.innerHTML = `
     <div class="listing-section" style="margin:0;padding:0;border:0;">
@@ -375,6 +472,7 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       ${renderReadonlyJson('source evidence', viewModel?.source_evidence || [])}
       ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
       ${renderLatestSourceContract()}
+      ${renderSourceResolverPlan()}
       ${renderReadonlyJson('safety contract', {
         read_only: viewModel?.read_only,
         execution_allowed: viewModel?.execution_allowed,

@@ -80,6 +80,43 @@ def test_collector_review_preview_renders_read_only_contract_sections():
     assert "pipeline_entry_allowed=" in block
 
 
+def test_collector_review_preview_renders_source_resolver_plan_copy():
+    block = _collector_review_preview_block()
+
+    assert "source_resolver_plan" in block
+    assert "数据源解析器方案" in block
+    assert "数据源解析器方案暂不可用" in block
+    for field in (
+        "resolver_status",
+        "next_allowed_step",
+        "source_resolution_allowed",
+        "db_read_allowed",
+        "artifact_read_allowed",
+        "data_dir_read_allowed",
+        "planned_source_kinds",
+        "forbidden_sources",
+    ):
+        assert field in block
+    for readable_copy in (
+        "解析器仅处于计划中",
+        "下一步只能定义允许读取范围",
+        "当前不会解析真实数据源",
+        "禁止读取数据库",
+        "禁止读取产物文件",
+        "禁止读取 data 目录",
+        "内存预览数据",
+        "显式允许的只读产物",
+    ):
+        assert readable_copy in block
+    for empty_state_copy in (
+        "当前仅展示解析器设计方案",
+        "尚未启用真实数据源解析",
+        "不会读取数据库、data 目录或产物文件",
+        "不会触发采集、流水线或 Ozon 写入",
+    ):
+        assert empty_state_copy in block
+
+
 def test_collector_review_preview_has_safe_degradation_and_error_copy():
     block = _collector_review_preview_block()
 
