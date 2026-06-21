@@ -279,6 +279,40 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       <pre class="listing-code" style="margin-top:10px;white-space:pre-wrap;">${escapeHtml(JSON.stringify(value ?? {}, null, 2))}</pre>
     </div>
   `;
+  const latestSourceContract = viewModel?.latest_source_contract || null;
+  const sourceContractFields = [
+    'source_status',
+    'fallback_mode',
+    'reason',
+    'db_read_allowed',
+    'artifact_read_allowed',
+    'data_dir_read_allowed',
+    'pipeline_entry_allowed',
+    'provider_calls_allowed',
+    'ozon_write_allowed',
+  ];
+  const renderLatestSourceContract = () => {
+    if (!latestSourceContract) {
+      return `
+        <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+          <h3>最新数据源契约</h3>
+          <div class="listing-empty" style="padding:12px;">最新数据源契约暂不可用</div>
+        </div>
+      `;
+    }
+    const chips = sourceContractFields.map((field) => {
+      const value = latestSourceContract[field];
+      const allowedField = field.endsWith('_allowed');
+      const chipClass = allowedField ? (value ? 'fail' : 'ok') : '';
+      return `<span class="listing-chip ${chipClass}">${escapeHtml(field)}=${escapeHtml(value ?? '-')}</span>`;
+    }).join('');
+    return `
+      <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
+        <h3>最新数据源契约</h3>
+        <div class="listing-meta" style="margin-top:10px;">${chips}</div>
+      </div>
+    `;
+  };
 
   panel.innerHTML = `
     <div class="listing-section" style="margin:0;padding:0;border:0;">
@@ -300,6 +334,7 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       ${renderReadonlyJson('normalized facts', viewModel?.normalized_fields || {})}
       ${renderReadonlyJson('source evidence', viewModel?.source_evidence || [])}
       ${renderReadonlyJson('blockers', viewModel?.blockers || [])}
+      ${renderLatestSourceContract()}
       ${renderReadonlyJson('safety contract', {
         read_only: viewModel?.read_only,
         execution_allowed: viewModel?.execution_allowed,

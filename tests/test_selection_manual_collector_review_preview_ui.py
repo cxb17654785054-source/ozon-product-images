@@ -43,6 +43,21 @@ def test_collector_review_preview_renders_read_only_contract_sections():
     assert "normalized facts" in block
     assert "source evidence" in block
     assert "blockers" in block
+    assert "latest_source_contract" in block
+    assert "最新数据源契约" in block
+    assert "最新数据源契约暂不可用" in block
+    for field in (
+        "source_status",
+        "fallback_mode",
+        "reason",
+        "db_read_allowed",
+        "artifact_read_allowed",
+        "data_dir_read_allowed",
+        "pipeline_entry_allowed",
+        "provider_calls_allowed",
+        "ozon_write_allowed",
+    ):
+        assert field in block
     assert "safety contract" in block
     assert "read_only=" in block
     assert "execution_allowed=" in block
