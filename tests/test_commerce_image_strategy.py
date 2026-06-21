@@ -1,6 +1,7 @@
 from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_cost_gate,
+    build_image_production_plan,
     build_image_source_router,
     build_image_strategy,
     build_performance_upgrade_gate,
@@ -215,3 +216,40 @@ def test_all_strategy_outputs_keep_execution_and_reimport_blocked():
     for output in outputs:
         assert output["execution_allowed"] is False
         assert output.get("ozon_reimport_allowed", False) is False
+
+
+def test_product_38_image_production_plan_is_record_only_and_auditable():
+    plan = build_image_production_plan(make_product_38_context())
+
+    assert plan["version"] == "product_image_production_plan_v1"
+    assert plan["status"] == "PLANNED_ONLY"
+    assert plan["execution_allowed"] is False
+    assert plan["provider_calls_allowed"] is False
+    assert plan["ozon_reimport_allowed"] is False
+    assert plan["real_image_read_allowed"] is False
+    assert plan["strategy_snapshot"]["full_set_generation_allowed"] is False
+
+    main_task = plan["main_image_task"]
+    assert main_task["task_type"] == "MAIN_IMAGE_REBUILD_PLAN"
+    assert main_task["output_ratio"] == "3:4"
+    assert main_task["provider_call_allowed"] is False
+    assert main_task["max_variants"] <= 2
+
+    detail_tasks = plan["detail_image_tasks"]
+    assert len(detail_tasks) >= 3
+    assert all(task["ai_allowed"] is False for task in detail_tasks)
+    assert all(task["provider_call_allowed"] is False for task in detail_tasks)
+    assert all(
+        "TRANSLATE_CHINESE_TO_RUSSIAN" in task["required_steps"]
+        for task in detail_tasks
+    )
+
+    assert "CALL_OZON_API" in plan["blocked_actions"]
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in plan["blocked_actions"]
+    assert "READ_REAL_IMAGE_BYTES" in plan["blocked_actions"]
+    assert plan["cost_controls"]["full_set_generation_allowed"] is False
+    assert plan["upgrade_gate"]["status"] == "WAIT_FOR_DATA"
+    assert plan["creative_profile"]["fixed_template"] is False
+    assert plan["product_38_archive"]["image_api_pipeline_status"] == "SUCCESS"
+    assert plan["product_38_archive"]["image_asset_quality_status"] == "FAILED"
+    assert plan["product_38_archive"]["failure_scope"] == "ASSET_STRATEGY_NOT_API"
