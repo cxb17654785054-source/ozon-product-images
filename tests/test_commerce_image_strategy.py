@@ -2,6 +2,7 @@ from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_cost_gate,
     build_image_production_plan,
+    build_image_quality_evidence_validation,
     build_image_quality_gate_contract,
     build_image_source_router,
     build_image_strategy,
@@ -317,3 +318,134 @@ def test_product_38_image_quality_gate_contract_blocks_reimport_until_evidence()
         contract["image_set_quality_gate"],
     ]
     assert all(gate["status"] != "PASSED" for gate in gates)
+
+
+def make_passing_quality_evidence() -> dict:
+    return {
+        "main_image_evidence": {
+            "output_ratio": "3:4",
+            "file_format": "JPEG",
+            "product_fidelity_review": "PASSED",
+            "hallucination_check": "PASSED",
+            "ozon_ui_ratio_warning": False,
+            "primary_image_flag": True,
+        },
+        "detail_image_evidence": [
+            {
+                "source_role": "usage",
+                "chinese_text_detection_result": "NO_CHINESE_TEXT",
+                "russian_translation_status": "PASSED",
+                "layout_readability_status": "PASSED",
+                "unsupported_claims_check": "PASSED",
+                "export_format": "JPEG",
+            },
+            {
+                "source_role": "benefit",
+                "chinese_text_detection_result": "REMOVED_OR_COVERED",
+                "russian_translation_status": "PASSED",
+                "layout_readability_status": "PASSED",
+                "unsupported_claims_check": "PASSED",
+                "export_format": "PNG",
+            },
+            {
+                "source_role": "spec",
+                "chinese_text_detection_result": "NO_CHINESE_TEXT",
+                "russian_translation_status": "PASSED",
+                "layout_readability_status": "PASSED",
+                "unsupported_claims_check": "PASSED",
+                "export_format": "JPEG",
+            },
+        ],
+        "image_set_evidence": {
+            "image_count": 4,
+            "primary_image_present": True,
+            "final_language_check": "PASSED",
+            "style_consistency_check": "PASSED",
+            "over_uniformity_check": "PASSED",
+            "reimport_readiness_decision": "READY_AFTER_ALL_GATES_PASS",
+        },
+    }
+
+
+def test_image_quality_evidence_validation_blocks_when_evidence_missing():
+    validation = build_image_quality_evidence_validation(
+        make_product_38_context()
+    )
+
+    assert validation["version"] == "image_quality_evidence_validation_v1"
+    assert validation["status"] == "BLOCKED"
+    assert validation["evidence_present"] is False
+    assert validation["quality_gate_status"] == "BLOCKED"
+    assert (
+        validation["reimport_readiness_status"]
+        == "BLOCKED_MISSING_EVIDENCE"
+    )
+    assert validation["ozon_reimport_allowed"] is False
+    assert validation["real_image_read_allowed"] is False
+    assert validation["provider_calls_allowed"] is False
+    assert validation["missing_evidence"]["main_image_evidence_missing"] is True
+    assert validation["missing_evidence"]["detail_image_evidence_missing"] is True
+    assert validation["missing_evidence"]["image_set_evidence_missing"] is True
+    assert (
+        "MISSING_MAIN_IMAGE_EVIDENCE"
+        in validation["main_image_validation"]["failed_checks"]
+    )
+    assert (
+        "MISSING_DETAIL_IMAGE_EVIDENCE"
+        in validation["detail_image_validation"]["failed_checks"]
+    )
+    assert (
+        "MISSING_IMAGE_SET_EVIDENCE"
+        in validation["image_set_validation"]["failed_checks"]
+    )
+    assert "CALL_OZON_API" in validation["blocked_actions"]
+    assert "REIMPORT_PRODUCT_IMAGES" in validation["blocked_actions"]
+    assert "READ_REAL_IMAGE_BYTES" in validation["blocked_actions"]
+    assert (
+        "MARK_QUALITY_AS_PASSED_WITHOUT_EVIDENCE"
+        in validation["blocked_actions"]
+    )
+    assert validation["final_decision"]["reimport_allowed"] is False
+    assert (
+        validation["final_decision"]["reason"]
+        == "MISSING_IMAGE_QUALITY_EVIDENCE"
+    )
+
+
+def test_image_quality_evidence_validation_can_pass_quality_but_not_reimport():
+    validation = build_image_quality_evidence_validation(
+        make_product_38_context(),
+        make_passing_quality_evidence(),
+    )
+
+    assert validation["evidence_present"] is True
+    assert validation["main_image_validation"]["passed"] is True
+    assert validation["detail_image_validation"]["passed"] is True
+    assert validation["image_set_validation"]["passed"] is True
+    assert validation["quality_gate_status"] == "PASSED"
+    assert (
+        validation["final_decision"]["reason"]
+        == "QUALITY_EVIDENCE_PASSED_BUT_REIMPORT_REQUIRES_SEPARATE_AUTHORIZATION"
+    )
+    assert validation["final_decision"]["reimport_allowed"] is False
+    assert validation["ozon_reimport_allowed"] is False
+    assert validation["next_machine_action"] == "WAIT_FOR_REIMPORT_AUTHORIZATION"
+
+
+def test_image_quality_evidence_validation_blocks_failing_fake_evidence():
+    evidence = make_passing_quality_evidence()
+    evidence["main_image_evidence"]["output_ratio"] = "1:1"
+    evidence["detail_image_evidence"] = evidence["detail_image_evidence"][:2]
+
+    validation = build_image_quality_evidence_validation(
+        make_product_38_context(),
+        evidence,
+    )
+
+    assert validation["status"] == "BLOCKED"
+    assert validation["quality_gate_status"] == "BLOCKED"
+    assert (
+        validation["final_decision"]["reason"]
+        == "IMAGE_QUALITY_EVIDENCE_FAILED"
+    )
+    assert validation["final_decision"]["reimport_allowed"] is False

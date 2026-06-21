@@ -86,6 +86,18 @@ IMAGE_QUALITY_BLOCKED_ACTIONS = [
     "SKIP_DETAIL_IMAGE_QUALITY_GATE",
 ]
 
+IMAGE_QUALITY_EVIDENCE_BLOCKED_ACTIONS = [
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "MARK_QUALITY_AS_PASSED_WITHOUT_EVIDENCE",
+    "SKIP_EVIDENCE_VALIDATION",
+    "FORCE_REIMPORT_WITH_BLOCKED_GATE",
+]
+
 
 def _as_bool(value: object) -> bool:
     return value is True
@@ -102,6 +114,27 @@ def _is_imported_card(product_context: dict) -> bool:
         product_context.get("import_status") == "imported"
         and _as_bool(product_context.get("card_exists"))
     )
+
+
+def _missing_fields(evidence_section: object, required_fields: list[str]) -> list[str]:
+    if not isinstance(evidence_section, dict):
+        return list(required_fields)
+    return [
+        field
+        for field in required_fields
+        if field not in evidence_section
+    ]
+
+
+def _validation_status(passed: bool) -> str:
+    return "PASSED" if passed else "BLOCKED"
+
+
+def _as_nonnegative_int(value: object) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def build_image_strategy(
@@ -537,4 +570,275 @@ def build_image_quality_gate_contract(
             "reimport_allowed": False,
             "reason": "QUALITY_EVIDENCE_MISSING_AND_CURRENT_ASSET_FAILED",
         },
+    }
+
+
+def build_image_quality_evidence_validation(
+    product_context: dict,
+    evidence: dict | None = None,
+    quality_gate_contract: dict | None = None,
+) -> dict:
+    """Validate submitted quality evidence without reading images or providers."""
+    if quality_gate_contract is None:
+        quality_gate_contract = build_image_quality_gate_contract(product_context)
+
+    evidence_schema = quality_gate_contract["evidence_schema"]
+    main_required = evidence_schema["main_image_evidence_fields"]
+    detail_required = evidence_schema["detail_image_evidence_fields"]
+    image_set_required = evidence_schema["image_set_evidence_fields"]
+
+    evidence_present = isinstance(evidence, dict) and bool(evidence)
+    main_evidence = evidence.get("main_image_evidence") if evidence_present else None
+    detail_evidence = (
+        evidence.get("detail_image_evidence")
+        if evidence_present
+        else None
+    )
+    image_set_evidence = (
+        evidence.get("image_set_evidence")
+        if evidence_present
+        else None
+    )
+
+    main_validation = _validate_main_image_evidence(
+        main_evidence,
+        main_required,
+    )
+    detail_validation = _validate_detail_image_evidence(
+        detail_evidence,
+        detail_required,
+    )
+    image_set_validation = _validate_image_set_evidence(
+        image_set_evidence,
+        image_set_required,
+    )
+
+    missing_sections = []
+    if not isinstance(main_evidence, dict):
+        missing_sections.append("main_image_evidence")
+    if not isinstance(detail_evidence, list):
+        missing_sections.append("detail_image_evidence")
+    if not isinstance(image_set_evidence, dict):
+        missing_sections.append("image_set_evidence")
+
+    all_passed = (
+        main_validation["passed"]
+        and detail_validation["passed"]
+        and image_set_validation["passed"]
+    )
+
+    if not evidence_present:
+        status = "BLOCKED"
+        quality_gate_status = "BLOCKED"
+        reimport_readiness_status = "BLOCKED_MISSING_EVIDENCE"
+        next_machine_action = "WAIT_FOR_IMAGE_QUALITY_EVIDENCE"
+        final_reason = "MISSING_IMAGE_QUALITY_EVIDENCE"
+    elif all_passed:
+        status = "PASSED"
+        quality_gate_status = "PASSED"
+        reimport_readiness_status = "QUALITY_EVIDENCE_PASSED"
+        next_machine_action = "WAIT_FOR_REIMPORT_AUTHORIZATION"
+        final_reason = (
+            "QUALITY_EVIDENCE_PASSED_BUT_REIMPORT_REQUIRES_SEPARATE_AUTHORIZATION"
+        )
+    else:
+        status = "BLOCKED"
+        quality_gate_status = "BLOCKED"
+        reimport_readiness_status = "BLOCKED_FAILED_EVIDENCE"
+        next_machine_action = "WAIT_FOR_IMAGE_QUALITY_EVIDENCE"
+        final_reason = "IMAGE_QUALITY_EVIDENCE_FAILED"
+
+    return {
+        "version": "image_quality_evidence_validation_v1",
+        "status": status,
+        "product_id": quality_gate_contract.get(
+            "product_id",
+            product_context.get("product_id"),
+        ),
+        "offer_id": quality_gate_contract.get(
+            "offer_id",
+            product_context.get("offer_id"),
+        ),
+        "ozon_product_id": quality_gate_contract.get(
+            "ozon_product_id",
+            product_context.get("ozon_product_id"),
+        ),
+        "evidence_present": evidence_present,
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "ozon_reimport_allowed": False,
+        "quality_gate_status": quality_gate_status,
+        "reimport_readiness_status": reimport_readiness_status,
+        "next_machine_action": next_machine_action,
+        "required_evidence_summary": {
+            "main_image_required_fields": list(main_required),
+            "detail_image_required_fields": list(detail_required),
+            "image_set_required_fields": list(image_set_required),
+        },
+        "missing_evidence": {
+            "main_image_evidence_missing": not isinstance(main_evidence, dict),
+            "detail_image_evidence_missing": not isinstance(detail_evidence, list),
+            "image_set_evidence_missing": not isinstance(image_set_evidence, dict),
+            "missing_sections": missing_sections,
+        },
+        "main_image_validation": main_validation,
+        "detail_image_validation": detail_validation,
+        "image_set_validation": image_set_validation,
+        "blocked_actions": list(IMAGE_QUALITY_EVIDENCE_BLOCKED_ACTIONS),
+        "final_decision": {
+            "quality_gate_status": quality_gate_status,
+            "reimport_allowed": False,
+            "reason": final_reason,
+        },
+    }
+
+
+def _validate_main_image_evidence(
+    main_evidence: object,
+    required_fields: list[str],
+) -> dict:
+    if not isinstance(main_evidence, dict):
+        return {
+            "status": "BLOCKED",
+            "passed": False,
+            "missing_fields": list(required_fields),
+            "failed_checks": ["MISSING_MAIN_IMAGE_EVIDENCE"],
+            "reimport_blocking": True,
+        }
+
+    failed_checks = []
+    if main_evidence.get("output_ratio") != "3:4":
+        failed_checks.append("OUTPUT_RATIO_NOT_3_4")
+    if main_evidence.get("file_format") not in ("JPEG", "PNG"):
+        failed_checks.append("UNSUPPORTED_MAIN_IMAGE_FORMAT")
+    if main_evidence.get("product_fidelity_review") != "PASSED":
+        failed_checks.append("PRODUCT_FIDELITY_NOT_PASSED")
+    if main_evidence.get("hallucination_check") != "PASSED":
+        failed_checks.append("HALLUCINATION_CHECK_NOT_PASSED")
+    if main_evidence.get("ozon_ui_ratio_warning") is not False:
+        failed_checks.append("OZON_UI_RATIO_WARNING_PRESENT")
+    if main_evidence.get("primary_image_flag") is not True:
+        failed_checks.append("PRIMARY_IMAGE_NOT_MARKED")
+
+    missing_fields = _missing_fields(main_evidence, required_fields)
+    failed_checks.extend(
+        f"MISSING_FIELD_{field.upper()}"
+        for field in missing_fields
+    )
+    passed = not failed_checks
+
+    return {
+        "status": _validation_status(passed),
+        "passed": passed,
+        "missing_fields": missing_fields,
+        "failed_checks": failed_checks,
+        "reimport_blocking": not passed,
+    }
+
+
+def _validate_detail_image_evidence(
+    detail_evidence: object,
+    required_fields: list[str],
+) -> dict:
+    if not isinstance(detail_evidence, list):
+        return {
+            "status": "BLOCKED",
+            "passed": False,
+            "missing_fields": list(required_fields),
+            "failed_checks": ["MISSING_DETAIL_IMAGE_EVIDENCE"],
+            "reimport_blocking": True,
+        }
+
+    failed_checks = []
+    missing_fields: list[str] = []
+    if len(detail_evidence) < 3:
+        failed_checks.append("DETAIL_IMAGE_EVIDENCE_COUNT_LT_3")
+
+    for index, detail_item in enumerate(detail_evidence, start=1):
+        item_label = f"DETAIL_{index}"
+        if not isinstance(detail_item, dict):
+            failed_checks.append(f"{item_label}_EVIDENCE_NOT_OBJECT")
+            missing_fields.extend(required_fields)
+            continue
+
+        item_missing = _missing_fields(detail_item, required_fields)
+        missing_fields.extend(
+            f"{item_label}.{field}"
+            for field in item_missing
+        )
+        failed_checks.extend(
+            f"{item_label}_MISSING_FIELD_{field.upper()}"
+            for field in item_missing
+        )
+        if not detail_item.get("source_role"):
+            failed_checks.append(f"{item_label}_SOURCE_ROLE_MISSING")
+        if detail_item.get("chinese_text_detection_result") not in (
+            "NO_CHINESE_TEXT",
+            "REMOVED_OR_COVERED",
+        ):
+            failed_checks.append(f"{item_label}_CHINESE_TEXT_NOT_CLEARED")
+        if detail_item.get("russian_translation_status") != "PASSED":
+            failed_checks.append(f"{item_label}_RUSSIAN_TRANSLATION_NOT_PASSED")
+        if detail_item.get("layout_readability_status") != "PASSED":
+            failed_checks.append(f"{item_label}_LAYOUT_READABILITY_NOT_PASSED")
+        if detail_item.get("unsupported_claims_check") != "PASSED":
+            failed_checks.append(f"{item_label}_UNSUPPORTED_CLAIMS_NOT_PASSED")
+        if detail_item.get("export_format") not in ("JPEG", "PNG"):
+            failed_checks.append(f"{item_label}_UNSUPPORTED_EXPORT_FORMAT")
+
+    passed = not failed_checks
+    return {
+        "status": _validation_status(passed),
+        "passed": passed,
+        "missing_fields": missing_fields,
+        "failed_checks": failed_checks,
+        "detail_image_count": len(detail_evidence),
+        "reimport_blocking": not passed,
+    }
+
+
+def _validate_image_set_evidence(
+    image_set_evidence: object,
+    required_fields: list[str],
+) -> dict:
+    if not isinstance(image_set_evidence, dict):
+        return {
+            "status": "BLOCKED",
+            "passed": False,
+            "missing_fields": list(required_fields),
+            "failed_checks": ["MISSING_IMAGE_SET_EVIDENCE"],
+            "reimport_blocking": True,
+        }
+
+    failed_checks = []
+    if _as_nonnegative_int(image_set_evidence.get("image_count")) < 4:
+        failed_checks.append("IMAGE_COUNT_LT_4")
+    if image_set_evidence.get("primary_image_present") is not True:
+        failed_checks.append("PRIMARY_IMAGE_MISSING")
+    if image_set_evidence.get("final_language_check") != "PASSED":
+        failed_checks.append("FINAL_LANGUAGE_CHECK_NOT_PASSED")
+    if image_set_evidence.get("style_consistency_check") != "PASSED":
+        failed_checks.append("STYLE_CONSISTENCY_NOT_PASSED")
+    if image_set_evidence.get("over_uniformity_check") != "PASSED":
+        failed_checks.append("OVER_UNIFORMITY_NOT_PASSED")
+    if (
+        image_set_evidence.get("reimport_readiness_decision")
+        != "READY_AFTER_ALL_GATES_PASS"
+    ):
+        failed_checks.append("REIMPORT_READINESS_DECISION_NOT_READY")
+
+    missing_fields = _missing_fields(image_set_evidence, required_fields)
+    failed_checks.extend(
+        f"MISSING_FIELD_{field.upper()}"
+        for field in missing_fields
+    )
+    passed = not failed_checks
+
+    return {
+        "status": _validation_status(passed),
+        "passed": passed,
+        "missing_fields": missing_fields,
+        "failed_checks": failed_checks,
+        "reimport_blocking": not passed,
     }
