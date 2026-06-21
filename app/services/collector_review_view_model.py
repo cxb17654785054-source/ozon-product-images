@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.services.collector_review_source_contract import build_collector_review_latest_source_contract
+
 RAW_REQUIRED_FIELDS = ("title", "url_1688", "price_cny", "images", "supplier")
 NORMALIZED_REQUIRED_FIELDS = ("title_ru", "weight_g", "length_cm", "width_cm", "height_cm")
 OZON_CANDIDATE_FIELDS = (
@@ -71,6 +73,9 @@ def build_collector_review_view_model_v1(
         "source_evidence": evidence_list,
         "blockers": blocker_list,
         "pipeline_entry_allowed": pipeline_entry_allowed,
+        "latest_source_contract": build_collector_review_latest_source_contract(
+            requested_product_id=product_id,
+        ),
         "next_action": _next_action(quality_status, missing_fields, low_confidence_fields, conflicting_fields),
         "safety_flags": dict(SAFETY_FLAGS),
     }

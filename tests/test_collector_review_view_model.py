@@ -92,3 +92,35 @@ def test_blockers_override_quality_and_stop_pipeline_entry():
     assert view_model["quality_status"] == "blocked"
     assert view_model["pipeline_entry_allowed"] is False
     assert view_model["next_action"] == "resolve_blockers"
+
+
+def test_view_model_contains_latest_source_contract():
+    view_model = build_collector_review_view_model_v1(product_id=38)
+
+    assert "latest_source_contract" in view_model
+    source_contract = view_model["latest_source_contract"]
+    assert source_contract["version"] == "collector_review_latest_source_contract_v1"
+    assert source_contract["source_status"] == "NO_SOURCE_AVAILABLE"
+    assert source_contract["fallback_mode"] == "PREVIEW_ONLY_OR_EMPTY"
+
+
+def test_latest_source_contract_disallows_db_artifact_data_read():
+    view_model = build_collector_review_view_model_v1(product_id=38)
+
+    source_contract = view_model["latest_source_contract"]
+    assert source_contract["db_read_allowed"] is False
+    assert source_contract["artifact_read_allowed"] is False
+    assert source_contract["data_dir_read_allowed"] is False
+    assert source_contract["execution_allowed"] is False
+    assert source_contract["pipeline_entry_allowed"] is False
+
+
+def test_latest_source_contract_safety_flags_locked():
+    view_model = build_collector_review_view_model_v1(product_id=38)
+
+    safety_flags = view_model["latest_source_contract"]["safety_flags"]
+    assert safety_flags["read_only"] is True
+    assert safety_flags["execution_allowed"] is False
+    assert safety_flags["db_read_allowed"] is False
+    assert safety_flags["artifact_read_allowed"] is False
+    assert safety_flags["data_dir_read_allowed"] is False

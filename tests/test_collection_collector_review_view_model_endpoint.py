@@ -57,3 +57,36 @@ def test_collector_review_view_model_endpoint_does_not_expose_execute_actions():
         "execute",
     ):
         assert forbidden not in payload
+
+
+def test_endpoint_response_contains_latest_source_contract():
+    response = _client().get("/api/collection/collector-review/view-model/preview")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "latest_source_contract" in data
+    source_contract = data["latest_source_contract"]
+    assert source_contract["version"] == "collector_review_latest_source_contract_v1"
+
+
+def test_endpoint_latest_source_contract_has_no_source_available_status():
+    response = _client().get("/api/collection/collector-review/view-model/preview")
+
+    assert response.status_code == 200
+    data = response.json()
+    source_contract = data["latest_source_contract"]
+    assert source_contract["source_status"] == "NO_SOURCE_AVAILABLE"
+    assert source_contract["fallback_mode"] == "PREVIEW_ONLY_OR_EMPTY"
+
+
+def test_endpoint_latest_source_contract_disallows_reads():
+    response = _client().get("/api/collection/collector-review/view-model/preview")
+
+    assert response.status_code == 200
+    data = response.json()
+    source_contract = data["latest_source_contract"]
+    assert source_contract["db_read_allowed"] is False
+    assert source_contract["artifact_read_allowed"] is False
+    assert source_contract["data_dir_read_allowed"] is False
+    assert source_contract["execution_allowed"] is False
+    assert source_contract["pipeline_entry_allowed"] is False
