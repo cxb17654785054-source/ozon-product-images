@@ -848,6 +848,133 @@ def build_image_strategy_v2_bundle(
     }
 
 
+def build_image_execution_readiness_router(
+    product_context: dict,
+    bundle: dict | None = None,
+) -> dict:
+    """Route Product 38 image work to contract-only next steps."""
+    if bundle is None:
+        bundle = build_image_strategy_v2_bundle(product_context)
+
+    archive_layer = bundle["archive_layer"]
+    strategy_layer = bundle["strategy_layer"]
+    production_layer = bundle["production_layer"]
+    evidence_layer = bundle["evidence_layer"]
+    final_decision = bundle["final_decision"]
+
+    allowed_route_names = [
+        "MAIN_IMAGE_GENERATOR_CONTRACT",
+        "LOCALIZED_DETAIL_IMAGE_PIPELINE_CONTRACT",
+        "IMAGE_QUALITY_EVIDENCE_SCHEMA_CONTRACT",
+        "IMAGE_REIMPORT_AUTHORIZATION_GATE_CONTRACT",
+    ]
+    blocked_route_names = [
+        "REAL_MAIN_IMAGE_GENERATION",
+        "REAL_1688_IMAGE_LOCALIZATION",
+        "REAL_OCR_TEXT_DETECTION",
+        "REAL_TRANSLATION_PROVIDER_CALL",
+        "REAL_IMAGE_INPAINTING",
+        "REAL_IMAGE_RENDER_EXPORT",
+        "REAL_OZON_REIMPORT",
+    ]
+
+    return {
+        "version": "image_execution_readiness_router_v1",
+        "status": "CONTRACT_ONLY_READY",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "ozon_reimport_allowed": False,
+        "current_state": {
+            "image_api_pipeline_status": archive_layer["image_api_pipeline_status"],
+            "image_asset_quality_status": archive_layer[
+                "image_asset_quality_status"
+            ],
+            "strategy_status": strategy_layer["strategy_status"],
+            "production_status": production_layer["production_status"],
+            "quality_gate_status": evidence_layer["quality_gate_status"],
+            "evidence_present": evidence_layer["evidence_present"],
+            "reimport_allowed": final_decision["reimport_allowed"],
+        },
+        "readiness_decision": {
+            "router_status": "READY_FOR_CONTRACT_PIPELINE_PLANNING",
+            "real_execution_status": "BLOCKED",
+            "reason": "IMAGE_ASSET_FAILED_BUT_STRATEGY_AND_CONTRACTS_READY",
+            "next_machine_action": (
+                "PREPARE_LOCALIZED_DETAIL_AND_MAIN_IMAGE_PIPELINE_CONTRACTS"
+            ),
+            "human_intervention_required": False,
+            "authorization_required": False,
+        },
+        "allowed_contract_routes": [
+            {
+                "route_name": route_name,
+                "route_status": "CONTRACT_ONLY",
+                "execution_allowed": False,
+                "provider_calls_allowed": False,
+                "real_image_read_allowed": False,
+                "ozon_reimport_allowed": False,
+            }
+            for route_name in allowed_route_names
+        ],
+        "blocked_real_routes": [
+            {
+                "route_name": route_name,
+                "blocked": True,
+                "reason": "REAL_EXECUTION_REQUIRES_SEPARATE_AUTHORIZATION_AND_EVIDENCE",
+                "authorization_required_before_execution": True,
+            }
+            for route_name in blocked_route_names
+        ],
+        "missing_inputs": [
+            "main_image_quality_evidence",
+            "detail_image_quality_evidence",
+            "image_set_quality_evidence",
+            "real_image_assets_review",
+            "reimport_authorization",
+        ],
+        "next_contract_tasks": {
+            "main_image_generator_v2_contract": {
+                "task_status": "READY_TO_DEFINE",
+                "purpose": "主图重建 contract",
+                "execution_allowed": False,
+            },
+            "localized_detail_image_pipeline_v2_contract": {
+                "task_status": "READY_TO_DEFINE",
+                "purpose": "1688 附图本地化 contract",
+                "execution_allowed": False,
+            },
+            "image_reimport_authorization_gate_contract": {
+                "task_status": "WAITING_FOR_QUALITY_EVIDENCE",
+                "purpose": "质量证据通过后再请求用户单独授权 reimport",
+                "execution_allowed": False,
+            },
+        },
+        "blocked_actions": [
+            "CALL_OZON_API",
+            "REIMPORT_PRODUCT_IMAGES",
+            "CALL_IMAGE_GENERATION_PROVIDER",
+            "CALL_OCR_PROVIDER",
+            "CALL_VISION_PROVIDER",
+            "READ_REAL_IMAGE_BYTES",
+            "RUN_REAL_IMAGE_PIPELINE",
+            "EXPORT_REAL_IMAGE_FILES",
+            "REQUEST_REIMPORT_AUTHORIZATION_BEFORE_QUALITY_EVIDENCE",
+            "MARK_READY_FOR_REIMPORT_WITHOUT_EVIDENCE",
+        ],
+        "final_decision": {
+            "execution_readiness_status": "CONTRACT_ONLY_READY",
+            "real_execution_allowed": False,
+            "reimport_allowed": False,
+            "reason": "ONLY_CONTRACT_PIPELINE_PLANNING_IS_READY",
+            "next_machine_action": "DEFINE_MAIN_AND_DETAIL_IMAGE_PIPELINE_CONTRACTS",
+        },
+    }
+
+
 def _validate_main_image_evidence(
     main_evidence: object,
     required_fields: list[str],

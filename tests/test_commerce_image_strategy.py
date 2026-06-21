@@ -1,6 +1,7 @@
 from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_cost_gate,
+    build_image_execution_readiness_router,
     build_image_production_plan,
     build_image_quality_evidence_validation,
     build_image_quality_gate_contract,
@@ -516,3 +517,58 @@ def test_image_strategy_v2_bundle_accepts_fake_evidence_but_blocks_reimport():
         == "QUALITY_EVIDENCE_PASSED_BUT_REIMPORT_REQUIRES_SEPARATE_AUTHORIZATION"
     )
     assert bundle["ozon_reimport_allowed"] is False
+
+
+def test_image_execution_readiness_router_allows_only_contract_routes():
+    router = build_image_execution_readiness_router(make_product_38_context())
+
+    assert router["version"] == "image_execution_readiness_router_v1"
+    assert router["status"] == "CONTRACT_ONLY_READY"
+    assert router["execution_allowed"] is False
+    assert router["provider_calls_allowed"] is False
+    assert router["real_image_read_allowed"] is False
+    assert router["ozon_reimport_allowed"] is False
+    assert router["current_state"]["image_api_pipeline_status"] == "SUCCESS"
+    assert router["current_state"]["image_asset_quality_status"] == "FAILED"
+    assert router["current_state"]["quality_gate_status"] == "BLOCKED"
+    assert (
+        router["readiness_decision"]["router_status"]
+        == "READY_FOR_CONTRACT_PIPELINE_PLANNING"
+    )
+    assert router["readiness_decision"]["real_execution_status"] == "BLOCKED"
+    assert router["readiness_decision"]["human_intervention_required"] is False
+
+    allowed_routes = {
+        route["route_name"]: route for route in router["allowed_contract_routes"]
+    }
+    assert "MAIN_IMAGE_GENERATOR_CONTRACT" in allowed_routes
+    assert "LOCALIZED_DETAIL_IMAGE_PIPELINE_CONTRACT" in allowed_routes
+    assert all(
+        route["execution_allowed"] is False
+        for route in router["allowed_contract_routes"]
+    )
+
+    blocked_routes = {
+        route["route_name"]: route for route in router["blocked_real_routes"]
+    }
+    assert "REAL_MAIN_IMAGE_GENERATION" in blocked_routes
+    assert "REAL_OZON_REIMPORT" in blocked_routes
+    assert "main_image_quality_evidence" in router["missing_inputs"]
+    assert "reimport_authorization" in router["missing_inputs"]
+    assert "main_image_generator_v2_contract" in router["next_contract_tasks"]
+    assert (
+        "localized_detail_image_pipeline_v2_contract"
+        in router["next_contract_tasks"]
+    )
+    assert "CALL_OZON_API" in router["blocked_actions"]
+    assert "RUN_REAL_IMAGE_PIPELINE" in router["blocked_actions"]
+    assert (
+        "REQUEST_REIMPORT_AUTHORIZATION_BEFORE_QUALITY_EVIDENCE"
+        in router["blocked_actions"]
+    )
+    assert (
+        router["final_decision"]["execution_readiness_status"]
+        == "CONTRACT_ONLY_READY"
+    )
+    assert router["final_decision"]["real_execution_allowed"] is False
+    assert router["final_decision"]["reimport_allowed"] is False

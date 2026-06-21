@@ -17,7 +17,10 @@ from tools.build_product_38_draft_readiness import (
     PRODUCT_ID,
     build_readiness,
 )
-from app.services.commerce_image_strategy import build_image_strategy_v2_bundle
+from app.services.commerce_image_strategy import (
+    build_image_execution_readiness_router,
+    build_image_strategy_v2_bundle,
+)
 from app.services.image_localization import build_image_localization_plan
 from app.services.image_tool_adapters import (
     build_autonomous_image_exception_gate,
@@ -1182,6 +1185,10 @@ def build_proposal(
         "category_token": "pet_feeding",
     }
 
+    image_strategy_v2_bundle = build_image_strategy_v2_bundle(
+        image_strategy_product_context
+    )
+
     proposal = {
         "product_id": PRODUCT_ID,
         "decision_mode": DECISION_MODE,
@@ -1275,8 +1282,10 @@ def build_proposal(
             "attribute_draft_contains_category_type": CATEGORY_TYPE in attribute_text,
             "listing_draft_contains_category_type": CATEGORY_TYPE in listing_text,
         },
-        "image_strategy_v2_bundle": build_image_strategy_v2_bundle(
-            image_strategy_product_context
+        "image_strategy_v2_bundle": image_strategy_v2_bundle,
+        "image_execution_readiness_router": build_image_execution_readiness_router(
+            image_strategy_product_context,
+            bundle=image_strategy_v2_bundle,
         ),
     }
     local_sell_price_proposal = build_local_sell_price_proposal(

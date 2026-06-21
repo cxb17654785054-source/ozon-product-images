@@ -213,6 +213,21 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
         == "FAILED"
     )
     assert image_strategy_bundle["final_decision"]["reimport_allowed"] is False
+    readiness_router = proposal["image_execution_readiness_router"]
+    assert readiness_router["version"] == "image_execution_readiness_router_v1"
+    assert readiness_router["status"] == "CONTRACT_ONLY_READY"
+    assert readiness_router["execution_allowed"] is False
+    assert readiness_router["provider_calls_allowed"] is False
+    assert readiness_router["real_image_read_allowed"] is False
+    assert readiness_router["ozon_reimport_allowed"] is False
+    assert (
+        readiness_router["current_state"]["image_api_pipeline_status"] == "SUCCESS"
+    )
+    assert (
+        readiness_router["current_state"]["image_asset_quality_status"] == "FAILED"
+    )
+    assert readiness_router["final_decision"]["real_execution_allowed"] is False
+    assert readiness_router["final_decision"]["reimport_allowed"] is False
     assert proposal["auto_approval_gate"]["approval_status"] == "NEEDS_REVIEW"
     assert proposal["auto_approval_gate"]["execution_allowed"] is False
     assert "image_localization_planned_only" in proposal["auto_approval_gate"]["review_reasons"]
