@@ -10,6 +10,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from app.services.listing_real_test_request_package import (
+    build_image_real_test_readiness_v1,
+    build_listing_payload_preview_v1,
+    build_single_item_real_test_request_package_v1,
+)
+
 
 PASS_VALUES = {"passed", "ready", "completed", "ok", "valid", "available"}
 BLOCK_VALUES = {"blocked", "failed", "missing", "invalid", "not_ready", "error"}
@@ -52,6 +58,9 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
         )
 
     status = "blocked" if blocked else "completed"
+    listing_payload_preview_v1 = build_listing_payload_preview_v1(product)
+    real_test_request_package = build_single_item_real_test_request_package_v1(product)
+    image_real_test_readiness = build_image_real_test_readiness_v1(listing_payload_preview_v1)
     return {
         "version": "listing_operator_dry_run_job_v1",
         "mode": "dry_run",
@@ -64,6 +73,9 @@ def build_listing_dry_run_job(product_view_model: dict[str, Any]) -> dict[str, A
         "status": status,
         "steps": steps,
         "payload_preview": payload_preview,
+        "listing_payload_preview_v1": listing_payload_preview_v1,
+        "real_test_request_package": real_test_request_package,
+        "image_real_test_readiness": image_real_test_readiness,
         "logs": _build_logs(product_id, steps, status),
         "safety": _safety_flags(),
     }
@@ -89,6 +101,8 @@ def build_batch_listing_dry_run_job(product_view_models: list[dict[str, Any]]) -
         "total": len(items),
         "completed": completed,
         "blocked": blocked,
+        "batch_real_test_allowed": False,
+        "batch_real_test_status": "FORBIDDEN",
         "items": items,
         "logs": logs,
         "safety": _safety_flags(),

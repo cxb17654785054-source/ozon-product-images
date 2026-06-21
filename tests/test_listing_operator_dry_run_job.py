@@ -41,6 +41,12 @@ def test_single_listing_dry_run_completed_with_payload_preview_and_safety_flags(
     assert job["payload_preview"]["product_id"] == "PLATFORM-38"
     assert job["payload_preview"]["offer_id"] == "OFFER-38"
     assert job["payload_preview"]["images"]["primary_image"] == "main.jpg"
+    assert job["listing_payload_preview_v1"]["version"] == "listing_payload_preview_v1"
+    assert job["listing_payload_preview_v1"]["execution_allowed"] is False
+    assert job["real_test_request_package"]["version"] == "single_item_real_test_request_package_v1"
+    assert job["real_test_request_package"]["real_test_allowed"] is False
+    assert job["image_real_test_readiness"]["version"] == "image_real_test_readiness_v1"
+    assert job["image_real_test_readiness"]["real_image_import_allowed"] is False
     assert "dry-run completed" in "\n".join(job["logs"])
     assert "image readiness passed" in "\n".join(job["logs"])
     assert all(value is False for value in job["safety"].values())
@@ -87,6 +93,8 @@ def test_batch_listing_dry_run_summarizes_completed_and_blocked_items():
     assert batch["total"] == 2
     assert batch["completed"] == 1
     assert batch["blocked"] == 1
+    assert batch["batch_real_test_allowed"] is False
+    assert batch["batch_real_test_status"] == "FORBIDDEN"
     assert [item["status"] for item in batch["items"]] == ["completed", "blocked"]
     logs = "\n".join(batch["logs"])
     assert "开始批量上架 dry-run" in logs
