@@ -1,6 +1,7 @@
 from app.services.commerce_image_strategy import (
     build_creative_variation_profile,
     build_image_adapter_contracts_v1,
+    build_image_adapter_dry_run_simulation_v1,
     build_image_cost_gate,
     build_image_execution_readiness_router,
     build_image_pipeline_contracts_v2_bundle,
@@ -984,3 +985,151 @@ def test_adapter_contracts_uses_pipeline_bundle_if_provided():
     assert contracts["version"] == "image_adapter_contracts_v1"
     assert contracts["adapter_scope"]["depends_on"] == "image_pipeline_contracts_v2_bundle_v1"
     assert contracts["execution_allowed"] is False
+
+
+def test_image_adapter_dry_run_simulation_v1_is_simulation_only():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+
+    assert simulation["version"] == "image_adapter_dry_run_simulation_v1"
+    assert simulation["status"] == "SIMULATION_ONLY"
+    assert simulation["execution_allowed"] is False
+    assert simulation["provider_calls_allowed"] is False
+    assert simulation["real_image_read_allowed"] is False
+    assert simulation["export_allowed"] is False
+    assert simulation["ozon_reimport_allowed"] is False
+    assert simulation["simulation_evidence_is_real"] is False
+    assert simulation["simulation_can_satisfy_quality_gate"] is False
+
+
+def test_dry_run_simulation_scope_is_pure_simulation():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    scope = simulation["simulation_scope"]
+
+    assert scope["simulation_layer"] == "IMAGE_ADAPTER_DRY_RUN"
+    assert scope["depends_on"] == "image_adapter_contracts_v1"
+    assert "main_image_generator_v2" in scope["target_pipelines"]
+    assert "localized_detail_image_pipeline_v2" in scope["target_pipelines"]
+    assert scope["uses_real_images"] is False
+    assert scope["uses_providers"] is False
+    assert scope["writes_files"] is False
+    assert scope["calls_ozon"] is False
+
+
+def test_dry_run_main_image_pipeline_simulation_status():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    main_pipeline = simulation["simulated_main_image_pipeline"]
+
+    assert main_pipeline["pipeline_name"] == "main_image_generator_v2"
+    assert main_pipeline["simulation_status"] == "PASSED_STRUCTURE_ONLY"
+    assert main_pipeline["real_execution_allowed"] is False
+    assert main_pipeline["provider_call_allowed"] is False
+    assert "MAIN_IMAGE_PROVIDER_CALL_SKIPPED" in main_pipeline["simulated_steps"]
+    assert "EXPORT_SKIPPED" in main_pipeline["simulated_steps"]
+
+    adapter_trace = main_pipeline["adapter_trace"]
+    assert adapter_trace["main_image_generation_provider_adapter"]["provider_call_allowed"] is False
+    assert adapter_trace["export_file_validation_adapter"]["export_allowed"] is False
+
+    evidence_draft = main_pipeline["simulated_evidence_draft"]
+    assert evidence_draft["evidence_type"] == "SIMULATED_NOT_REAL"
+    assert evidence_draft["output_ratio"] == "3:4"
+    assert evidence_draft["can_be_used_for_real_reimport"] is False
+    assert evidence_draft["product_fidelity_review"] == "SIMULATED_PENDING_REAL_REVIEW"
+    assert evidence_draft["hallucination_check"] == "SIMULATED_PENDING_REAL_REVIEW"
+
+
+def test_dry_run_detail_image_pipeline_simulation_status():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    detail_pipeline = simulation["simulated_detail_image_pipeline"]
+
+    assert detail_pipeline["pipeline_name"] == "localized_detail_image_pipeline_v2"
+    assert detail_pipeline["simulation_status"] == "PASSED_STRUCTURE_ONLY"
+    assert detail_pipeline["real_execution_allowed"] is False
+    assert detail_pipeline["provider_call_allowed"] is False
+    assert detail_pipeline["simulated_detail_count"] == 3
+
+    assert "OCR_PROVIDER_CALL_SKIPPED" in detail_pipeline["simulated_steps"]
+    assert "TRANSLATION_PROVIDER_CALL_SKIPPED" in detail_pipeline["simulated_steps"]
+    assert "INPAINTING_PROVIDER_CALL_SKIPPED" in detail_pipeline["simulated_steps"]
+    assert "EXPORT_SKIPPED" in detail_pipeline["simulated_steps"]
+
+    adapter_trace = detail_pipeline["adapter_trace"]
+    assert adapter_trace["ocr_text_detection_adapter"]["provider_call_allowed"] is False
+    assert adapter_trace["chinese_to_russian_translation_adapter"]["provider_call_allowed"] is False
+    assert adapter_trace["text_removal_inpainting_adapter"]["real_image_read_allowed"] is False
+    assert adapter_trace["russian_relayout_render_adapter"]["export_allowed"] is False
+    assert adapter_trace["export_file_validation_adapter"]["export_allowed"] is False
+
+    evidence_drafts = detail_pipeline["simulated_evidence_drafts"]
+    assert len(evidence_drafts) == 3
+    for draft in evidence_drafts:
+        assert draft["evidence_type"] == "SIMULATED_NOT_REAL"
+        assert draft["can_be_used_for_real_reimport"] is False
+        assert draft["chinese_text_detection_result"] == "SIMULATED_PENDING_REAL_OCR"
+        assert draft["russian_translation_status"] == "SIMULATED_PENDING_REAL_TRANSLATION"
+
+
+def test_dry_run_image_set_evidence_draft_not_ready():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    image_set_draft = simulation["simulated_image_set_evidence_draft"]
+
+    assert image_set_draft["evidence_type"] == "SIMULATED_NOT_REAL"
+    assert image_set_draft["image_count"] == 4
+    assert image_set_draft["primary_image_present"] == "SIMULATED_TRUE"
+    assert image_set_draft["reimport_readiness_decision"] == "NOT_READY_SIMULATION_ONLY"
+    assert image_set_draft["can_be_used_for_real_reimport"] is False
+
+
+def test_dry_run_validation_policy_blocks_simulated_evidence():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    validation_policy = simulation["validation_policy"]
+
+    assert validation_policy["simulated_evidence_must_not_pass_real_quality_gate"] is True
+    assert validation_policy["real_quality_evidence_required"] is True
+    assert validation_policy["reimport_requires_real_evidence_and_user_authorization"] is True
+    assert validation_policy["simulation_only_allowed"] is True
+
+
+def test_dry_run_blocked_actions_prevent_misuse():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    blocked_actions = simulation["blocked_actions"]
+
+    assert "USE_SIMULATED_EVIDENCE_FOR_REIMPORT" in blocked_actions
+    assert "MARK_REAL_QUALITY_PASSED_FROM_SIMULATION" in blocked_actions
+    assert "CALL_OCR_PROVIDER" in blocked_actions
+    assert "CALL_TRANSLATION_PROVIDER" in blocked_actions
+    assert "CALL_IMAGE_GENERATION_PROVIDER" in blocked_actions
+    assert "READ_REAL_IMAGE_BYTES" in blocked_actions
+    assert "EXPORT_REAL_IMAGE_FILE" in blocked_actions
+    assert "CALL_OZON_API" in blocked_actions
+    assert "REIMPORT_PRODUCT_IMAGES" in blocked_actions
+
+
+def test_dry_run_final_decision_blocks_real_execution():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    final_decision = simulation["final_decision"]
+
+    assert final_decision["simulation_status"] == "PASSED_STRUCTURE_ONLY"
+    assert final_decision["real_execution_allowed"] is False
+    assert final_decision["provider_calls_allowed"] is False
+    assert final_decision["real_image_read_allowed"] is False
+    assert final_decision["export_allowed"] is False
+    assert final_decision["reimport_allowed"] is False
+    assert final_decision["quality_gate_status"] == "SIMULATION_ONLY_NOT_REAL_PASS"
+    assert (
+        final_decision["reason"]
+        == "ADAPTER_CHAIN_STRUCTURE_VALIDATED_WITH_SIMULATED_EVIDENCE_ONLY"
+    )
+
+
+def test_dry_run_simulation_uses_adapter_contracts_if_provided():
+    adapter_contracts = build_image_adapter_contracts_v1(make_product_38_context())
+    simulation = build_image_adapter_dry_run_simulation_v1(
+        make_product_38_context(),
+        adapter_contracts=adapter_contracts,
+    )
+
+    assert simulation["version"] == "image_adapter_dry_run_simulation_v1"
+    assert simulation["simulation_scope"]["depends_on"] == "image_adapter_contracts_v1"
+    assert simulation["execution_allowed"] is False
+    assert simulation["simulation_evidence_is_real"] is False

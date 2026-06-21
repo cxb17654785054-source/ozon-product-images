@@ -1700,3 +1700,198 @@ def build_image_adapter_contracts_v1(
             ),
         },
     }
+
+
+IMAGE_ADAPTER_DRY_RUN_SIMULATION_BLOCKED_ACTIONS = [
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "USE_SIMULATED_EVIDENCE_FOR_REIMPORT",
+    "MARK_REAL_QUALITY_PASSED_FROM_SIMULATION",
+]
+
+
+def build_image_adapter_dry_run_simulation_v1(
+    product_context: dict,
+    adapter_contracts: dict | None = None,
+) -> dict:
+    """Build a pure in-memory dry-run simulation of adapter chain.
+
+    This function simulates the adapter chain structure without reading
+    real images or calling any providers. The simulated evidence cannot
+    be used for real reimport.
+    """
+    if adapter_contracts is None:
+        adapter_contracts = build_image_adapter_contracts_v1(product_context)
+
+    simulated_detail_evidence_drafts = [
+        {
+            "evidence_type": "SIMULATED_NOT_REAL",
+            "source_role": "FUNCTION_OR_BENEFIT_IMAGE",
+            "chinese_text_detection_result": "SIMULATED_PENDING_REAL_OCR",
+            "russian_translation_status": "SIMULATED_PENDING_REAL_TRANSLATION",
+            "layout_readability_status": "SIMULATED_PENDING_REAL_RENDER_REVIEW",
+            "unsupported_claims_check": "SIMULATED_PENDING_REVIEW",
+            "export_format": "SIMULATED_JPEG_OR_PNG",
+            "can_be_used_for_real_reimport": False,
+        },
+        {
+            "evidence_type": "SIMULATED_NOT_REAL",
+            "source_role": "USAGE_OR_SCENE_IMAGE",
+            "chinese_text_detection_result": "SIMULATED_PENDING_REAL_OCR",
+            "russian_translation_status": "SIMULATED_PENDING_REAL_TRANSLATION",
+            "layout_readability_status": "SIMULATED_PENDING_REAL_RENDER_REVIEW",
+            "unsupported_claims_check": "SIMULATED_PENDING_REVIEW",
+            "export_format": "SIMULATED_JPEG_OR_PNG",
+            "can_be_used_for_real_reimport": False,
+        },
+        {
+            "evidence_type": "SIMULATED_NOT_REAL",
+            "source_role": "SIZE_OR_DETAIL_IMAGE",
+            "chinese_text_detection_result": "SIMULATED_PENDING_REAL_OCR",
+            "russian_translation_status": "SIMULATED_PENDING_REAL_TRANSLATION",
+            "layout_readability_status": "SIMULATED_PENDING_REAL_RENDER_REVIEW",
+            "unsupported_claims_check": "SIMULATED_PENDING_REVIEW",
+            "export_format": "SIMULATED_JPEG_OR_PNG",
+            "can_be_used_for_real_reimport": False,
+        },
+    ]
+
+    return {
+        "version": "image_adapter_dry_run_simulation_v1",
+        "status": "SIMULATION_ONLY",
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": False,
+        "real_image_read_allowed": False,
+        "export_allowed": False,
+        "ozon_reimport_allowed": False,
+        "simulation_evidence_is_real": False,
+        "simulation_can_satisfy_quality_gate": False,
+        "simulation_scope": {
+            "simulation_layer": "IMAGE_ADAPTER_DRY_RUN",
+            "depends_on": "image_adapter_contracts_v1",
+            "target_pipelines": [
+                "main_image_generator_v2",
+                "localized_detail_image_pipeline_v2",
+            ],
+            "uses_real_images": False,
+            "uses_providers": False,
+            "writes_files": False,
+            "calls_ozon": False,
+        },
+        "simulated_main_image_pipeline": {
+            "pipeline_name": "main_image_generator_v2",
+            "simulation_status": "PASSED_STRUCTURE_ONLY",
+            "real_execution_allowed": False,
+            "provider_call_allowed": False,
+            "simulated_steps": [
+                "SELECT_REAL_PRODUCT_REFERENCE_SIMULATED",
+                "PREPARE_PRODUCT_FIDELITY_CONSTRAINTS_SIMULATED",
+                "CHOOSE_CONTROLLED_VISUAL_FAMILY_SIMULATED",
+                "PLAN_3_4_COMPOSITION_SIMULATED",
+                "MAIN_IMAGE_PROVIDER_CALL_SKIPPED",
+                "EXPORT_SKIPPED",
+                "MAIN_IMAGE_QUALITY_EVIDENCE_DRAFTED_SIMULATED",
+            ],
+            "adapter_trace": {
+                "main_image_generation_provider_adapter": {
+                    "status": "SKIPPED_PROVIDER_CALL",
+                    "provider_call_allowed": False,
+                },
+                "export_file_validation_adapter": {
+                    "status": "SKIPPED_EXPORT",
+                    "export_allowed": False,
+                },
+            },
+            "simulated_evidence_draft": {
+                "evidence_type": "SIMULATED_NOT_REAL",
+                "output_ratio": "3:4",
+                "file_format": "SIMULATED_JPEG_OR_PNG",
+                "product_fidelity_review": "SIMULATED_PENDING_REAL_REVIEW",
+                "hallucination_check": "SIMULATED_PENDING_REAL_REVIEW",
+                "ozon_ui_ratio_warning": "SIMULATED_UNKNOWN",
+                "primary_image_flag": "SIMULATED_TRUE",
+                "commercial_style_review": "SIMULATED_PENDING_REAL_REVIEW",
+                "text_density_review": "SIMULATED_PENDING_REAL_REVIEW",
+                "can_be_used_for_real_reimport": False,
+            },
+        },
+        "simulated_detail_image_pipeline": {
+            "pipeline_name": "localized_detail_image_pipeline_v2",
+            "simulation_status": "PASSED_STRUCTURE_ONLY",
+            "real_execution_allowed": False,
+            "provider_call_allowed": False,
+            "simulated_detail_count": 3,
+            "simulated_steps": [
+                "CLASSIFY_1688_SOURCE_IMAGE_ROLE_SIMULATED",
+                "OCR_PROVIDER_CALL_SKIPPED",
+                "TRANSLATION_PROVIDER_CALL_SKIPPED",
+                "INPAINTING_PROVIDER_CALL_SKIPPED",
+                "RUSSIAN_RELAYOUT_RENDER_SKIPPED",
+                "EXPORT_SKIPPED",
+                "DETAIL_IMAGE_QUALITY_EVIDENCE_DRAFTED_SIMULATED",
+            ],
+            "adapter_trace": {
+                "ocr_text_detection_adapter": {
+                    "status": "SKIPPED_PROVIDER_CALL",
+                    "provider_call_allowed": False,
+                },
+                "chinese_to_russian_translation_adapter": {
+                    "status": "SKIPPED_PROVIDER_CALL",
+                    "provider_call_allowed": False,
+                },
+                "text_removal_inpainting_adapter": {
+                    "status": "SKIPPED_REAL_IMAGE_PROCESSING",
+                    "real_image_read_allowed": False,
+                },
+                "russian_relayout_render_adapter": {
+                    "status": "SKIPPED_EXPORT",
+                    "export_allowed": False,
+                },
+                "export_file_validation_adapter": {
+                    "status": "SKIPPED_EXPORT",
+                    "export_allowed": False,
+                },
+            },
+            "simulated_evidence_drafts": simulated_detail_evidence_drafts,
+        },
+        "simulated_image_set_evidence_draft": {
+            "evidence_type": "SIMULATED_NOT_REAL",
+            "image_count": 4,
+            "primary_image_present": "SIMULATED_TRUE",
+            "final_language_check": "SIMULATED_PENDING_REAL_VALIDATION",
+            "style_consistency_check": "SIMULATED_PENDING_REAL_VALIDATION",
+            "over_uniformity_check": "SIMULATED_PENDING_REAL_VALIDATION",
+            "reimport_readiness_decision": "NOT_READY_SIMULATION_ONLY",
+            "can_be_used_for_real_reimport": False,
+        },
+        "validation_policy": {
+            "simulated_evidence_must_not_pass_real_quality_gate": True,
+            "real_quality_evidence_required": True,
+            "reimport_requires_real_evidence_and_user_authorization": True,
+            "simulation_only_allowed": True,
+        },
+        "blocked_actions": list(IMAGE_ADAPTER_DRY_RUN_SIMULATION_BLOCKED_ACTIONS),
+        "final_decision": {
+            "simulation_status": "PASSED_STRUCTURE_ONLY",
+            "real_execution_allowed": False,
+            "provider_calls_allowed": False,
+            "real_image_read_allowed": False,
+            "export_allowed": False,
+            "reimport_allowed": False,
+            "quality_gate_status": "SIMULATION_ONLY_NOT_REAL_PASS",
+            "reason": "ADAPTER_CHAIN_STRUCTURE_VALIDATED_WITH_SIMULATED_EVIDENCE_ONLY",
+            "next_machine_action": (
+                "WAIT_FOR_USER_AUTHORIZATION_FOR_REAL_IMAGE_PIPELINE"
+                "_OR_DEFINE_EXECUTION_AUTHORIZATION_GATE"
+            ),
+        },
+    }

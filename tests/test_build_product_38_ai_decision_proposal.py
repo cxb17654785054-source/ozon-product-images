@@ -625,6 +625,17 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     )
     assert adapter_contracts["final_decision"]["real_execution_allowed"] is False
     assert adapter_contracts["final_decision"]["reimport_allowed"] is False
+    dry_run_simulation = proposal["image_adapter_dry_run_simulation_v1"]
+    assert dry_run_simulation["version"] == "image_adapter_dry_run_simulation_v1"
+    assert dry_run_simulation["status"] == "SIMULATION_ONLY"
+    assert dry_run_simulation["execution_allowed"] is False
+    assert dry_run_simulation["provider_calls_allowed"] is False
+    assert dry_run_simulation["real_image_read_allowed"] is False
+    assert dry_run_simulation["export_allowed"] is False
+    assert dry_run_simulation["ozon_reimport_allowed"] is False
+    assert dry_run_simulation["simulation_evidence_is_real"] is False
+    assert dry_run_simulation["simulation_can_satisfy_quality_gate"] is False
+    assert dry_run_simulation["final_decision"]["reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
