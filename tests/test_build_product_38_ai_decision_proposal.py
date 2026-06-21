@@ -636,6 +636,16 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert dry_run_simulation["simulation_evidence_is_real"] is False
     assert dry_run_simulation["simulation_can_satisfy_quality_gate"] is False
     assert dry_run_simulation["final_decision"]["reimport_allowed"] is False
+    auth_gate = proposal["image_real_execution_authorization_gate_v1"]
+    assert auth_gate["version"] == "image_real_execution_authorization_gate_v1"
+    assert auth_gate["status"] == "AUTHORIZATION_REQUIRED"
+    assert auth_gate["execution_allowed"] is False
+    assert auth_gate["provider_calls_allowed"] is False
+    assert auth_gate["real_image_read_allowed"] is False
+    assert auth_gate["export_allowed"] is False
+    assert auth_gate["ozon_reimport_allowed"] is False
+    assert auth_gate["authorization_matrix"]["ozon_image_reimport"]["status"] == "BLOCKED"
+    assert auth_gate["final_decision"]["reimport_allowed"] is False
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]

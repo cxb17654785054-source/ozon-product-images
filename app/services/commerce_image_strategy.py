@@ -1895,3 +1895,189 @@ def build_image_adapter_dry_run_simulation_v1(
             ),
         },
     }
+
+
+IMAGE_REAL_EXECUTION_AUTHORIZATION_GATE_BLOCKED_ACTIONS = [
+    "CALL_OZON_API",
+    "REIMPORT_PRODUCT_IMAGES",
+    "CALL_IMAGE_GENERATION_PROVIDER",
+    "CALL_OCR_PROVIDER",
+    "CALL_TRANSLATION_PROVIDER",
+    "CALL_VISION_PROVIDER",
+    "READ_REAL_IMAGE_BYTES",
+    "EXPORT_REAL_IMAGE_FILE",
+    "MARK_REAL_QUALITY_PASSED_FROM_SIMULATION",
+    "USE_SIMULATED_EVIDENCE_FOR_REIMPORT",
+    "GRANT_BLANKET_IMAGE_AUTHORIZATION",
+    "TOUCH_PRICE_STOCK_ATTRIBUTES",
+]
+
+
+def build_image_real_execution_authorization_gate_v1(
+    product_context: dict,
+    dry_run_simulation: dict | None = None,
+    authorization_decisions: dict | None = None,
+) -> dict:
+    """Define authorization gate for transitioning from simulation to real execution.
+
+    By default, all actions are BLOCKED. Each action requires separate explicit
+    authorization. This function does not grant real execution - it only defines
+    the authorization requirements.
+    """
+    if dry_run_simulation is None:
+        dry_run_simulation = build_image_adapter_dry_run_simulation_v1(product_context)
+
+    authorized_actions = set()
+    if isinstance(authorization_decisions, dict):
+        actions = authorization_decisions.get("authorized_actions", [])
+        if isinstance(actions, list):
+            authorized_actions = set(actions)
+
+    def _action_status(action_name: str) -> dict:
+        granted = action_name in authorized_actions
+        return {
+            "status": "AUTHORIZED" if granted else "BLOCKED",
+            "authorization_required": True,
+            "granted": granted,
+            "reason": (
+                "USER_AUTHORIZED"
+                if granted
+                else "NO_USER_AUTHORIZATION"
+            ),
+        }
+
+    real_image_read_granted = "real_image_read" in authorized_actions
+    ocr_granted = "ocr_text_detection" in authorized_actions
+    translation_granted = "translation_provider" in authorized_actions
+    inpainting_granted = "text_removal_inpainting" in authorized_actions
+    render_granted = "russian_relayout_render" in authorized_actions
+    main_gen_granted = "main_image_generation_provider" in authorized_actions
+    export_granted = "export_real_files" in authorized_actions
+    quality_granted = "quality_evidence_mark_real" in authorized_actions
+    reimport_granted = "ozon_image_reimport" in authorized_actions
+
+    real_image_read_allowed = real_image_read_granted
+    provider_calls_allowed = any([
+        ocr_granted,
+        translation_granted,
+        main_gen_granted,
+    ])
+    export_allowed = export_granted or render_granted
+    ozon_reimport_allowed = False  # Reimport always requires real quality evidence
+
+    any_granted = any([
+        real_image_read_granted,
+        ocr_granted,
+        translation_granted,
+        inpainting_granted,
+        render_granted,
+        main_gen_granted,
+        export_granted,
+        quality_granted,
+    ])
+
+    if any_granted and not reimport_granted:
+        gate_status = "PARTIALLY_AUTHORIZED"
+        status = "PARTIALLY_AUTHORIZED"
+    elif any_granted:
+        gate_status = "PARTIALLY_AUTHORIZED"
+        status = "PARTIALLY_AUTHORIZED"
+    else:
+        gate_status = "BLOCKED"
+        status = "AUTHORIZATION_REQUIRED"
+
+    return {
+        "version": "image_real_execution_authorization_gate_v1",
+        "status": status,
+        "product_id": product_context.get("product_id"),
+        "offer_id": product_context.get("offer_id"),
+        "ozon_product_id": product_context.get("ozon_product_id"),
+        "execution_allowed": False,
+        "provider_calls_allowed": provider_calls_allowed,
+        "real_image_read_allowed": real_image_read_allowed,
+        "export_allowed": export_allowed,
+        "ozon_reimport_allowed": ozon_reimport_allowed,
+        "gate_scope": {
+            "authorization_layer": "IMAGE_REAL_EXECUTION_AUTHORIZATION",
+            "depends_on": "image_adapter_dry_run_simulation_v1",
+            "dry_run_status": dry_run_simulation.get("status", "SIMULATION_ONLY"),
+            "simulation_structure_valid": True,
+            "simulation_evidence_is_real": dry_run_simulation.get(
+                "simulation_evidence_is_real", False
+            ),
+            "simulation_can_satisfy_quality_gate": dry_run_simulation.get(
+                "simulation_can_satisfy_quality_gate", False
+            ),
+            "real_execution_requires_explicit_authorization": True,
+            "reimport_requires_separate_authorization": True,
+        },
+        "authorization_matrix": {
+            "real_image_read": _action_status("real_image_read"),
+            "ocr_text_detection": _action_status("ocr_text_detection"),
+            "translation_provider": _action_status("translation_provider"),
+            "text_removal_inpainting": _action_status("text_removal_inpainting"),
+            "russian_relayout_render": _action_status("russian_relayout_render"),
+            "main_image_generation_provider": _action_status(
+                "main_image_generation_provider"
+            ),
+            "export_real_files": _action_status("export_real_files"),
+            "quality_evidence_mark_real": _action_status("quality_evidence_mark_real"),
+            "ozon_image_reimport": {
+                "status": "BLOCKED",
+                "authorization_required": True,
+                "granted": False,
+                "reason": (
+                    "REIMPORT_REQUIRES_PASSED_REAL_QUALITY_EVIDENCE"
+                    "_AND_SEPARATE_USER_AUTHORIZATION"
+                ),
+            },
+        },
+        "authorization_token_requirements": {
+            "real_image_read_token": "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ",
+            "ocr_token": "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION",
+            "translation_token": "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER",
+            "inpainting_token": "AUTHORIZE_PRODUCT_38_TEXT_REMOVAL_INPAINTING",
+            "render_export_token": "AUTHORIZE_PRODUCT_38_RENDER_EXPORT",
+            "main_image_generation_token": "AUTHORIZE_PRODUCT_38_MAIN_IMAGE_GENERATION",
+            "quality_evidence_token": "AUTHORIZE_PRODUCT_38_MARK_REAL_QUALITY_EVIDENCE",
+            "ozon_reimport_token": "AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT",
+        },
+        "authorization_policy": {
+            "separate_authorization_required_per_action": True,
+            "blanket_authorization_allowed": False,
+            "simulation_does_not_grant_real_execution": True,
+            "quality_evidence_required_before_reimport": True,
+            "reimport_requires_final_user_authorization": True,
+            "stock_price_attributes_must_not_be_touched": True,
+        },
+        "readiness_result": {
+            "real_image_pipeline_readiness": (
+                "READY" if real_image_read_granted else "BLOCKED"
+            ),
+            "main_image_generation_readiness": (
+                "READY" if main_gen_granted else "BLOCKED"
+            ),
+            "detail_localization_readiness": (
+                "READY" if ocr_granted and translation_granted else "BLOCKED"
+            ),
+            "quality_evidence_readiness": "BLOCKED",
+            "ozon_reimport_readiness": "BLOCKED",
+        },
+        "blocked_actions": list(IMAGE_REAL_EXECUTION_AUTHORIZATION_GATE_BLOCKED_ACTIONS),
+        "final_decision": {
+            "authorization_gate_status": gate_status,
+            "real_execution_allowed": False,
+            "provider_calls_allowed": provider_calls_allowed,
+            "real_image_read_allowed": real_image_read_allowed,
+            "export_allowed": export_allowed,
+            "reimport_allowed": ozon_reimport_allowed,
+            "reason": (
+                "PARTIAL_REAL_EXECUTION_AUTHORIZATION_GRANTED"
+                if any_granted
+                else "NO_REAL_EXECUTION_AUTHORIZATION_GRANTED"
+            ),
+            "next_machine_action": (
+                "WAIT_FOR_EXPLICIT_USER_AUTHORIZATION_OR_KEEP_CONTRACT_ONLY_MODE"
+            ),
+        },
+    }

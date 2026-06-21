@@ -8,6 +8,7 @@ from app.services.commerce_image_strategy import (
     build_image_production_plan,
     build_image_quality_evidence_validation,
     build_image_quality_gate_contract,
+    build_image_real_execution_authorization_gate_v1,
     build_image_source_router,
     build_image_strategy,
     build_image_strategy_v2_bundle,
@@ -1133,3 +1134,126 @@ def test_dry_run_simulation_uses_adapter_contracts_if_provided():
     assert simulation["simulation_scope"]["depends_on"] == "image_adapter_contracts_v1"
     assert simulation["execution_allowed"] is False
     assert simulation["simulation_evidence_is_real"] is False
+
+
+def test_authorization_gate_default_blocks_all_real_execution():
+    gate = build_image_real_execution_authorization_gate_v1(make_product_38_context())
+
+    assert gate["version"] == "image_real_execution_authorization_gate_v1"
+    assert gate["status"] == "AUTHORIZATION_REQUIRED"
+    assert gate["execution_allowed"] is False
+    assert gate["provider_calls_allowed"] is False
+    assert gate["real_image_read_allowed"] is False
+    assert gate["export_allowed"] is False
+    assert gate["ozon_reimport_allowed"] is False
+
+    gate_scope = gate["gate_scope"]
+    assert gate_scope["depends_on"] == "image_adapter_dry_run_simulation_v1"
+    assert gate_scope["simulation_evidence_is_real"] is False
+    assert gate_scope["real_execution_requires_explicit_authorization"] is True
+    assert gate_scope["reimport_requires_separate_authorization"] is True
+
+    auth_matrix = gate["authorization_matrix"]
+    assert auth_matrix["real_image_read"]["status"] == "BLOCKED"
+    assert auth_matrix["real_image_read"]["granted"] is False
+    assert auth_matrix["ocr_text_detection"]["status"] == "BLOCKED"
+    assert auth_matrix["translation_provider"]["status"] == "BLOCKED"
+    assert auth_matrix["main_image_generation_provider"]["status"] == "BLOCKED"
+    assert auth_matrix["ozon_image_reimport"]["status"] == "BLOCKED"
+
+    auth_policy = gate["authorization_policy"]
+    assert auth_policy["separate_authorization_required_per_action"] is True
+    assert auth_policy["blanket_authorization_allowed"] is False
+    assert auth_policy["quality_evidence_required_before_reimport"] is True
+    assert auth_policy["stock_price_attributes_must_not_be_touched"] is True
+
+    readiness = gate["readiness_result"]
+    assert readiness["real_image_pipeline_readiness"] == "BLOCKED"
+    assert readiness["main_image_generation_readiness"] == "BLOCKED"
+    assert readiness["detail_localization_readiness"] == "BLOCKED"
+    assert readiness["ozon_reimport_readiness"] == "BLOCKED"
+
+    blocked = gate["blocked_actions"]
+    assert "GRANT_BLANKET_IMAGE_AUTHORIZATION" in blocked
+    assert "TOUCH_PRICE_STOCK_ATTRIBUTES" in blocked
+    assert "USE_SIMULATED_EVIDENCE_FOR_REIMPORT" in blocked
+
+    final = gate["final_decision"]
+    assert final["authorization_gate_status"] == "BLOCKED"
+    assert final["real_execution_allowed"] is False
+    assert final["reimport_allowed"] is False
+    assert final["reason"] == "NO_REAL_EXECUTION_AUTHORIZATION_GRANTED"
+
+
+def test_authorization_gate_partial_authorization_real_image_read_only():
+    gate = build_image_real_execution_authorization_gate_v1(
+        make_product_38_context(),
+        authorization_decisions={"authorized_actions": ["real_image_read"]},
+    )
+
+    assert gate["status"] == "PARTIALLY_AUTHORIZED"
+    assert gate["execution_allowed"] is False
+    assert gate["real_image_read_allowed"] is True
+    assert gate["provider_calls_allowed"] is False
+    assert gate["export_allowed"] is False
+    assert gate["ozon_reimport_allowed"] is False
+
+    auth_matrix = gate["authorization_matrix"]
+    assert auth_matrix["real_image_read"]["status"] == "AUTHORIZED"
+    assert auth_matrix["real_image_read"]["granted"] is True
+    assert auth_matrix["ocr_text_detection"]["status"] == "BLOCKED"
+    assert auth_matrix["translation_provider"]["status"] == "BLOCKED"
+    assert auth_matrix["main_image_generation_provider"]["status"] == "BLOCKED"
+    assert auth_matrix["ozon_image_reimport"]["status"] == "BLOCKED"
+
+    readiness = gate["readiness_result"]
+    assert readiness["real_image_pipeline_readiness"] == "READY"
+    assert readiness["main_image_generation_readiness"] == "BLOCKED"
+    assert readiness["detail_localization_readiness"] == "BLOCKED"
+    assert readiness["ozon_reimport_readiness"] == "BLOCKED"
+
+    final = gate["final_decision"]
+    assert final["authorization_gate_status"] == "PARTIALLY_AUTHORIZED"
+    assert final["real_image_read_allowed"] is True
+    assert final["reimport_allowed"] is False
+
+
+def test_authorization_gate_reimport_always_blocked_without_real_evidence():
+    gate = build_image_real_execution_authorization_gate_v1(
+        make_product_38_context(),
+        authorization_decisions={
+            "authorized_actions": [
+                "real_image_read",
+                "ocr_text_detection",
+                "translation_provider",
+                "export_real_files",
+                "ozon_image_reimport",
+            ]
+        },
+    )
+
+    assert gate["ozon_reimport_allowed"] is False
+    assert gate["authorization_matrix"]["ozon_image_reimport"]["status"] == "BLOCKED"
+    assert gate["final_decision"]["reimport_allowed"] is False
+
+
+def test_authorization_gate_uses_dry_run_simulation_if_provided():
+    simulation = build_image_adapter_dry_run_simulation_v1(make_product_38_context())
+    gate = build_image_real_execution_authorization_gate_v1(
+        make_product_38_context(),
+        dry_run_simulation=simulation,
+    )
+
+    assert gate["version"] == "image_real_execution_authorization_gate_v1"
+    assert gate["gate_scope"]["depends_on"] == "image_adapter_dry_run_simulation_v1"
+    assert gate["execution_allowed"] is False
+
+
+def test_authorization_gate_token_requirements_defined():
+    gate = build_image_real_execution_authorization_gate_v1(make_product_38_context())
+    tokens = gate["authorization_token_requirements"]
+
+    assert tokens["real_image_read_token"] == "AUTHORIZE_PRODUCT_38_REAL_IMAGE_READ"
+    assert tokens["ocr_token"] == "AUTHORIZE_PRODUCT_38_OCR_TEXT_DETECTION"
+    assert tokens["translation_token"] == "AUTHORIZE_PRODUCT_38_TRANSLATION_PROVIDER"
+    assert tokens["ozon_reimport_token"] == "AUTHORIZE_PRODUCT_38_OZON_IMAGE_REIMPORT"
