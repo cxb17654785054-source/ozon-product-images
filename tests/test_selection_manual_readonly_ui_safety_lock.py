@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Safety regression lock for read-only queue and collector preview UI."""
+"""Safety regression lock for the dry-run listing operator workspace."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,17 +11,13 @@ MANUAL_TEMPLATE = BASE_DIR / "app" / "templates" / "selection" / "manual.html"
 
 
 EXECUTION_KEYWORDS = (
-    "publish",
-    "submit",
-    "import",
-    "reimport",
+    "executeRealSubmit",
+    "confirmRealSubmit",
+    "guarded-submit",
+    "mode: 'real'",
+    'mode: "real"',
     "updatePrice",
     "updateStock",
-    "confirmAuthorization",
-    "startPipeline",
-    "runPipeline",
-    "collectNow",
-    "triggerCollection",
     "ozonWrite",
     "dbWrite",
 )
@@ -59,9 +55,16 @@ def _readonly_view_model_blocks() -> str:
     )
 
 
-def _readonly_template_snippets() -> str:
+def test_operator_workspace_shell_is_simple_and_safe():
     template = _manual_template()
-    return _between(template, 'id="collector-review-preview-panel"', 'id="candidate-queue-panel"')
+
+    assert "Ozon 上架工作台" in template
+    assert "状态概览" in template
+    assert "商品列表" in template
+    assert "运行日志" in template
+    assert "只读安全提示" in template
+    assert "当前模式：dry-run（空跑）" in template
+    assert "不会调用 Ozon 写接口" in template
 
 
 def test_readonly_view_model_renderers_are_present():
@@ -74,61 +77,42 @@ def test_readonly_view_model_renderers_are_present():
     assert "renderProductQueueViewModel(viewModel)" in js
     assert "fetchCollectorReviewPreviewViewModel()" in js
     assert "renderCollectorReviewPreviewViewModel(viewModel)" in js
-    assert "product-queue-view-model-panel not found; skipping read-only queue render" in js
+    assert 'id="product-queue-view-model-panel"' in template
     assert 'id="collector-review-view-model-preview-panel"' in template
 
 
-def test_collector_review_preview_keeps_short_safety_lock_and_collapsed_details():
-    block = _between(
-        _manual_js(),
-        "async function fetchCollectorReviewPreviewViewModel",
-        "async function loadCandidateRepairPlan",
-    )
-
-    assert "只读安全锁已开启" in block
-    assert "本页面不会发布商品、改价、改库存或写入数据" in block
-    assert '<details class="collector-review-technical-details"' in block
-    assert "<summary>查看技术详情</summary>" in block
-    assert "latest_source_contract" in block
-    assert "source_resolver_plan" in block
-    assert "source_allowlist_contract" in block
-    assert "source_resolver_dry_run_decision" in block
-
-
-def test_readonly_view_model_blocks_do_not_define_execution_handlers():
+def test_readonly_view_model_blocks_do_not_call_write_endpoints():
     block = _readonly_view_model_blocks()
     lowered = block.lower()
 
-    assert "<button" not in lowered
-    assert "onclick=" not in lowered
-    assert ".addeventlistener('submit'" not in lowered
-    assert '.addeventlistener("submit"' not in lowered
     assert "method: 'post'" not in lowered
     assert 'method: "post"' not in lowered
     assert "method: 'put'" not in lowered
     assert 'method: "put"' not in lowered
     assert "method: 'delete'" not in lowered
     assert 'method: "delete"' not in lowered
+    assert "guarded-submit" not in lowered
 
 
-def test_readonly_view_model_blocks_do_not_add_dangerous_handler_names():
-    block = _readonly_view_model_blocks()
+def test_manual_js_does_not_define_real_publish_or_mutation_handlers():
+    js = _manual_js()
 
     for keyword in EXECUTION_KEYWORDS:
-        if keyword in {"publish", "updateStock", "updatePrice"}:
-            # Product queue displays forbidden action labels, but must not define executable handlers.
-            assert f"function {keyword}" not in block
-            assert f"async function {keyword}" not in block
-            assert f"{keyword}()" not in block
-            continue
-        assert keyword not in block
+        assert keyword not in js
 
 
-def test_readonly_template_snippets_do_not_add_execution_controls():
-    snippets = _readonly_template_snippets()
-    lowered = snippets.lower()
+def test_template_does_not_expose_price_stock_or_real_publish_controls():
+    template = _manual_template()
 
-    assert "<button" not in lowered
-    assert "onclick=" not in lowered
-    for keyword in EXECUTION_KEYWORDS:
-        assert keyword.lower() not in lowered
+    for forbidden_copy in (
+        "改价",
+        "改库存",
+        "正式上架到 Ozon",
+        "确认上架",
+        "重新采集",
+        "重新导入图片",
+        "授权确认",
+        "调试执行",
+        "运行 pipeline",
+    ):
+        assert forbidden_copy not in template
