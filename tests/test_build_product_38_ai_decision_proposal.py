@@ -653,6 +653,25 @@ def test_product_38_ai_decision_proposal_requires_user_approval_and_blocks_prici
     assert auth_request["recommended_authorization_sequence"]["stage_2_detail_localization_processing"]["stage_status"] == "WAIT_UNTIL_STAGE_1_EVIDENCE"
     assert auth_request["recommended_authorization_sequence"]["stage_3_main_image_generation"]["stage_status"] == "WAIT_UNTIL_ASSET_REVIEW"
     assert auth_request["final_decision"]["reimport_allowed"] is False
+    production_module = proposal["image_production_module_v1"]
+    assert production_module["version"] == "image_production_module_v1"
+    assert production_module["status"] == "CONTRACT_ONLY"
+    assert production_module["execution_allowed"] is False
+    assert "main_image" in production_module["image_group_template"]["slots"]
+    assert "detail_image_1" in production_module["image_group_template"]["slots"]
+    assert "detail_image_2" in production_module["image_group_template"]["slots"]
+    assert "detail_image_3" in production_module["image_group_template"]["slots"]
+    main_slot = production_module["image_group_template"]["slots"]["main_image"]
+    assert main_slot["ai_allowed"] is True
+    assert main_slot["localization_allowed"] is False
+    for slot_name in ("detail_image_1", "detail_image_2", "detail_image_3"):
+        slot = production_module["image_group_template"]["slots"][slot_name]
+        assert slot["ai_allowed"] is False
+        assert slot["localization_allowed"] is True
+    assert production_module["execution_guard"]["ozon_reimport_allowed"] is False
+    assert production_module["execution_guard"]["provider_calls_allowed"] is False
+    assert "reimport_ozon_images" in production_module["blocked_actions"]
+    assert "call_image_generation_provider" in production_module["blocked_actions"]
     assert "market_avg_price=300" in proposal["forbidden_reuse"]
     assert "pricing" in proposal["approval_required_for"]
     assert "listing_package_update" in proposal["approval_required_for"]
