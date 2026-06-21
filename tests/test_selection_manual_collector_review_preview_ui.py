@@ -46,6 +46,11 @@ def test_collector_review_preview_renders_read_only_contract_sections():
     assert "latest_source_contract" in block
     assert "最新数据源契约" in block
     assert "最新数据源契约暂不可用" in block
+    assert "最新采集数据源未接入" in block
+    assert "仅预览 / 空状态兜底" in block
+    assert "最新采集数据源尚未接入，当前只展示预览数据" in block
+    assert "允许" in block
+    assert "禁止" in block
     for field in (
         "source_status",
         "fallback_mode",
@@ -58,6 +63,12 @@ def test_collector_review_preview_renders_read_only_contract_sections():
         "ozon_write_allowed",
     ):
         assert field in block
+    for raw_value in (
+        "NO_SOURCE_AVAILABLE",
+        "PREVIEW_ONLY_OR_EMPTY",
+        "latest source not connected yet",
+    ):
+        assert raw_value in block
     assert "safety contract" in block
     assert "read_only=" in block
     assert "execution_allowed=" in block

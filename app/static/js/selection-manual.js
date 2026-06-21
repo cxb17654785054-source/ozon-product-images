@@ -280,6 +280,28 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
     </div>
   `;
   const latestSourceContract = viewModel?.latest_source_contract || null;
+  const sourceContractCopy = {
+    source_status: {
+      NO_SOURCE_AVAILABLE: '最新采集数据源未接入',
+    },
+    fallback_mode: {
+      PREVIEW_ONLY_OR_EMPTY: '仅预览 / 空状态兜底',
+    },
+    reason: {
+      'latest source not connected yet': '最新采集数据源尚未接入，当前只展示预览数据',
+    },
+  };
+  const sourceContractFieldLabels = {
+    source_status: '数据源状态',
+    fallback_mode: '兜底模式',
+    reason: '原因',
+    db_read_allowed: '允许读取 DB',
+    artifact_read_allowed: '允许读取产物',
+    data_dir_read_allowed: '允许读取 data 目录',
+    pipeline_entry_allowed: '允许进入流水线',
+    provider_calls_allowed: '允许调用供应商',
+    ozon_write_allowed: '允许写入 Ozon',
+  };
   const sourceContractFields = [
     'source_status',
     'fallback_mode',
@@ -304,7 +326,16 @@ function renderCollectorReviewPreviewViewModel(viewModel) {
       const value = latestSourceContract[field];
       const allowedField = field.endsWith('_allowed');
       const chipClass = allowedField ? (value ? 'fail' : 'ok') : '';
-      return `<span class="listing-chip ${chipClass}">${escapeHtml(field)}=${escapeHtml(value ?? '-')}</span>`;
+      const readableValue = allowedField
+        ? (value ? '允许' : '禁止')
+        : (sourceContractCopy[field]?.[value] || value || '-');
+      const rawValue = value === undefined || value === null ? '-' : value;
+      return `
+        <span class="listing-chip ${chipClass}">
+          ${escapeHtml(sourceContractFieldLabels[field] || field)}：${escapeHtml(readableValue)}
+          <small style="opacity:.72;">（${escapeHtml(field)}=${escapeHtml(rawValue)}）</small>
+        </span>
+      `;
     }).join('');
     return `
       <div class="listing-section" style="margin:12px 0 0;padding-top:12px;">
