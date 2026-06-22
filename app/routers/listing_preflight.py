@@ -344,11 +344,35 @@ async def get_latest_candidate_queue() -> dict:
 async def get_product_queue_view_model_preview() -> dict:
     """Return a stable read-only product queue view model preview.
 
-    This preview intentionally does not read persisted artifacts or trigger
-    operator acceptance generation. A later adapter can map candidate queue
-    artifacts into candidate_items after that read path is authorized.
+    The manual operator page needs a human-readable Product 38 anchor even
+    when the persisted queue adapter is not wired. This remains a static,
+    read-only preview and does not read artifacts, write local state, or call
+    Ozon.
     """
-    return build_product_queue_view_model_v1(candidate_items=[])
+    return build_product_queue_view_model_v1(
+        candidate_items=[
+            {
+                "product_id": 38,
+                "offer_id": "PLATFORM-38",
+                "ozon_product_id": "5178756010",
+                "sku": "4805980873",
+                "display_title": "Product 38 / PLATFORM-38",
+                "stage": "READY_FOR_STOCK_ONLY",
+                "status": "READY_FOR_STOCK_ONLY",
+                "collector_quality_score": 100,
+                "preflight_status": "ready_for_stock_only",
+                "ozon_card_status": "created",
+                "image_status": "imported",
+                "price_status": "ready",
+                "attribute_status": "ready",
+                "authorization_status": "record_only_reviewed",
+                "blocker_count": 1,
+                "blockers": ["warehouse_id missing; stock skipped in this round"],
+                "next_action": "set_ozon_warehouse",
+                "readiness_note": "已到上架后库存前状态，仓库未设置，本轮跳过库存",
+            }
+        ]
+    )
 
 
 def _build_real_test_operator_acceptance_export_preview_job() -> dict:

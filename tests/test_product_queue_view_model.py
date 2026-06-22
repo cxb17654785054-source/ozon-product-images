@@ -101,3 +101,32 @@ def test_items_include_required_actions_and_forbidden_write_actions():
     assert "publish_to_ozon" in item["forbidden_actions"]
     assert "update_stock" in item["forbidden_actions"]
     assert "update_price" in item["forbidden_actions"]
+
+
+def test_product_38_stock_only_fields_survive_view_model_normalization():
+    view_model = build_product_queue_view_model_v1(
+        candidate_items=[
+            {
+                "product_id": 38,
+                "offer_id": "PLATFORM-38",
+                "ozon_product_id": "5178756010",
+                "sku": "4805980873",
+                "display_title": "Product 38 / PLATFORM-38",
+                "stage": "READY_FOR_STOCK_ONLY",
+                "status": "READY_FOR_STOCK_ONLY",
+                "blockers": ["warehouse_id missing; stock skipped in this round"],
+                "readiness_note": "已到上架后库存前状态，仓库未设置，本轮跳过库存",
+            }
+        ]
+    )
+
+    item = view_model["items"][0]
+    assert item["product_id"] == 38
+    assert item["offer_id"] == "PLATFORM-38"
+    assert item["ozon_product_id"] == "5178756010"
+    assert item["sku"] == "4805980873"
+    assert item["stage"] == "READY_FOR_STOCK_ONLY"
+    assert item["status"] == "READY_FOR_STOCK_ONLY"
+    assert item["readiness_note"] == "已到上架后库存前状态，仓库未设置，本轮跳过库存"
+    assert item["read_only"] is True
+    assert item["execution_allowed"] is False

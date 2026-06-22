@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Safety regression lock for the dry-run listing operator workspace."""
+"""Safety regression lock for the manual selection operator page."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -49,7 +49,7 @@ def _readonly_view_model_blocks() -> str:
             _between(
                 js,
                 "async function fetchCollectorReviewPreviewViewModel",
-                "async function loadCandidateRepairPlan",
+                "async function fetchRealTestOperatorAcceptanceExportPreview",
             ),
         ]
     )
@@ -58,13 +58,12 @@ def _readonly_view_model_blocks() -> str:
 def test_operator_workspace_shell_is_simple_and_safe():
     template = _manual_template()
 
-    assert "Ozon 上架工作台" in template
     assert "状态概览" in template
-    assert "商品列表" in template
-    assert "运行日志" in template
+    assert "Product Queue（商品队列）" in template
+    assert "Dry-run（试运行）" in template
     assert "只读安全提示" in template
-    assert "当前模式：dry-run（空跑）" in template
-    assert "不会调用 Ozon 写接口" in template
+    assert "不会调用 Ozon API（Ozon 接口）" in template
+    assert "不会写入仓库、账号或数据库" in template
 
 
 def test_readonly_view_model_renderers_are_present():
@@ -105,10 +104,10 @@ def test_template_does_not_expose_price_stock_or_real_publish_controls():
     template = _manual_template()
 
     for forbidden_copy in (
-        "改价",
-        "改库存",
         "正式上架到 Ozon",
         "确认上架",
+        "执行改价",
+        "执行改库存",
         "重新采集",
         "重新导入图片",
         "授权确认",

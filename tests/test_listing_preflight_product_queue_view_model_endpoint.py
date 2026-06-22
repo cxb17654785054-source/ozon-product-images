@@ -40,16 +40,18 @@ def test_product_queue_view_model_endpoint_exposes_forbidden_write_actions():
     assert "update_price" in forbidden_actions
 
 
-def test_product_queue_view_model_endpoint_empty_data_has_stable_summary():
+def test_product_queue_view_model_endpoint_exposes_product_38_stock_only_anchor():
     response = _client().get("/api/listing-preflight/candidate-queue/view-model/latest")
 
     assert response.status_code == 200
     data = response.json()
-    assert data["summary"] == {
-        "total": 0,
-        "blocked": 0,
-        "can_continue": 0,
-        "needs_review": 0,
-        "needs_authorization": 0,
-    }
-    assert data["items"] == []
+    assert data["summary"]["total"] == 1
+    item = data["items"][0]
+    assert item["product_id"] == 38
+    assert item["offer_id"] == "PLATFORM-38"
+    assert item["ozon_product_id"] == "5178756010"
+    assert item["sku"] == "4805980873"
+    assert item["status"] == "READY_FOR_STOCK_ONLY"
+    assert item["readiness_note"] == "已到上架后库存前状态，仓库未设置，本轮跳过库存"
+    assert item["read_only"] is True
+    assert item["execution_allowed"] is False

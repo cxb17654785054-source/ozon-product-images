@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Ozon 上架工作台 - Ozon Platform{% endblock %}
-{% block page_title %}Ozon 上架工作台{% endblock %}
+{% block title %}手动选图运营台 - Ozon Platform{% endblock %}
+{% block page_title %}手动选图运营台{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -9,18 +9,40 @@
     gap: 16px;
   }
 
-  .operator-overview {
+  .operator-flow {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
   }
 
-  .operator-metric,
+  .operator-flow a,
   .operator-panel,
+  .operator-metric,
   .operator-safety {
     border: 1px solid var(--glass-border);
     border-radius: 8px;
     background: rgba(255,255,255,0.045);
+  }
+
+  .operator-flow a {
+    display: block;
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .operator-flow a strong {
+    display: block;
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+
+  .operator-overview {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .operator-metric {
@@ -102,9 +124,26 @@
 
   .operator-id,
   .operator-issue,
-  .operator-empty {
+  .operator-empty,
+  .operator-help {
     color: var(--text-tertiary);
     font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .operator-intake {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .operator-intake input {
+    min-width: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: rgba(0,0,0,0.18);
+    color: var(--text-primary);
+    padding: 10px 12px;
   }
 
   .operator-status {
@@ -130,23 +169,27 @@
     background: rgba(255,69,58,0.08);
   }
 
-  .operator-status.running {
+  .operator-status.running,
+  .operator-status.stock-only {
     color: var(--accent-warning);
     background: rgba(255,214,10,0.08);
   }
 
   .operator-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-end;
   }
 
-  .operator-card details {
+  .operator-card details,
+  .operator-panel details {
     color: var(--text-secondary);
     font-size: 12px;
   }
 
-  .operator-card summary {
+  .operator-card summary,
+  .operator-panel summary {
     cursor: pointer;
     color: var(--text-tertiary);
   }
@@ -166,8 +209,8 @@
   }
 
   .operator-log {
-    min-height: 420px;
-    max-height: 620px;
+    min-height: 280px;
+    max-height: 520px;
     overflow: auto;
     padding: 14px;
     border-radius: 8px;
@@ -185,14 +228,12 @@
     line-height: 1.55;
   }
 
-  .collector-review-technical-details {
-    margin-top: 12px;
-  }
-
   @media (max-width: 1100px) {
+    .operator-flow,
     .operator-overview,
     .operator-grid,
-    .operator-card-main {
+    .operator-card-main,
+    .operator-intake {
       grid-template-columns: 1fr;
     }
 
@@ -205,74 +246,143 @@
 
 {% block content %}
 <div class="operator-shell">
+  <nav class="operator-flow" aria-label="运营流程导航">
+    <a href="#intake-1688"><strong>1688 采集入口</strong>本轮只生成本地采集预览</a>
+    <a href="#product-queue"><strong>商品队列</strong>查看 Product 38 当前进度</a>
+    <a href="#collector-review"><strong>采集审核</strong>读取采集审核预览</a>
+    <a href="#manual-image-selection"><strong>图片选择</strong>进入手动选图步骤</a>
+    <a href="#listing-preflight-preview"><strong>上架前检查</strong>只读查看缺口</a>
+    <a href="#dry-run-export-preview"><strong>试运行 / 导出预览</strong>不发布、不改价、不改库存</a>
+  </nav>
+
+  <section class="operator-panel" id="intake-1688" aria-labelledby="intake-1688-title">
+    <div class="operator-panel-head">
+      <div>
+        <div class="operator-panel-title" id="intake-1688-title">1688 URL（1688 商品链接）入口</div>
+        <div class="operator-panel-subtitle">只读 UI 演练：不会访问 1688，不会外部采集。</div>
+      </div>
+    </div>
+    <div class="operator-body">
+      <div class="operator-intake">
+        <input id="operator-1688-url-input" type="url" placeholder="粘贴 1688 商品链接，例如 https://detail.1688.com/offer/..." aria-label="1688 URL（1688 商品链接）">
+        <button class="btn btn-secondary" id="operator-1688-preview-button" type="button" onclick="generateLocalCollectionPreview()">生成本地采集预览</button>
+      </div>
+      <div class="operator-help" id="operator-1688-preview-message">当前为只读 UI 演练，不执行真实采集。</div>
+    </div>
+  </section>
+
   <section aria-labelledby="operator-overview-title">
     <div class="operator-panel-title" id="operator-overview-title" style="margin-bottom:10px;">状态概览</div>
     <div class="operator-overview">
       <div class="operator-metric"><span>可处理</span><strong id="operator-ready-count">0</strong></div>
       <div class="operator-metric"><span>等待数据</span><strong id="operator-waiting-count">0</strong></div>
+      <div class="operator-metric"><span>只差仓库 / 库存</span><strong id="operator-stock-only-count">0</strong></div>
       <div class="operator-metric"><span>不可上架</span><strong id="operator-blocked-count">0</strong></div>
-      <div class="operator-metric"><span>已完成</span><strong id="operator-done-count">0</strong></div>
     </div>
   </section>
 
   <div class="operator-grid">
-    <section class="operator-panel" aria-labelledby="operator-products-title">
+    <section class="operator-panel" id="product-queue" aria-labelledby="operator-products-title">
       <div class="operator-panel-head">
         <div>
-          <div class="operator-panel-title" id="operator-products-title">商品列表</div>
-          <div class="operator-panel-subtitle">只显示商品名、product_id、状态和最多 3 条主要问题</div>
+          <div class="operator-panel-title" id="operator-products-title">Product Queue（商品队列）</div>
+          <div class="operator-panel-subtitle">Product 38 应显示为 READY_FOR_STOCK_ONLY，不显示为已可售。</div>
         </div>
-        <button class="btn btn-primary" id="operator-batch-list-button" type="button" onclick="listingRunBatch()">批量上架</button>
+        <button class="btn btn-primary" id="operator-dry-run-button" type="button" onclick="listingRunBatch()">运行只读试运行</button>
       </div>
       <div id="product-queue-view-model-panel" class="operator-body">
-        <div class="operator-empty">正在加载候选商品</div>
+        <div class="operator-empty">正在加载商品队列</div>
       </div>
     </section>
 
-    <section class="operator-panel" aria-labelledby="operator-log-title">
+    <section class="operator-panel" id="dry-run-export-preview" aria-labelledby="operator-log-title">
       <div class="operator-panel-head">
         <div>
-          <div class="operator-panel-title" id="operator-log-title">运行日志</div>
-          <div class="operator-panel-subtitle">当前模式：dry-run（空跑）</div>
+          <div class="operator-panel-title" id="operator-log-title">Dry-run（试运行）</div>
+          <div class="operator-panel-subtitle">只读：不会发布、不会改价、不会改库存、不会调用 Ozon API（Ozon 接口）。</div>
         </div>
       </div>
       <div class="operator-body">
-        <div id="listing-run-log" class="operator-log">[--:--:--] 等待操作。当前模式：dry-run（空跑），不会调用 Ozon 写接口</div>
+        <div id="listing-run-log" class="operator-log">[--:--:--] 等待操作。当前模式：dry-run（试运行），不会调用 Ozon 写接口。</div>
       </div>
     </section>
   </div>
 
-  <section class="operator-safety" aria-label="只读安全提示">
-    <strong>只读安全提示 / 当前模式：</strong>
-    当前按钮只运行本地 dry-run（空跑）日志，不会调用 Ozon 写接口，不会真实发布商品，不会写入库存、仓库、账号或数据库。
-  </section>
-
-  <section class="operator-panel" aria-labelledby="real-test-operator-acceptance-export-title">
+  <section class="operator-panel" id="collector-review" aria-labelledby="collector-review-title">
     <div class="operator-panel-head">
       <div>
-        <div class="operator-panel-title" id="real-test-operator-acceptance-export-title">真实测试验收包预览</div>
-        <div class="operator-panel-subtitle">real_test_operator_acceptance_export_v1 / record-only preview</div>
-      </div>
-    </div>
-    <div id="real-test-operator-acceptance-export-panel" class="operator-body">
-      <div class="operator-empty">正在加载真实测试验收包预览</div>
-    </div>
-  </section>
-
-  <section class="operator-panel" id="collector-review-preview-panel" hidden>
-    <div class="operator-panel-head">
-      <div>
-        <div class="operator-panel-title">采集审核详情</div>
-        <div class="operator-panel-subtitle">collector_review_view_model_v1 / read-only preview</div>
+        <div class="operator-panel-title" id="collector-review-title">Collector Review（采集审核）</div>
+        <div class="operator-panel-subtitle">读取后端 preview（预览）；没有数据时显示明确空状态。</div>
       </div>
     </div>
     <div id="collector-review-view-model-preview-panel" class="operator-body">
       <div class="operator-empty">正在加载采集审核预览</div>
     </div>
   </section>
+
+  <section class="operator-panel" id="manual-image-selection" aria-labelledby="manual-image-selection-title">
+    <div class="operator-panel-head">
+      <div>
+        <div class="operator-panel-title" id="manual-image-selection-title">Manual Image Selection（手动选图）</div>
+        <div class="operator-panel-subtitle">只展示现有选择步骤入口；不做图片生成、OCR（文字识别）或 vision（视觉识别）。</div>
+      </div>
+    </div>
+    <div class="operator-body">
+      <article class="operator-card">
+        <div class="operator-card-main">
+          <div>
+            <div class="operator-name">Product 38 图片选择状态</div>
+            <div class="operator-id">主图 / 详情图已导入 Ozon；本页仅保留流程入口。</div>
+          </div>
+          <span class="operator-status done">已完成</span>
+        </div>
+        <div class="operator-issue">不会读取 data/product_38_ozon_assets/，不会调用 provider/OCR/vision/image generation。</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="operator-panel" id="listing-preflight-preview" aria-labelledby="listing-preflight-preview-title">
+    <div class="operator-panel-head">
+      <div>
+        <div class="operator-panel-title" id="listing-preflight-preview-title">Listing Preflight Preview（上架前检查预览）</div>
+        <div class="operator-panel-subtitle">Product 38 当前只差 Ozon 仓库 / 库存，本轮跳过库存。</div>
+      </div>
+    </div>
+    <div id="listing-preflight-preview-panel" class="operator-body">
+      <article class="operator-card">
+        <div class="operator-card-main">
+          <div>
+            <div class="operator-name">Product 38 / PLATFORM-38</div>
+            <div class="operator-id">Ozon 商品 ID：5178756010；SKU：4805980873</div>
+          </div>
+          <span class="operator-status stock-only">READY_FOR_STOCK_ONLY</span>
+        </div>
+        <div class="operator-issue"><strong>已完成：</strong>建卡、导图、审核、校验。</div>
+        <div class="operator-issue"><strong>本轮跳过：</strong>仓库未设置，库存不写入。</div>
+        <div class="operator-issue"><strong>下一步：</strong>设置 Ozon 仓库，拿到 warehouse_id 后再做 Product 38 最小库存测试。</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="operator-safety" aria-label="只读安全提示">
+    <strong>只读安全提示 / 当前模式：</strong>
+    本页按钮只运行本地 dry-run（试运行）和 record-only（仅记录）预览，不会发布，不会改价，不会改库存，不会调用 Ozon API（Ozon 接口），不会写入仓库、账号或数据库。
+  </section>
+
+  <section class="operator-panel" aria-labelledby="real-test-operator-acceptance-export-title">
+    <div class="operator-panel-head">
+      <div>
+        <div class="operator-panel-title" id="real-test-operator-acceptance-export-title">Export Preview（导出预览）</div>
+        <div class="operator-panel-subtitle">real_test_operator_acceptance_export_v1 / record-only（仅记录）preview（预览）</div>
+      </div>
+    </div>
+    <div id="real-test-operator-acceptance-export-panel" class="operator-body">
+      <div class="operator-empty">正在加载导出预览</div>
+    </div>
+  </section>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/selection-manual.js?v=20260621-listing-operator-workspace-v1"></script>
+<script src="/static/js/selection-manual.js?v=20260622-operator-usable-v1"></script>
 {% endblock %}

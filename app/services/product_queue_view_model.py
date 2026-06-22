@@ -62,8 +62,12 @@ def _build_item(item: Any) -> dict:
 
     return {
         "product_id": source.get("product_id"),
+        "offer_id": source.get("offer_id"),
+        "ozon_product_id": source.get("ozon_product_id"),
+        "sku": source.get("sku"),
         "display_title": source.get("display_title") or source.get("title") or source.get("name") or "",
         "stage": source.get("stage", "collector_review"),
+        "status": source.get("status") or source.get("stage", "collector_review"),
         "collector_quality_score": int(source.get("collector_quality_score") or 0),
         "preflight_status": statuses["preflight_status"],
         "ozon_card_status": statuses["ozon_card_status"],
@@ -74,6 +78,7 @@ def _build_item(item: Any) -> dict:
         "blocker_count": blocker_count,
         "blockers": list(blockers),
         "next_action": next_action,
+        "readiness_note": source.get("readiness_note", ""),
         "safe_actions": list(source.get("safe_actions") or SAFE_ACTIONS),
         "forbidden_actions": list(FORBIDDEN_ACTIONS),
         "read_only": True,

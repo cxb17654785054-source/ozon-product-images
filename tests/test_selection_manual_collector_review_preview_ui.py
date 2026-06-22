@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Static checks for the collector review preview in the operator workspace."""
+"""Static checks for the collector review preview in the operator page."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,14 +35,16 @@ def test_collector_review_preview_endpoint_is_still_read_only():
     assert "collector-review-view-model-preview-panel" in block
 
 
-def test_collector_review_preview_is_auxiliary_and_collapsed():
+def test_collector_review_preview_is_visible_operator_step():
     template = _manual_template()
     block = _collector_review_preview_block()
 
-    assert 'id="collector-review-preview-panel"' in template
-    assert 'hidden' in template.split('id="collector-review-preview-panel"', 1)[1].split("</section>", 1)[0]
-    assert '<details class="collector-review-technical-details"' in block
-    assert "<summary>查看详情</summary>" in block
+    assert 'id="collector-review"' in template
+    assert "Collector Review（采集审核）" in template
+    assert 'id="collector-review-view-model-preview-panel"' in template
+    assert "没有数据时显示明确空状态" in template
+    assert '<details class="collector-review-technical-details">' in block
+    assert "<summary>查看采集审核详情</summary>" in block
     details_opening = block.split('<details class="collector-review-technical-details"', 1)[1].split(">", 1)[0]
     assert "open" not in details_opening
 
