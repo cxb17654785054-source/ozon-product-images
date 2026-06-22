@@ -16,26 +16,29 @@ const PRODUCT_38_STOCK_ONLY_ITEM = {
   attribute_status: 'ready',
   authorization_status: 'record_only_reviewed',
   blocker_count: 1,
-  blockers: ['warehouse_id 未配置；库存本轮跳过'],
-  next_action: '设置 Ozon 仓库',
-  readiness_note: '已到上架后库存前状态，仓库未设置，本轮跳过库存',
+  blockers: ['真实补库存上线前必须填写 warehouse_id'],
+  next_action: '填写 warehouse_id 后补库存上线',
+  warehouse_configured: false,
+  warehouse_id: null,
+  real_stock_publish_allowed: true,
+  readiness_note: 'Product 38 已到 READY_FOR_STOCK_ONLY；仓库已建好时，填写 warehouse_id 后只补 stock=1，不批量、不改价、不重建商品卡、不重新导图。',
   safe_actions: [
     'open_collector_review',
     'open_manual_image_selection',
     'inspect_local_preflight_status',
     'run_readonly_dry_run',
+    'execute_product_38_stock_publish',
     'open_export_preview',
   ],
   forbidden_actions: [
-    'publish_to_ozon',
-    'update_stock',
     'update_price',
-    'call_ozon_api',
-    'write_database',
+    'create_product_card',
+    'import_images',
+    'batch_publish',
   ],
   read_only: true,
-  execution_allowed: false,
-  ozon_write_allowed: false,
+  execution_allowed: true,
+  ozon_write_allowed: true,
   db_write_allowed: false,
 };
 
@@ -208,6 +211,8 @@ function normalizeListingOperatorItem(item, index) {
     index,
     productId,
     offerId: item?.offer_id || '',
+    warehouseId: item?.warehouse_id || '',
+    realStockPublishAllowed: item?.real_stock_publish_allowed === true,
     name: item?.display_title || item?.name || item?.title || '未命名商品',
     status,
     issues: issues.length ? issues.slice(0, 4) : ['等待基础信息、采集审核或上架前检查。'],
@@ -225,6 +230,32 @@ function renderListingOperatorCard(item, index) {
     '试运行阻断': 'failed',
   }[item.status] || 'waiting';
   const isStockOnly = item.status === 'READY_FOR_STOCK_ONLY';
+  const stockPublishControl = isStockOnly && item.realStockPublishAllowed ? `
+      <div class="operator-issue product-38-real-publish">
+        <strong>真实发布最后一步：</strong>
+        <span>仅对 Product 38 / PLATFORM-38 执行真实库存上线，不批量，不改价，不重建商品卡，不重新导图。</span>
+        <div class="operator-actions">
+          <label class="operator-inline-field">
+            warehouse_id
+            <input
+              id="product-38-warehouse-id-${index}"
+              type="number"
+              min="1"
+              step="1"
+              value="${escapeHtml(item.warehouseId)}"
+              placeholder="填写已建好的 Ozon 仓库 ID"
+            >
+          </label>
+          <button
+            class="btn btn-danger btn-sm"
+            type="button"
+            data-action="execute-product-38-stock-publish"
+            onclick="executeProduct38StockPublish(${index})"
+          >真实发布：补库存上线</button>
+        </div>
+        <div class="operator-issue" id="product-38-stock-publish-result-${index}">等待输入 warehouse_id 后执行。</div>
+      </div>
+  ` : '';
 
   return `
     <article class="operator-card" data-product-id="${escapeHtml(item.productId)}">
@@ -241,8 +272,9 @@ function renderListingOperatorCard(item, index) {
           <button class="btn btn-primary btn-sm" type="button" data-action="run-readonly-dry-run" onclick="listingRunSingle(${index})">只读试运行</button>
         </div>
       </div>
-      <div class="operator-issue"><strong>运营判断：</strong>${isStockOnly ? '已到上架后库存前状态，仓库未设置，本轮跳过库存。' : '请按下方问题继续审核。'}</div>
+      <div class="operator-issue"><strong>运营判断：</strong>${isStockOnly ? '已到 READY_FOR_STOCK_ONLY；确认 warehouse_id 后，可只对 Product 38 补 stock=1 上线。' : '请按下方问题继续审核。'}</div>
       <div class="operator-issue"><strong>主要问题：</strong>${item.issues.map((issue) => escapeHtml(issue)).join('；')}</div>
+      ${stockPublishControl}
       <details class="operator-product-details">
         <summary>查看详情</summary>
         <pre class="operator-code">${escapeHtml(JSON.stringify(item.raw || {}, null, 2))}</pre>
@@ -312,7 +344,7 @@ function buildListingDryRunJobFromSnapshot(productSnapshot) {
       label: '上架前检查预览',
       status: isStockOnly ? 'stock_only' : 'read_only',
       message: isStockOnly
-        ? 'Product 38 已到 READY_FOR_STOCK_ONLY，只差 Ozon 仓库 / 库存，本轮跳过库存。'
+        ? 'Product 38 已到 READY_FOR_STOCK_ONLY；真实执行只会补 stock=1，不改价、不重建商品卡、不重新导图。'
         : '仅生成本地上架前检查预览。',
     },
     {
@@ -340,7 +372,7 @@ function buildListingDryRunJobFromSnapshot(productSnapshot) {
       '[dry-run] 不会发布，不会改价，不会改库存，不会调用 Ozon API（Ozon 接口）。',
       ...steps.map((step) => `[${step.status}] ${step.label}：${step.message}`),
       isStockOnly
-        ? '[READY_FOR_STOCK_ONLY] 下一步是设置 Ozon 仓库，拿到 warehouse_id 后再做 Product 38 stock=1 最小库存测试。'
+        ? '[READY_FOR_STOCK_ONLY] 下一步是在 Product 38 卡片填写 warehouse_id，然后点击“真实发布：补库存上线”。'
         : '[read_only_preview] 当前仅完成本地预览。',
     ],
     safety: {
@@ -393,6 +425,51 @@ function listingRunSingle(index) {
   const item = listingOperatorItems[index] || { raw: PRODUCT_38_STOCK_ONLY_ITEM };
   const job = buildListingDryRunJobFromSnapshot(item.raw || {});
   renderListingDryRunLogs(job);
+}
+
+async function executeProduct38StockPublish(index) {
+  const item = listingOperatorItems[index] || { raw: PRODUCT_38_STOCK_ONLY_ITEM };
+  const resultEl = document.getElementById(`product-38-stock-publish-result-${index}`);
+  const input = document.getElementById(`product-38-warehouse-id-${index}`);
+  const button = document.querySelector(`[data-action="execute-product-38-stock-publish"][onclick="executeProduct38StockPublish(${index})"]`);
+  const warehouseId = Number(input?.value || 0);
+
+  if (!resultEl) return;
+  if (String(item.productId) !== '38' || item.offerId !== 'PLATFORM-38') {
+    resultEl.textContent = '已拒绝：这个真实发布按钮只允许 Product 38 / PLATFORM-38。';
+    return;
+  }
+  if (!Number.isInteger(warehouseId) || warehouseId <= 0) {
+    resultEl.textContent = '请先填写有效的 warehouse_id（正整数）。';
+    return;
+  }
+
+  resultEl.textContent = '正在执行真实库存上线：只补 Product 38 stock=1，不批量、不改价、不重建商品卡、不重新导图。';
+  if (button) button.disabled = true;
+
+  try {
+    const response = await fetch('/api/listing-preflight/product-38/execute-stock-publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        product_id: 38,
+        offer_id: 'PLATFORM-38',
+        warehouse_id: warehouseId,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = data.detail?.message || data.detail?.error || data.detail || '真实库存上线失败';
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+    resultEl.textContent = `${data.message || 'Product 38 已完成库存上线'}；warehouse_id=${data.warehouse_id}；stock=${data.stock}；改价=${data.price_changed ? '是' : '否'}；重建商品卡=${data.product_recreated ? '是' : '否'}；重新导图=${data.images_reimported ? '是' : '否'}。`;
+    appendListingRunLog(`[real-stock-publish] Product 38 SUCCESS warehouse_id=${data.warehouse_id} stock=${data.stock}`);
+  } catch (error) {
+    resultEl.textContent = `真实库存上线失败：${error.message}`;
+    appendListingRunLog(`[real-stock-publish] Product 38 FAILED ${error.message}`);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 function listingRunBatch() {

@@ -52,6 +52,102 @@ def test_product_queue_view_model_endpoint_exposes_product_38_stock_only_anchor(
     assert item["ozon_product_id"] == "5178756010"
     assert item["sku"] == "4805980873"
     assert item["status"] == "READY_FOR_STOCK_ONLY"
-    assert item["readiness_note"] == "已到上架后库存前状态，仓库未设置，本轮跳过库存"
+    assert item["real_stock_publish_allowed"] is True
+    assert "stock=1" in item["readiness_note"]
     assert item["read_only"] is True
     assert item["execution_allowed"] is False
+
+
+def test_product_38_stock_publish_endpoint_executes_single_guarded_action(monkeypatch):
+    calls = []
+
+    async def fake_execute_product_38_min_stock_v2(*, warehouse_id, execute):
+        calls.append({"warehouse_id": warehouse_id, "execute": execute})
+        return {
+            "ozon_write_performed": True,
+            "ozon_response": {"result": [{"product_id": 5178756010, "errors": []}]},
+            "safety": {
+                "only_product_38": True,
+                "only_offer_id_platform_38": True,
+                "only_stock_1": True,
+                "product_create_performed": False,
+                "image_import_performed": False,
+                "price_update_performed": False,
+                "batch_performed": False,
+            },
+        }
+
+    monkeypatch.setattr(
+        "app.routers.listing_preflight.execute_product_38_min_stock_v2",
+        fake_execute_product_38_min_stock_v2,
+    )
+
+    response = _client().post(
+        "/api/listing-preflight/product-38/execute-stock-publish",
+        json={"product_id": 38, "offer_id": "PLATFORM-38", "warehouse_id": 123456},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert calls == [{"warehouse_id": 123456, "execute": True}]
+    assert data["version"] == "product_38_real_stock_publish_result_v1"
+    assert data["execution_mode"] == "real_ozon_stock_publish"
+    assert data["status"] == "SUCCESS"
+    assert data["warehouse_id"] == 123456
+    assert data["stock"] == 1
+    assert data["ozon_api_called"] is True
+    assert data["price_changed"] is False
+    assert data["product_recreated"] is False
+    assert data["images_reimported"] is False
+    assert data["batch_performed"] is False
+
+
+def test_product_38_stock_publish_endpoint_rejects_other_products(monkeypatch):
+    calls = []
+
+    async def fake_execute_product_38_min_stock_v2(*, warehouse_id, execute):
+        calls.append({"warehouse_id": warehouse_id, "execute": execute})
+        return {}
+
+    monkeypatch.setattr(
+        "app.routers.listing_preflight.execute_product_38_min_stock_v2",
+        fake_execute_product_38_min_stock_v2,
+    )
+
+    response = _client().post(
+        "/api/listing-preflight/product-38/execute-stock-publish",
+        json={"product_id": 39, "offer_id": "PLATFORM-38", "warehouse_id": 123456},
+    )
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+def test_product_38_stock_publish_endpoint_rejects_wrong_offer_id(monkeypatch):
+    calls = []
+
+    async def fake_execute_product_38_min_stock_v2(*, warehouse_id, execute):
+        calls.append({"warehouse_id": warehouse_id, "execute": execute})
+        return {}
+
+    monkeypatch.setattr(
+        "app.routers.listing_preflight.execute_product_38_min_stock_v2",
+        fake_execute_product_38_min_stock_v2,
+    )
+
+    response = _client().post(
+        "/api/listing-preflight/product-38/execute-stock-publish",
+        json={"product_id": 38, "offer_id": "PLATFORM-39", "warehouse_id": 123456},
+    )
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+def test_product_38_stock_publish_endpoint_rejects_invalid_warehouse_id():
+    response = _client().post(
+        "/api/listing-preflight/product-38/execute-stock-publish",
+        json={"product_id": 38, "offer_id": "PLATFORM-38", "warehouse_id": 0},
+    )
+
+    assert response.status_code == 422

@@ -130,3 +130,21 @@ def test_product_38_stock_only_fields_survive_view_model_normalization():
     assert item["readiness_note"] == "已到上架后库存前状态，仓库未设置，本轮跳过库存"
     assert item["read_only"] is True
     assert item["execution_allowed"] is False
+
+def test_product_38_real_stock_publish_fields_survive_view_model_normalization():
+    view_model = build_product_queue_view_model_v1(
+        candidate_items=[
+            {
+                "product_id": 38,
+                "offer_id": "PLATFORM-38",
+                "warehouse_configured": False,
+                "warehouse_id": None,
+                "real_stock_publish_allowed": True,
+            }
+        ]
+    )
+
+    item = view_model["items"][0]
+    assert item["warehouse_configured"] is False
+    assert item["warehouse_id"] is None
+    assert item["real_stock_publish_allowed"] is True

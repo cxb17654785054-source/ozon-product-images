@@ -57,6 +57,12 @@ from app.services.category_auto_match import (
 from tools.persist_public_ozon_review_evidence import build_market_evidence_from_payload
 from tools.build_ozon_category_family_mapping_approvals_from_workbook import build_approvals_from_workbook
 from tools.run_operator_acceptance import DEFAULT_JSON_INPUTS, load_acceptance_products
+from tools.execute_product_38_min_stock_v2 import (
+    LOCAL_PRODUCT_ID as PRODUCT_38_LOCAL_ID,
+    OFFER_ID as PRODUCT_38_OFFER_ID,
+    TARGET_STOCK as PRODUCT_38_TARGET_STOCK,
+    execute_product_38_min_stock_v2,
+)
 
 router = APIRouter(prefix="/api/listing-preflight", tags=["listing-preflight"])
 
@@ -97,6 +103,12 @@ class GuardedSubmitRequest(BaseModel):
 class AutoMatchCategoryRequest(BaseModel):
     validate_with_ai: bool = Field(True, description="Enable AI validation for category matching.")
     save_result: bool = Field(True, description="Save matched category to product.")
+
+
+class Product38StockPublishRequest(BaseModel):
+    product_id: int = Field(PRODUCT_38_LOCAL_ID, description="Must be Product 38.")
+    offer_id: str = Field(PRODUCT_38_OFFER_ID, description="Must be PLATFORM-38.")
+    warehouse_id: int = Field(..., gt=0, description="Existing Ozon warehouse ID.")
 
 
 @router.post("/auto-match-category/{product_id}")
@@ -367,12 +379,58 @@ async def get_product_queue_view_model_preview() -> dict:
                 "attribute_status": "ready",
                 "authorization_status": "record_only_reviewed",
                 "blocker_count": 1,
-                "blockers": ["warehouse_id missing; stock skipped in this round"],
-                "next_action": "set_ozon_warehouse",
-                "readiness_note": "已到上架后库存前状态，仓库未设置，本轮跳过库存",
+                "blockers": ["warehouse_id required before real stock publish"],
+                "next_action": "enter_warehouse_id_then_publish_stock",
+                "warehouse_configured": False,
+                "warehouse_id": None,
+                "real_stock_publish_allowed": True,
+                "readiness_note": "Product 38 已到 READY_FOR_STOCK_ONLY；仓库已建好时，填写 warehouse_id 后只补 stock=1，不批量、不改价、不重建商品卡、不重新导图。",
             }
         ]
     )
+
+
+@router.post("/product-38/execute-stock-publish")
+async def execute_product_38_stock_publish(req: Product38StockPublishRequest) -> dict:
+    """Execute the single Product 38 stock publish action."""
+    if req.product_id != PRODUCT_38_LOCAL_ID:
+        raise HTTPException(status_code=403, detail="Only product_id=38 is allowed")
+    if req.offer_id != PRODUCT_38_OFFER_ID:
+        raise HTTPException(status_code=403, detail="Only offer_id=PLATFORM-38 is allowed")
+
+    try:
+        result = await execute_product_38_min_stock_v2(
+            warehouse_id=req.warehouse_id,
+            execute=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "message": "Product 38 真实库存上线失败",
+                "error": str(exc),
+            },
+        ) from exc
+
+    return {
+        "version": "product_38_real_stock_publish_result_v1",
+        "product_id": PRODUCT_38_LOCAL_ID,
+        "offer_id": PRODUCT_38_OFFER_ID,
+        "execution_mode": "real_ozon_stock_publish",
+        "status": "SUCCESS",
+        "warehouse_id": req.warehouse_id,
+        "stock": PRODUCT_38_TARGET_STOCK,
+        "ozon_api_called": bool(result.get("ozon_write_performed")),
+        "price_changed": False,
+        "product_recreated": False,
+        "images_reimported": False,
+        "batch_performed": False,
+        "message": "Product 38 已完成库存上线",
+        "ozon_response": result.get("ozon_response"),
+        "safety": result.get("safety", {}),
+    }
 
 
 def _build_real_test_operator_acceptance_export_preview_job() -> dict:

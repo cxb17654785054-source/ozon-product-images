@@ -76,13 +76,18 @@ def test_product_queue_view_model_keeps_only_local_readonly_behavior():
     assert "generateLocalCollectionPreview" in js
     assert "本轮只读 UI 演练，不访问 1688" in js
     assert "不会调用 Ozon API" in js
-    assert "method: 'post'" not in lowered
+    assert "/api/listing-preflight/product-38/execute-stock-publish" in js
+    assert lowered.count("method: 'post'") == 1
     assert 'method: "post"' not in lowered
     assert "method: 'put'" not in lowered
     assert 'method: "put"' not in lowered
     assert "method: 'delete'" not in lowered
     assert 'method: "delete"' not in lowered
     assert "guarded-submit" not in lowered
+    assert "batch_publish" in js
+    assert "create_product_card" in js
+    assert "import_images" in js
+    assert "update_price" in js
 
 
 def test_template_does_not_expose_real_write_controls():
@@ -98,3 +103,17 @@ def test_template_does_not_expose_real_write_controls():
         "运行 pipeline",
     ):
         assert forbidden_copy not in template
+
+
+def test_product_38_real_stock_publish_ui_action_is_narrow():
+    js = _manual_js()
+    block = _product_queue_view_model_block()
+
+    assert 'data-action="execute-product-38-stock-publish"' in block
+    assert "真实发布：补库存上线" in block
+    assert "warehouse_id" in block
+    assert "Product 38 / PLATFORM-38" in block
+    assert "/api/listing-preflight/product-38/execute-stock-publish" in js
+    assert "product_id: 38" in js
+    assert "offer_id: 'PLATFORM-38'" in js
+    assert "不批量，不改价，不重建商品卡，不重新导图" in js
