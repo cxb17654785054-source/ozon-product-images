@@ -480,6 +480,19 @@ class OzonAPIClient:
         items = [{"sku": s["sku"], "stock": s["stock"]} for s in stocks]
         return await self._post("v1/product/import/stocks", {"items": items})
 
+    async def update_stocks_v2(self, stocks: list[dict]) -> dict:
+        """Update product stocks via v2/products/stocks."""
+        items = [
+            {
+                "offer_id": s["offer_id"],
+                "product_id": s["product_id"],
+                "stock": s["stock"],
+                "warehouse_id": s["warehouse_id"],
+            }
+            for s in stocks
+        ]
+        return await self._post("v2/products/stocks", {"stocks": items})
+
     async def get_delivery_transactions(self, since: str = None, limit: int = 100) -> dict:
         """配送交易流水 v1/delivery/transactions"""
         payload = {
