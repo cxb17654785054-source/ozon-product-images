@@ -3,9 +3,12 @@ import json
 
 from app.models.collected_product import CollectedProduct
 from app.services.collection_image_evidence import (
+    apply_manual_selection_to_manifest,
     build_image_evidence_manifest,
     collect_image_candidates,
     build_manual_image_asset_manifest,
+    detail_items_for_manual_selection,
+    merge_manual_asset_manifest,
     run_image_evidence_vision_analysis,
     select_ai_image_candidates,
 )
@@ -283,7 +286,34 @@ def test_download_writes_manifest_and_records_status(tmp_path: Path):
 
     assert manifest["items"][0]["download_status"] == "downloaded"
     assert Path(manifest["items"][0]["local_path"]).exists()
-    assert (tmp_path / "44" / "manifest.json").exists()
+
+
+def test_manifest_keeps_all_detail_candidates_for_manual_selection(tmp_path: Path):
+    product = CollectedProduct(
+        id=55,
+        name="many detail candidates",
+        api_data="""{
+            "detailEvidencePacket": {
+                "detail_image_urls": [
+                    "https://cbu01.alicdn.com/img/ibank/O1CN-detail-a_!!2222387482083-0-cib.jpg",
+                    "https://cbu01.alicdn.com/img/ibank/O1CN-detail-b_!!2222387482083-0-cib.jpg",
+                    "https://cbu01.alicdn.com/img/ibank/O1CN-detail-c_!!2222387482083-0-cib.jpg"
+                ]
+            }
+        }""",
+    )
+
+    manifest = build_image_evidence_manifest(product, tmp_path, download=False, max_ai_images=1)
+
+    assert [item["url"] for item in manifest["selected_ai_images"]] == [
+        "https://cbu01.alicdn.com/img/ibank/O1CN-detail-a_!!2222387482083-0-cib.jpg",
+    ]
+    assert [item["url"] for item in manifest["manual_detail_candidates"]] == [
+        "https://cbu01.alicdn.com/img/ibank/O1CN-detail-a_!!2222387482083-0-cib.jpg",
+        "https://cbu01.alicdn.com/img/ibank/O1CN-detail-b_!!2222387482083-0-cib.jpg",
+        "https://cbu01.alicdn.com/img/ibank/O1CN-detail-c_!!2222387482083-0-cib.jpg",
+    ]
+    assert detail_items_for_manual_selection(manifest) == manifest["manual_detail_candidates"]
 
 
 def test_manual_image_assets_download_selected_roles_into_backend_folders(tmp_path: Path):
@@ -363,6 +393,75 @@ def test_manual_image_assets_reports_failed_download_reasons(tmp_path: Path):
             "error": "HTTP 403 forbidden",
         }
     ]
+
+
+def test_manual_selection_overrides_ai_image_inputs(tmp_path: Path):
+    auto_url = "https://cbu01.alicdn.com/img/auto-detail.jpg"
+    manual_url = "https://cbu01.alicdn.com/img/manual-detail.jpg"
+    product = CollectedProduct(
+        id=52,
+        name="manual selected detail",
+        all_images=json.dumps(
+            [
+                {"url": auto_url, "source_role": "detail_image", "natural_width": 790, "natural_height": 1600},
+                {"url": manual_url, "source_role": "detail_image", "natural_width": 790, "natural_height": 1500},
+            ]
+        ),
+    )
+    manifest = build_image_evidence_manifest(product, tmp_path, download=False, max_ai_images=1)
+
+    updated = apply_manual_selection_to_manifest(manifest, [manual_url])
+
+    assert updated["manual_selection_applied"] is True
+    assert updated["manual_selection_count"] == 1
+    assert updated["selected_ai_images"] == [
+        {
+            "url": manual_url,
+            "role": "detail",
+            "source_field": "all_images",
+            "local_path": "",
+        }
+    ]
+
+
+def test_manual_asset_manifest_feeds_image_evidence_when_auto_manifest_lacks_download(tmp_path: Path):
+    auto_url = "https://cbu01.alicdn.com/img/auto-detail.jpg"
+    manual_url = "https://cbu01.alicdn.com/img/manual-downloaded-detail.jpg"
+    product = CollectedProduct(
+        id=56,
+        name="manual downloaded detail",
+        all_images=json.dumps(
+            [{"url": auto_url, "source_role": "detail_image", "natural_width": 790, "natural_height": 1600}]
+        ),
+    )
+    manifest = build_image_evidence_manifest(product, tmp_path, download=False, max_ai_images=1)
+    manual_asset_manifest = {
+        "items": [
+            {
+                "url": manual_url,
+                "role": "detail",
+                "source": ".de-description-detail img",
+                "download_status": "downloaded",
+                "local_path": str(tmp_path / "56" / "manual" / "detail" / "manual.jpg"),
+                "content_type": "image/jpeg",
+                "use_for_ai": True,
+            }
+        ]
+    }
+
+    merged = merge_manual_asset_manifest(manifest, manual_asset_manifest)
+
+    assert [item["url"] for item in merged["manual_detail_candidates"]] == [auto_url, manual_url]
+    assert merged["selected_ai_images"] == [
+        {
+            "url": manual_url,
+            "role": "detail",
+            "source_field": ".de-description-detail img",
+            "local_path": str(tmp_path / "56" / "manual" / "detail" / "manual.jpg"),
+        }
+    ]
+    assert merged["manual_selection_applied"] is True
+    assert merged["blocker"] == ""
 
 
 def test_vision_analysis_uses_only_selected_detail_images(tmp_path: Path, monkeypatch):

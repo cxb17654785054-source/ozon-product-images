@@ -22,8 +22,11 @@ from app.config import settings
 from app.models.collected_product import CollectedProduct
 from app.services.ali1688_detail_api import Ali1688DetailApiConfig, Ali1688DetailApiError, fetch_1688_detail
 from app.services.collection_image_evidence import (
+    apply_manual_selection_to_manifest,
     build_image_evidence_manifest,
     build_manual_image_asset_manifest,
+    detail_items_for_manual_selection,
+    merge_manual_asset_manifest,
     run_image_evidence_vision_analysis,
 )
 from app.services.collector_review_view_model import build_collector_review_view_model_v1
@@ -1057,6 +1060,7 @@ async def get_product_image_evidence(
                 "manifest_path": str(manifest_path),
                 "counts": {"total": 0, "main": 0, "gallery": 0, "sku": 0, "detail": 0, "unknown": 0},
                 "selected_ai_images": [],
+                "manual_detail_candidates": [],
                 "blocker": "",
                 "run_ai": False,
                 "vision": None,
@@ -1064,12 +1068,24 @@ async def get_product_image_evidence(
             }
 
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manual_asset_path = Path("data") / "collection_images" / str(product_id) / "manual" / "asset_manifest.json"
+        if manual_asset_path.exists():
+            manual_asset_manifest = json.loads(manual_asset_path.read_text(encoding="utf-8"))
+            manifest = merge_manual_asset_manifest(manifest, manual_asset_manifest)
+        selection_path = Path("data") / "collection_images" / str(product_id) / "manual_selection.json"
+        if selection_path.exists():
+            selection = json.loads(selection_path.read_text(encoding="utf-8"))
+            manifest = apply_manual_selection_to_manifest(manifest, selection.get("selected_urls") or [])
         return {
             "success": True,
             "product_id": product_id,
             "manifest_path": manifest.get("manifest_path") or str(manifest_path),
             "counts": manifest.get("counts") or {},
             "selected_ai_images": manifest.get("selected_ai_images") or [],
+            "manual_detail_candidates": manifest.get("manual_detail_candidates")
+            or detail_items_for_manual_selection(manifest),
+            "manual_selection_applied": bool(manifest.get("manual_selection_applied")),
+            "manual_selection_count": int(manifest.get("manual_selection_count") or 0),
             "blocker": manifest.get("blocker") or "",
             "run_ai": False,
             "vision": manifest.get("vision"),
@@ -1103,6 +1119,14 @@ async def build_product_image_evidence(
             download=req.download,
             max_ai_images=req.max_ai_images,
         )
+        manual_asset_path = Path("data") / "collection_images" / str(product_id) / "manual" / "asset_manifest.json"
+        if manual_asset_path.exists():
+            manual_asset_manifest = json.loads(manual_asset_path.read_text(encoding="utf-8"))
+            manifest = merge_manual_asset_manifest(manifest, manual_asset_manifest)
+        selection_path = Path("data") / "collection_images" / str(product_id) / "manual_selection.json"
+        if selection_path.exists():
+            selection = json.loads(selection_path.read_text(encoding="utf-8"))
+            manifest = apply_manual_selection_to_manifest(manifest, selection.get("selected_urls") or [])
         vision_report = None
         if req.run_ai and not manifest["blocker"]:
             vision_report = await asyncio.to_thread(
@@ -1117,6 +1141,9 @@ async def build_product_image_evidence(
             "manifest_path": manifest["manifest_path"],
             "counts": manifest["counts"],
             "selected_ai_images": manifest["selected_ai_images"],
+            "manual_detail_candidates": manifest.get("manual_detail_candidates") or [],
+            "manual_selection_applied": bool(manifest.get("manual_selection_applied")),
+            "manual_selection_count": int(manifest.get("manual_selection_count") or 0),
             "blocker": manifest["blocker"],
             "run_ai": bool(req.run_ai and not manifest["blocker"]),
             "vision": vision_report,

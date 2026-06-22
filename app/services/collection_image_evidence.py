@@ -148,6 +148,145 @@ def select_ai_image_candidates(candidates: list[ImageCandidate], max_images: int
     return detail_candidates[:limit]
 
 
+def detail_items_for_manual_selection(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return downloaded detail candidates for the manual picker without the AI limit."""
+    items = manifest.get("items") or []
+    if not isinstance(items, list):
+        return []
+
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict) or item.get("role") != "detail":
+            continue
+        url = _normalize_url(item.get("url"))
+        if not url or url in seen:
+            continue
+        local_path = str(item.get("local_path") or "")
+        if item.get("download_status") not in {"downloaded", "skipped", None, ""} and not local_path:
+            continue
+        seen.add(url)
+        candidates.append(
+            {
+                "url": url,
+                "role": "detail",
+                "source_field": str(item.get("source_field") or item.get("source") or ""),
+                "source_role": str(item.get("source_role") or ""),
+                "local_path": local_path,
+                "download_status": str(item.get("download_status") or ""),
+            }
+        )
+    return candidates
+
+
+def merge_manual_asset_manifest(
+    manifest: dict[str, Any],
+    manual_asset_manifest: dict[str, Any],
+) -> dict[str, Any]:
+    """Expose manually downloaded assets to image-evidence consumers."""
+    asset_items = manual_asset_manifest.get("items") if isinstance(manual_asset_manifest, dict) else []
+    if not isinstance(asset_items, list) or not asset_items:
+        return manifest
+
+    updated = dict(manifest)
+    items = [item for item in manifest.get("items") or [] if isinstance(item, dict)]
+    by_url = {_normalize_url(item.get("url")): dict(item) for item in items if _normalize_url(item.get("url"))}
+
+    for asset in asset_items:
+        if not isinstance(asset, dict):
+            continue
+        url = _normalize_url(asset.get("url"))
+        if not url:
+            continue
+        role = _manual_asset_role(str(asset.get("role") or "unknown"))
+        merged = dict(by_url.get(url) or {})
+        merged.update(
+            {
+                "url": url,
+                "role": role,
+                "source_field": str(asset.get("source") or asset.get("source_field") or "manual_asset_manifest"),
+                "source_role": str(asset.get("source_role") or role),
+                "download_status": str(asset.get("download_status") or merged.get("download_status") or ""),
+                "local_path": str(asset.get("local_path") or merged.get("local_path") or ""),
+                "content_type": str(asset.get("content_type") or merged.get("content_type") or ""),
+                "error": str(asset.get("error") or merged.get("error") or ""),
+                "manual_asset": True,
+                "use_for_ai": bool(asset.get("use_for_ai")),
+            }
+        )
+        by_url[url] = merged
+
+    updated["items"] = list(by_url.values())
+    counts = {"total": len(updated["items"]), "main": 0, "gallery": 0, "sku": 0, "detail": 0, "unknown": 0}
+    for item in updated["items"]:
+        role = str(item.get("role") or "unknown")
+        counts[role] = counts.get(role, 0) + 1
+    updated["counts"] = counts
+    updated["manual_detail_candidates"] = detail_items_for_manual_selection(updated)
+
+    manual_ai_images = [
+        {
+            "url": str(item.get("url") or ""),
+            "role": str(item.get("role") or "detail"),
+            "source_field": str(item.get("source_field") or item.get("source") or "manual_asset_manifest"),
+            "local_path": str(item.get("local_path") or ""),
+        }
+        for item in updated["items"]
+        if item.get("role") == "detail" and item.get("use_for_ai")
+    ]
+    if manual_ai_images:
+        updated["selected_ai_images"] = manual_ai_images
+        updated["manual_selection_applied"] = True
+        updated["manual_selection_count"] = len(manual_ai_images)
+        updated["blocker"] = ""
+
+    return updated
+
+
+def apply_manual_selection_to_manifest(
+    manifest: dict[str, Any],
+    selected_urls: list[str],
+) -> dict[str, Any]:
+    """Use saved manual detail-image picks as the AI input for this manifest."""
+    normalized_urls = []
+    seen: set[str] = set()
+    for url in selected_urls or []:
+        normalized = _normalize_url(url)
+        if normalized and normalized not in seen:
+            normalized_urls.append(normalized)
+            seen.add(normalized)
+    if not normalized_urls:
+        return manifest
+
+    by_url: dict[str, dict[str, Any]] = {}
+    for item in manifest.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        normalized = _normalize_url(item.get("url"))
+        if normalized:
+            by_url[normalized] = item
+
+    selected_ai_images: list[dict[str, Any]] = []
+    for url in normalized_urls:
+        item = by_url.get(url, {})
+        role = str(item.get("role") or "detail")
+        selected_ai_images.append(
+            {
+                "url": url,
+                "role": role,
+                "source_field": str(item.get("source_field") or item.get("source") or "manual_selection"),
+                "local_path": str(item.get("local_path") or ""),
+            }
+        )
+
+    updated = dict(manifest)
+    updated["selected_ai_images"] = selected_ai_images
+    updated["manual_selection_applied"] = True
+    updated["manual_selection_count"] = len(selected_ai_images)
+    updated["blocker"] = "" if selected_ai_images else (manifest.get("blocker") or "detail_images_missing")
+    return updated
+
+
 def build_image_evidence_manifest(
     product: CollectedProduct,
     base_dir: Path | str,
@@ -179,6 +318,7 @@ def build_image_evidence_manifest(
         "manifest_path": str(root / "manifest.json"),
         "counts": counts,
         "items": items,
+        "manual_detail_candidates": detail_items_for_manual_selection({"items": items}),
         "selected_ai_images": [
             {
                 "url": item.url,

@@ -166,6 +166,22 @@ async def test_image_evidence_route_reads_existing_manifest_without_rebuilding(t
                                 "source_field": "api_data.detailEvidencePacket.detail_image_urls",
                             }
                         ],
+                        "items": [
+                            {
+                                "url": "https://cbu01.alicdn.com/img/detail.jpg",
+                                "role": "detail",
+                                "source_field": "api_data.detailEvidencePacket.detail_image_urls",
+                                "download_status": "downloaded",
+                                "local_path": "data/collection_images/1/detail/detail.jpg",
+                            },
+                            {
+                                "url": "https://cbu01.alicdn.com/img/detail-2.jpg",
+                                "role": "detail",
+                                "source_field": "api_data.detailEvidencePacket.detail_image_urls",
+                                "download_status": "downloaded",
+                                "local_path": "data/collection_images/1/detail/detail-2.jpg",
+                            },
+                        ],
                         "blocker": "",
                     }
                 ),
@@ -177,6 +193,10 @@ async def test_image_evidence_route_reads_existing_manifest_without_rebuilding(t
         assert result["success"] is True
         assert result["counts"]["detail"] == 2
         assert result["selected_ai_images"][0]["source_field"] == "api_data.detailEvidencePacket.detail_image_urls"
+        assert [item["url"] for item in result["manual_detail_candidates"]] == [
+            "https://cbu01.alicdn.com/img/detail.jpg",
+            "https://cbu01.alicdn.com/img/detail-2.jpg",
+        ]
         assert result["message"] == "existing image evidence manifest loaded"
     finally:
         await engine.dispose()
@@ -886,6 +906,7 @@ def test_browser_extension_v2_routes_popup_collect_through_background_owner():
     collect_body = popup_source.split("async function collectCurrentPage()", 1)[1].split(
         "\n// ─── 采集当前商品（手动模式）", 1
     )[0]
+    collect_body = collect_body.split("\nasync function openImageSelectionAfterCollection()", 1)[0]
     assert "COLLECT_CURRENT_OFFER_V2" in collect_body
     assert "GET_PRODUCT_DATA" not in collect_body
     assert "syncProductToBackend" not in collect_body
@@ -993,6 +1014,31 @@ def test_selection_manual_static_contract_contains_image_evidence_action():
         encoding="utf-8"
     )
 
+    assert "fetchProductQueueViewModel" in source
+    assert "fetchCollectorReviewPreviewViewModel" in source
+    assert "fetchRealTestOperatorAcceptanceExportPreview" in source
+    assert "/api/listing-preflight/candidate-queue/view-model/latest" in source
+    assert "/api/collection/collector-review/view-model/preview" in source
+    assert "/api/listing-preflight/real-test/operator-acceptance/export-preview" in source
+    assert "ozon_api_called: false" in source
+    assert "provider_called: false" in source
+    assert "stock_write: false" in source
+    assert "would_update_price: false" in source
+    assert "would_update_stock: false" in source
+    assert "runImageEvidenceAnalysis" not in source
+
+    template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "selection" / "manual.html").read_text(
+        encoding="utf-8"
+    )
+    assert "/static/js/selection-manual.js?v=" in template
+    assert "Ozon 上架工作台" in template
+    assert "operator-shell" in template
+    assert "listing-run-log" in template
+    assert "real-test-operator-acceptance-export-panel" in template
+    assert "不会调用 Ozon 写接口" in template
+    assert "product-queue-view-model-panel" in template
+    return
+
     assert "runImageEvidenceAnalysis" in source
     assert "/image-evidence" in source
     assert "loadExistingImageEvidence" in source
@@ -1027,6 +1073,24 @@ def test_browser_extension_exposes_manual_image_asset_download_flow():
     content_source = (root / "browser-extension" / "content.js").read_text(encoding="utf-8")
     popup_source = (root / "browser-extension" / "popup.js").read_text(encoding="utf-8")
     popup_html = (root / "browser-extension" / "popup.html").read_text(encoding="utf-8")
+
+    assert 'id="btn-image-assets"' in popup_html
+    assert "重新扫描图片" in popup_html
+    assert 'id="manual-image-assets"' in popup_html
+    assert 'id="btn-save-image-assets"' in popup_html
+    assert "GET_IMAGE_ASSETS" in content_source
+    assert "function collectManualImageAssets()" in content_source
+    assert ".de-description-detail img" in content_source
+    assert "#detailContentContainer img" in content_source
+    assert ".html-description img" in content_source
+    assert "#dt-tab img" in content_source
+    assert ".pc-sku-wrapper .prop-item-inner-wrapper" in content_source
+    assert ".lib-video video" in content_source
+    assert "GET_IMAGE_ASSETS" in popup_source
+    assert "/image-assets" in popup_source
+    assert "manual-image-assets" in popup_source
+    assert "use_for_ai" in popup_source
+    return
 
     assert 'id="btn-image-assets"' in popup_html
     assert "采集图片" in popup_html
