@@ -730,6 +730,93 @@ def _build_listing_payload_sync(product: CollectedProduct) -> dict:
     return payload
 
 
+def build_listing_publish_authorization_gate(
+    product_id: int,
+    preflight_report: dict,
+    *,
+    warehouse_ready: bool = False,
+    stock_ready: bool = False,
+    operator_authorization: bool = False,
+    image_human_review_required: bool = False,
+) -> dict:
+    """Build authorization gate for real Ozon publication.
+
+    This gate determines whether a product is allowed to proceed to real
+    Ozon publication, even if dry-run passes.
+
+    The gate is intentionally strict: it blocks real publication unless
+    ALL conditions are explicitly met.
+
+    Args:
+        product_id: Product ID for reference.
+        preflight_report: The preflight audit report.
+        warehouse_ready: Whether warehouse is configured and ready.
+        stock_ready: Whether stock is set and ready.
+        operator_authorization: Whether operator has explicitly authorized real publish.
+        image_human_review_required: Whether images need human review (from image gate).
+
+    Returns:
+        Authorization gate dict with publish_allowed, authorization_status, and blockers.
+    """
+    blockers = []
+
+    # 1. Check base preflight blockers
+    base_blockers = preflight_report.get("blockers") or []
+    blockers.extend(base_blockers)
+
+    # 2. Check image human review requirement
+    # IMAGES_NEED_HUMAN_REVIEW in dry-run is a warning, but must block real publish
+    if image_human_review_required:
+        blockers.append("IMAGE_HUMAN_REVIEW_REQUIRED")
+
+    # 3. Check stock/warehouse readiness
+    if not warehouse_ready or not stock_ready:
+        blockers.append("STOCK_OR_WAREHOUSE_NOT_READY")
+
+    # 4. Check operator authorization
+    if not operator_authorization:
+        blockers.append("REAL_PUBLISH_AUTHORIZATION_REQUIRED")
+
+    # Determine authorization status
+    if blockers:
+        authorization_status = "BLOCKED"
+        publish_allowed = False
+    else:
+        authorization_status = "READY"
+        publish_allowed = True
+
+    # Determine dry_run_ready
+    dry_run_ready = preflight_report.get("ready_for_dry_run", False)
+
+    return {
+        "version": "listing_publish_authorization_gate_v1",
+        "read_only": True,
+        "product_id": product_id,
+        "dry_run_ready": dry_run_ready,
+        "publish_allowed": publish_allowed,
+        "authorization_required": True,
+        "authorization_status": authorization_status,
+        "ozon_api_allowed": False,
+        "would_publish": False,
+        "blockers": blockers,
+        "real_publish_blockers": blockers.copy(),
+        "warehouse_ready": warehouse_ready,
+        "stock_ready": stock_ready,
+        "operator_authorization": operator_authorization,
+        "image_human_review_required": image_human_review_required,
+        "safety_flags": {
+            "ozon_api_allowed": False,
+            "would_publish": False,
+            "ozon_write_performed": False,
+            "stock_write_performed": False,
+            "price_write_performed": False,
+            "warehouse_write_performed": False,
+            "provider_calls_allowed": False,
+            "db_write_allowed": False,
+        },
+    }
+
+
 def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
     """Audit a listing payload for quality and compliance.
 
@@ -1111,6 +1198,25 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
     quality_level = "HIGH" if score >= TARGET_SCORE and all_gates_passed else ("MEDIUM" if score >= 70 else "LOW")
     ready = quality_level == "HIGH"
 
+    # P2: Build authorization gate for real publication
+    # Check if images need human review
+    image_human_review_required = "IMAGES_NEED_HUMAN_REVIEW" in img_preview_risk_flags and img_preview_needs_review > 0
+    authorization_gate = build_listing_publish_authorization_gate(
+        product_id=product.id,
+        preflight_report={
+            "score": score,
+            "ready_for_dry_run": not blockers,
+            "ready_for_high_quality_submit": ready,
+            "blockers": blockers,
+            "warnings": warnings,
+            "gate_summary": gate_summary,
+        },
+        warehouse_ready=False,  # Always false in dry-run phase
+        stock_ready=False,  # Always false in dry-run phase
+        operator_authorization=False,  # Always false in dry-run phase
+        image_human_review_required=image_human_review_required,
+    )
+
     return {
         "score": score,
         "quality_level": quality_level,
@@ -1130,6 +1236,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "gate_summary": gate_summary,
         "target_score": TARGET_SCORE,
         "score_version": SCORE_VERSION,
+        "authorization_gate": authorization_gate,
     }
 
 
