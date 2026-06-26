@@ -80,9 +80,12 @@ class TestOzonWriteAuthorizationGuard:
         # A1.1: Check new blocker code
         assert "IMAGE_QUALITY_GATE_NOT_PASSED" in result["blockers"]
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in result["blockers"]
-        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in result["blockers"]
+        # B5.2: Check new release policy blocker code
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in result["blockers"]
         # A1.1: Legacy blocker code should NOT be present
         assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in result["blockers"]
+        # B5.2: Legacy authorization blocker should NOT be present
+        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" not in result["blockers"]
 
     def test_stock_update_requires_stock_ready(self):
         """Stock update must require warehouse and stock readiness."""
@@ -356,6 +359,9 @@ class TestIntegrationWithExistingTests:
         # A1.1: Check new blocker code
         assert "IMAGE_QUALITY_GATE_NOT_PASSED" in blockers
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in blockers
-        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in blockers
+        # B5.2: Check new release policy blocker code
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in blockers
         # A1.1: Verify legacy blocker code is NOT present
         assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in blockers
+        # B5.2: Legacy authorization blocker should NOT be present
+        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" not in blockers

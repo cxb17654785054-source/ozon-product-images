@@ -181,9 +181,12 @@ def build_product_38_authorization_gate() -> dict[str, Any]:
     A1.1: Product 38 is currently in BLOCKED state due to:
     - IMAGE_QUALITY_GATE_NOT_PASSED (automated image quality gate)
     - STOCK_OR_WAREHOUSE_NOT_READY
-    - REAL_PUBLISH_AUTHORIZATION_REQUIRED
+    - REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED
 
     This gate must be checked before any Product 38 write operation.
+
+    B5.2: Replaced REAL_PUBLISH_AUTHORIZATION_REQUIRED with
+    REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED (release policy semantics).
     """
     return {
         "version": "listing_publish_authorization_gate_v1",
@@ -191,23 +194,23 @@ def build_product_38_authorization_gate() -> dict[str, Any]:
         "product_id": 38,
         "dry_run_ready": True,
         "publish_allowed": False,
-        "authorization_required": True,
+        "release_policy_enforced": True,
         "authorization_status": "BLOCKED",
         "ozon_api_allowed": False,
         "would_publish": False,
         "blockers": [
             "IMAGE_QUALITY_GATE_NOT_PASSED",
             "STOCK_OR_WAREHOUSE_NOT_READY",
-            "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
+            "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED",
         ],
         "real_publish_blockers": [
             "IMAGE_QUALITY_GATE_NOT_PASSED",
             "STOCK_OR_WAREHOUSE_NOT_READY",
-            "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
+            "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED",
         ],
         "warehouse_ready": False,
         "stock_ready": False,
-        "operator_authorization": False,
+        "release_policy_satisfied": False,
         "image_human_review_required": True,
         "safety_flags": {
             "ozon_api_allowed": False,

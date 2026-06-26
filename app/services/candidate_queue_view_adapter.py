@@ -25,8 +25,10 @@ AUTH_REQUIRED_VALUES = {
     "authorization_required",
     "approval_required",
     "not_authorized",
+    "release_policy_not_satisfied",
+    "release_policy_required",
 }
-AUTH_READY_VALUES = {"authorized", "approved", "not_required", "none", "ready"}
+AUTH_READY_VALUES = {"authorized", "approved", "not_required", "none", "ready", "release_policy_satisfied"}
 
 
 def build_candidate_queue_view_item_v1(candidate: dict | None) -> dict:

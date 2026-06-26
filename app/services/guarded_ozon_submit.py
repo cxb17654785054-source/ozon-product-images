@@ -187,8 +187,11 @@ def _assert_authorization_gate_allows_real_submit(report: dict) -> None:
     Even if preflight passed, authorization_gate can still block real submit due to:
     - IMAGE_HUMAN_REVIEW_REQUIRED
     - STOCK_OR_WAREHOUSE_NOT_READY
-    - REAL_PUBLISH_AUTHORIZATION_REQUIRED
+    - REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED
     - Other real_publish_blockers
+
+    B5.2: Comment updated to reflect release policy semantics
+    (REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED replaces REAL_PUBLISH_AUTHORIZATION_REQUIRED).
     """
     authorization_gate = report.get("authorization_gate")
     if not authorization_gate:

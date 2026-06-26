@@ -736,10 +736,12 @@ def build_listing_publish_authorization_gate(
     *,
     warehouse_ready: bool = False,
     stock_ready: bool = False,
-    operator_authorization: bool = False,
+    release_policy_satisfied: bool = False,
     image_quality_gate_failed: bool = False,
     # Deprecated: kept for backward compatibility
     image_human_review_required: bool = False,
+    # Deprecated: mapped to release_policy_satisfied
+    operator_authorization: bool = False,
     warehouse_stock_readiness_contract: dict | None = None,
     release_policy_snapshot: dict | None = None,
 ) -> dict:
@@ -754,14 +756,18 @@ def build_listing_publish_authorization_gate(
     B4: Now consumes warehouse_stock_readiness_contract for warehouse/stock status.
     If contract is provided, it overrides the warehouse_ready/stock_ready parameters.
 
+    B5.2: Replaced operator_authorization with release_policy_satisfied.
+    Real publish is blocked by automatic release policy, not manual authorization.
+
     Args:
         product_id: Product ID for reference.
         preflight_report: The preflight audit report.
         warehouse_ready: (Deprecated) Whether warehouse is configured and ready.
         stock_ready: (Deprecated) Whether stock is set and ready.
-        operator_authorization: Whether operator has explicitly authorized real publish.
+        release_policy_satisfied: Whether automatic release policy is satisfied.
         image_quality_gate_failed: Whether automated image quality gate failed.
         image_human_review_required: (Deprecated) Legacy field, mapped to image_quality_gate_failed.
+        operator_authorization: (Deprecated) Legacy field, mapped to release_policy_satisfied.
         warehouse_stock_readiness_contract: B4 contract from warehouse_stock_readiness builder.
         release_policy_snapshot: Release policy snapshot for sellable release check.
 
@@ -809,9 +815,11 @@ def build_listing_publish_authorization_gate(
     if not final_warehouse_ready or not final_stock_ready:
         blockers.append("STOCK_OR_WAREHOUSE_NOT_READY")
 
-    # 4. Check operator authorization
-    if not operator_authorization:
-        blockers.append("REAL_PUBLISH_AUTHORIZATION_REQUIRED")
+    # B5.2: Check release policy (replaces operator authorization)
+    # Map legacy operator_authorization to release_policy_satisfied for backward compatibility
+    final_release_satisfied = release_policy_satisfied or operator_authorization
+    if not final_release_satisfied:
+        blockers.append("REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED")
 
     # Determine authorization status
     if blockers:
@@ -830,7 +838,8 @@ def build_listing_publish_authorization_gate(
         "product_id": product_id,
         "dry_run_ready": dry_run_ready,
         "publish_allowed": publish_allowed,
-        "authorization_required": True,
+        "release_policy_enforced": True,
+        "release_policy_satisfied": final_release_satisfied,
         "authorization_status": authorization_status,
         "ozon_api_allowed": False,
         "would_publish": False,
@@ -838,7 +847,6 @@ def build_listing_publish_authorization_gate(
         "real_publish_blockers": blockers.copy(),
         "warehouse_ready": final_warehouse_ready,
         "stock_ready": final_stock_ready,
-        "operator_authorization": operator_authorization,
         # B4: Add warehouse_stock_readiness contract details
         "warehouse_stock_readiness": {
             "warehouse_ready": wr_warehouse_ready,

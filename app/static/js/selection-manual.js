@@ -80,7 +80,7 @@ function formatActionLabel(action) {
     ready_for_stock_only: 'READY_FOR_STOCK_ONLY',
     READY_FOR_STOCK_ONLY: 'READY_FOR_STOCK_ONLY',
     continue_local_preflight_only: '继续只读上架前检查',
-    request_operator_authorization: '等待人工授权',
+    check_release_policy_requirements: '系统 gate 检查发布条件',
     review_candidate_contract: '采集审核',
     resolve_blockers: '处理阻断问题',
   };

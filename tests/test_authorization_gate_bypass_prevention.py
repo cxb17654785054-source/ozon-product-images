@@ -134,10 +134,11 @@ def _good_operational_package(**overrides) -> dict:
 def _blocked_authorization_gate(**extra_blockers) -> dict:
     """Return a BLOCKED authorization gate with standard blockers."""
     # A1.3: Renamed IMAGE_HUMAN_REVIEW_REQUIRED to IMAGE_QUALITY_GATE_NOT_PASSED
+    # B5.2: Renamed REAL_PUBLISH_AUTHORIZATION_REQUIRED to REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED
     blockers = [
         "IMAGE_QUALITY_GATE_NOT_PASSED",
         "STOCK_OR_WAREHOUSE_NOT_READY",
-        "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
+        "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED",
     ]
     blockers.extend(extra_blockers.get("extra_blockers", []))
     return {
@@ -146,7 +147,7 @@ def _blocked_authorization_gate(**extra_blockers) -> dict:
         "product_id": 38,
         "dry_run_ready": True,
         "publish_allowed": False,
-        "authorization_required": True,
+        "release_policy_enforced": True,
         "authorization_status": "BLOCKED",
         "ozon_api_allowed": False,
         "would_publish": False,
@@ -154,7 +155,7 @@ def _blocked_authorization_gate(**extra_blockers) -> dict:
         "real_publish_blockers": blockers.copy(),
         "warehouse_ready": False,
         "stock_ready": False,
-        "operator_authorization": False,
+        "release_policy_satisfied": False,
         "image_quality_gate_failed": True,  # A1.3: New field
         "image_human_review_required": True,  # Compatibility: maps to image_quality_gate_failed
         "safety_flags": {
@@ -300,7 +301,7 @@ class TestAuthorizationGateBypassPrevention:
             "product_id": 38,
             "dry_run_ready": True,
             "publish_allowed": False,
-            "authorization_required": True,
+            "release_policy_enforced": True,
             "authorization_status": "BLOCKED",
             "ozon_api_allowed": False,
             "would_publish": False,
@@ -308,7 +309,7 @@ class TestAuthorizationGateBypassPrevention:
             "real_publish_blockers": ["IMAGE_QUALITY_GATE_NOT_PASSED"],
             "warehouse_ready": True,
             "stock_ready": True,
-            "operator_authorization": True,
+            "release_policy_satisfied": True,
             "image_quality_gate_failed": True,  # A1.3: New field
             "image_human_review_required": True,  # Compatibility field
             "safety_flags": {
@@ -345,7 +346,7 @@ class TestAuthorizationGateBypassPrevention:
             "product_id": 38,
             "dry_run_ready": True,
             "publish_allowed": False,
-            "authorization_required": True,
+            "release_policy_enforced": True,
             "authorization_status": "BLOCKED",
             "ozon_api_allowed": False,
             "would_publish": False,
@@ -353,7 +354,7 @@ class TestAuthorizationGateBypassPrevention:
             "real_publish_blockers": ["STOCK_OR_WAREHOUSE_NOT_READY"],
             "warehouse_ready": False,
             "stock_ready": False,
-            "operator_authorization": True,
+            "release_policy_satisfied": True,
             "image_quality_gate_failed": False,  # A1.3: New field
             "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
@@ -380,8 +381,8 @@ class TestAuthorizationGateBypassPrevention:
         assert client.items == []
 
     @pytest.mark.asyncio
-    async def test_real_publish_authorization_required_blocks_real_submit(self, tmp_path):
-        """REAL_PUBLISH_AUTHORIZATION_REQUIRED must block real submit."""
+    async def test_real_publish_release_policy_not_satisfied_blocks_real_submit(self, tmp_path):
+        """B5.2: REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED must block real submit."""
         run_id = "LP-38-20260626010106"
         authorization_gate = {
             "version": "listing_publish_authorization_gate_v1",
@@ -389,15 +390,15 @@ class TestAuthorizationGateBypassPrevention:
             "product_id": 38,
             "dry_run_ready": True,
             "publish_allowed": False,
-            "authorization_required": True,
+            "release_policy_enforced": True,
             "authorization_status": "BLOCKED",
             "ozon_api_allowed": False,
             "would_publish": False,
-            "blockers": ["REAL_PUBLISH_AUTHORIZATION_REQUIRED"],
-            "real_publish_blockers": ["REAL_PUBLISH_AUTHORIZATION_REQUIRED"],
+            "blockers": ["REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED"],
+            "real_publish_blockers": ["REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED"],
             "warehouse_ready": True,
             "stock_ready": True,
-            "operator_authorization": False,
+            "release_policy_satisfied": False,
             "image_quality_gate_failed": False,  # A1.3: New field
             "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
@@ -420,7 +421,7 @@ class TestAuthorizationGateBypassPrevention:
             )
 
         assert exc.value.code == "authorization_gate_blocked"
-        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in exc.value.message
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in exc.value.message
         assert client.items == []
 
     @pytest.mark.asyncio
@@ -456,7 +457,7 @@ class TestAuthorizationGateBypassPrevention:
             "product_id": 38,
             "dry_run_ready": True,
             "publish_allowed": True,
-            "authorization_required": True,
+            "release_policy_enforced": True,
             "authorization_status": "READY",
             "ozon_api_allowed": False,
             "would_publish": False,
@@ -464,7 +465,7 @@ class TestAuthorizationGateBypassPrevention:
             "real_publish_blockers": [],
             "warehouse_ready": True,
             "stock_ready": True,
-            "operator_authorization": True,
+            "release_policy_satisfied": True,
             "image_quality_gate_failed": False,  # A1.3: New field
             "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
@@ -537,4 +538,5 @@ class TestAuthorizationGateBypassPrevention:
         # A1.3: Check for new blocker name in error message
         assert "IMAGE_QUALITY_GATE_NOT_PASSED" in message
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in message
-        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in message
+        # B5.2: Check new release policy blocker code
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in message

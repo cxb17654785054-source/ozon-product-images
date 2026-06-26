@@ -140,6 +140,8 @@ def _needs_authorization(item: dict) -> bool:
         "authorization_required",
         "approval_required",
         "not_authorized",
+        "release_policy_not_satisfied",
+        "release_policy_required",
     }
 
 
@@ -166,8 +168,10 @@ def _next_action(statuses: dict, blocker_count: int) -> str:
         "authorization_required",
         "approval_required",
         "not_authorized",
+        "release_policy_not_satisfied",
+        "release_policy_required",
     }:
-        return "request_operator_authorization"
+        return "check_release_policy_requirements"
     review_values = {"unknown", "needs_review", "pending", "missing", "low_confidence"}
     for status in statuses.values():
         if str(status).lower() in review_values:

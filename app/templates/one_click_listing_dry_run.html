@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Task 11 一键上架 - Dry Run{% endblock %}
+{% block page_title %}Task 11 一键上架预览{% endblock %}
+
+{% block content %}
+{% set panel_labels = {
+  "publish_candidate_panel": "发布候选预览",
+  "exception_queue_panel": "异常队列",
+  "needs_more_evidence_panel": "需要更多证据"
+} %}
+{% set panel_purposes = {
+  "publish_candidate_panel": "这些商品是一键自动修复后的候选预览，不能发布。",
+  "exception_queue_panel": "一键自动修复后被阻断的商品，仍留在异常队列。",
+  "needs_more_evidence_panel": "一键自动修复后证据不足，需继续诊断。"
+} %}
+{% set status_labels = {
+  "publish_gate_ready": "发布门槛已满足，但仍只是候选预览",
+  "still_blocked": "仍被阻断",
+  "needs_more_evidence": "证据不足"
+} %}
+{% set action_labels = {
+  "review_preview_status": "只查看预览状态，不授权上架",
+  "stay_in_exception_queue": "继续留在异常队列",
+  "collect_more_evidence": "继续补证据",
+  "review_missing_evidence": "查看缺失证据"
+} %}
+{% set safety_labels = {
+  "dry_run": "仅预演",
+  "db_connection_opened": "打开数据库连接",
+  "sql_executed": "执行 SQL",
+  "local_db_write_performed": "本地数据库写入",
+  "exception_queue_write_performed": "异常队列写入",
+  "ozon_write_performed": "Ozon 写入",
+  "publish_performed": "真实发布",
+  "safe_to_publish": "允许安全发布"
+} %}
+{% set chain_step_labels = {
+  "gate_check": "门槛检查",
+  "evidence_diagnosis": "证据诊断",
+  "repair_plan": "修复计划",
+  "publish_gate_recheck": "发布门槛复查",
+  "routing": "分流"
+} %}
+<section data-page="one_click_listing_ui_dry_run" class="space-y-6">
+  <div class="glass-card rounded-2xl p-5 border border-amber-500/20">
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <div class="text-xs text-amber-300 font-semibold uppercase">仅 dry-run 预览</div>
+        <h2 class="text-xl font-bold text-white mt-1">一键上架自动修复预览</h2>
+        <p class="text-sm text-dark-300 mt-2">
+          运营点一次"上架"，系统自动跑完 5 步修复链；系统 gate 自动判断发布条件。
+        </p>
+        <p class="text-xs text-dark-500 mt-2">
+          技术状态：{{ listing_ui.ui_surface_name }}；一键触发完整修复链，但仍只是预览。
+        </p>
+      </div>
+      <div class="text-right text-xs text-dark-400">
+        <div>模式：dry-run 一键上架</div>
+        <div>来源链路：{{ listing_ui.source_chain }}</div>
+        <div class="mt-1">safe_to_publish=false</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auto-healing chain steps -->
+  <section class="glass-card rounded-2xl p-5">
+    <h3 class="text-sm font-semibold text-white mb-3">一键上架自动修复链（5步全部预演）</h3>
+    <div class="grid grid-cols-5 gap-3">
+      {% for step_info in listing_ui.chain_steps %}
+      <div class="rounded-xl bg-dark-800/60 border border-dark-700 p-3 text-center">
+        <div class="text-xs text-dark-400 mb-1">步骤 {{ step_info.step }}：{{ chain_step_labels.get(step_info.name, step_info.name) }}</div>
+        <div class="text-sm text-amber-300">{{ step_info.status }}</div>
+        <div class="text-[11px] text-dark-500 mt-1">{{ step_info.name }}={{ step_info.status }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="mt-3 text-xs text-dark-400">
+      说明：运营点击一次"上架"，系统依次执行门槛检查 → 证据诊断 → 修复计划 → 发布门槛复查 → 分流。每步都是预演，不写库不发布。
+    </div>
+  </section>
+
+  <!-- Three panels -->
+  <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+    {% for panel_key, panel in listing_ui.panels.items() %}
+    <section class="glass-card rounded-2xl overflow-hidden" data-panel="{{ panel_key }}">
+      <div class="px-5 py-4 border-b border-dark-700">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="text-sm font-semibold text-white">{{ panel_labels.get(panel_key, panel.title) }}</h3>
+          <span class="badge bg-dark-700 text-dark-300">{{ panel.count }}</span>
+        </div>
+        <p class="text-xs text-dark-400 mt-1">{{ panel_purposes.get(panel_key, panel.purpose) }}</p>
+      </div>
+      <div class="p-4 space-y-3">
+        {% for row in panel.rows %}
+        <article class="rounded-xl bg-dark-800/60 border border-dark-700 p-4" data-product-id="{{ row.product_id }}" data-publish-allowed="{{ row.publish_allowed | string | lower }}" data-safe-to-publish="{{ row.safe_to_publish | string | lower }}">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm font-semibold text-white">Product {{ row.product_id }}</div>
+              <div class="text-xs text-dark-400 mt-1">{{ status_labels.get(row.primary_status, row.primary_status) }}</div>
+            </div>
+            <span class="badge bg-red-500/15 text-red-300">不能发布</span>
+          </div>
+          <p class="text-xs text-dark-300 mt-3">
+            {% if panel_key == "publish_candidate_panel" %}
+            一键自动修复后通过发布门槛，但这里只是候选预览；没有真实发布权限。
+            {% elif panel_key == "exception_queue_panel" %}
+            一键自动修复后仍被阻断；Product 54 的 7g / 7克 / 7 г 被识别为喂食量，不是可信重量。
+            {% elif panel_key == "needs_more_evidence_panel" %}
+            一键自动修复后仍缺少证据，诊断不能推进到发布候选。
+            {% else %}
+            {{ row.summary }}
+            {% endif %}
+          </p>
+          <ul class="mt-3 space-y-1">
+            {% for detail in row.details %}
+            <li class="text-xs text-dark-400">
+              {% if detail.startswith("planned_value=") %}
+              计划值：{{ detail.split("=", 1)[1] }}
+              {% elif detail == "publish_allowed=false" %}
+              发布许可：否
+              {% elif detail == "safe_to_publish=false" %}
+              安全发布：否
+              {% elif detail == "ozon_write_performed=false" %}
+              Ozon 写入：未执行
+              {% elif detail.startswith("diagnosis_tags=") %}
+              诊断标签：{{ detail.split("=", 1)[1] }}
+              {% elif detail.startswith("next_queue_action=") %}
+              下一步队列动作：{{ action_labels.get(detail.split("=", 1)[1], detail.split("=", 1)[1]) }}
+              {% elif detail.startswith("missing_fields=") %}
+              缺失字段：{{ detail.split("=", 1)[1] }}
+              {% elif detail.startswith("required_evidence=") %}
+              需要证据：{{ detail.split("=", 1)[1] }}
+              {% else %}
+              {{ detail }}
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+
+          <!-- Healing steps trace -->
+          {% if row.healing_steps %}
+          <div class="mt-3 text-xs text-blue-300 border-t border-dark-700 pt-2">
+            <div class="font-semibold mb-1">修复链路径：</div>
+            {% for step_name, step_info in row.healing_steps.items() %}
+            <div class="text-[11px] text-dark-400">
+              {{ chain_step_labels.get(step_name, step_name) }}：
+              {% if step_name == "gate_check" %}
+              {{ step_info.publish_gate_status }}
+              {% elif step_name == "routing" %}
+              {{ step_info.next_queue_action }}
+              {% elif step_name == "repair_plan" %}
+              {% if step_info.repair_allowed %}允许修复{% else %}不允许修复{% endif %}
+              {% elif step_name == "publish_gate_recheck" %}
+              {{ step_info.publish_gate_status }}
+              {% else %}
+              {{ step_info }}
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="mt-2 text-xs text-blue-300">
+            下一步：{{ action_labels.get(row.next_operator_action, row.next_operator_action) }}
+          </div>
+          <div class="mt-2 text-[11px] text-dark-500">
+            原始状态：{{ row.primary_status }}；下一步原始码：{{ row.next_operator_action }}；safe_to_publish=false
+          </div>
+          <div class="mt-1 text-[11px] text-dark-600">
+            publish_allowed=false；ozon_write_performed=false
+          </div>
+        </article>
+        {% else %}
+        <div class="text-center py-8 text-dark-500 text-sm">当前没有商品进入此面板。</div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+
+  <!-- Operator summary and attention items -->
+  <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+    <section class="glass-card rounded-2xl p-5">
+      <h3 class="text-sm font-semibold text-white mb-3">运营需要注意</h3>
+      <ul class="space-y-2">
+        {% for item in listing_ui.operator_attention_items %}
+        <li class="text-xs text-dark-300">
+          <span class="text-amber-300">{{ item.attention_type }}</span>：
+          {% if "Product 54" in item.message or "feeding" in item.message %}
+          Product 54 的 7g / 7克 / 7 г 仍被拒绝，因为它像"喂食量"，不能当商品重量。
+          {% elif "publish_gate_ready" in item.message %}
+          publish_gate_ready 只表示进入候选预览，不代表可以发布。
+          {% else %}
+          {{ item.message }}
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="mt-4 text-xs text-red-300">
+        重点：Product 54 的 rejected feeding amount 变体：7g / 7克 / 7 г。
+      </div>
+    </section>
+
+    <section class="glass-card rounded-2xl p-5">
+      <h3 class="text-sm font-semibold text-white mb-3">一键上架说明</h3>
+      <ul class="space-y-2">
+        <li class="text-xs text-dark-300">运营点一次"上架"，系统自动跑完 5 步修复链。</li>
+        <li class="text-xs text-dark-300">系统 gate 自动判断发布条件，无需人工审批。</li>
+        <li class="text-xs text-dark-300">Product 54 喂食量会被自动识别并拒绝。</li>
+        <li class="text-xs text-dark-300">修复链每步都是预演，不写库不发布。</li>
+      </ul>
+      <div class="mt-4 text-xs text-dark-400">
+        一键触发完整修复链：{{ listing_ui.operator_summary.one_click_triggers_full_chain }}；不需逐项审批：{{ listing_ui.operator_summary.per_item_review_required == false }}。
+      </div>
+    </section>
+
+    <section class="glass-card rounded-2xl p-5">
+      <h3 class="text-sm font-semibold text-white mb-3">安全状态</h3>
+      <div class="grid grid-cols-1 gap-1">
+        {% for key, value in listing_ui.safety_flags.items() %}
+        <div class="flex items-center justify-between gap-3 text-xs border-b border-dark-800 py-1">
+          <span class="text-dark-400">{{ safety_labels.get(key, key) }}</span>
+          <span class="{% if value %}text-amber-300{% else %}text-emerald-300{% endif %}">
+            {% if value %}是{% else %}否{% endif %}
+          </span>
+        </div>
+        <div class="text-[10px] text-dark-600">{{ key }}={{ value | string | lower }}</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Aggregate summary -->
+  <section class="glass-card rounded-2xl p-5">
+    <h3 class="text-sm font-semibold text-white mb-3">汇总统计</h3>
+    <div class="grid grid-cols-4 gap-3">
+      <div class="rounded-xl bg-dark-800/60 border border-dark-700 p-3 text-center">
+        <div class="text-xs text-dark-400 mb-1">发布候选预览</div>
+        <div class="text-lg font-bold text-amber-300">{{ listing_ui.aggregate_summary.ready_for_publish_candidate_count }}</div>
+      </div>
+      <div class="rounded-xl bg-dark-800/60 border border-dark-700 p-3 text-center">
+        <div class="text-xs text-dark-400 mb-1">异常队列</div>
+        <div class="text-lg font-bold text-red-300">{{ listing_ui.aggregate_summary.still_blocked_count }}</div>
+      </div>
+      <div class="rounded-xl bg-dark-800/60 border border-dark-700 p-3 text-center">
+        <div class="text-xs text-dark-400 mb-1">需要更多证据</div>
+        <div class="text-lg font-bold text-blue-300">{{ listing_ui.aggregate_summary.needs_more_evidence_count }}</div>
+      </div>
+      <div class="rounded-xl bg-dark-800/60 border border-dark-700 p-3 text-center">
+        <div class="text-xs text-dark-400 mb-1">可安全发布</div>
+        <div class="text-lg font-bold text-emerald-300">{{ listing_ui.aggregate_summary.safe_to_publish_count }}</div>
+      </div>
+    </div>
+    <div class="mt-3 text-xs text-dark-400">
+      说明：safe_to_publish_count 永远是 0（dry-run 预演不产生可发布商品）。
+    </div>
+  </section>
+
+  <!-- Forbidden actions -->
+  <section class="glass-card rounded-2xl p-5 border border-red-500/20">
+    <h3 class="text-sm font-semibold text-red-300 mb-3">禁止的操作</h3>
+    <ul class="space-y-1">
+      {% for action in listing_ui.forbidden_operator_actions %}
+      <li class="text-xs text-dark-400">{{ action }}</li>
+      {% endfor %}
+    </ul>
+    <div class="mt-3 text-xs text-dark-500">
+      这页不提供任何发布、写库、Ozon API 调用按钮；只展示预览状态和修复链路径。
+    </div>
+  </section>
+
+  <!-- Questions -->
+  <section class="glass-card rounded-2xl p-5">
+    <h3 class="text-sm font-semibold text-white mb-3">待确认问题</h3>
+    <ul class="space-y-2">
+      <li class="text-xs text-dark-300">运营是否理解：点一次"上架"会自动跑完 5 步修复链？</li>
+      <li class="text-xs text-dark-300">运营是否理解：系统 gate 自动判断发布条件？</li>
+      <li class="text-xs text-dark-300">运营是否理解：Product 54 的 7g 是喂食量，不是商品重量？</li>
+      <li class="text-xs text-dark-300">运营是否理解：现在不能写库，也不能发布到 Ozon？</li>
+      <li class="text-xs text-dark-300">运营是否能一眼看清：每个商品的修复链路径和分流结果？</li>
+    </ul>
+  </section>
+</section>
+{% endblock %}

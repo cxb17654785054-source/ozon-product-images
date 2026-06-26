@@ -47,7 +47,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=False,
             stock_ready=False,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["version"] == "listing_publish_authorization_gate_v1"
@@ -55,7 +55,7 @@ class TestBuildListingPublishAuthorizationGate:
         assert gate["ozon_api_allowed"] is False
         assert gate["would_publish"] is False
         assert "publish_allowed" in gate
-        assert "authorization_required" in gate
+        assert "release_policy_enforced" in gate
         assert "authorization_status" in gate
         assert "real_publish_blockers" in gate
 
@@ -74,7 +74,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=False,
             stock_ready=False,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["publish_allowed"] is False
@@ -107,7 +107,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=False,
             stock_ready=False,
-            operator_authorization=False,
+            release_policy_satisfied=False,
             image_quality_gate_failed=True,
         )
 
@@ -133,7 +133,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=False,
             stock_ready=False,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["publish_allowed"] is False
@@ -141,7 +141,7 @@ class TestBuildListingPublishAuthorizationGate:
         assert gate["authorization_status"] == "BLOCKED"
 
     def test_no_operator_authorization_blocks_real_publication(self):
-        """Missing operator authorization should block real publication."""
+        """B5.2: Missing release policy satisfaction should block real publication."""
         preflight_report = {
             "score": 100,
             "ready_for_dry_run": True,
@@ -155,11 +155,11 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=True,
             stock_ready=True,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["publish_allowed"] is False
-        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in gate["real_publish_blockers"]
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in gate["real_publish_blockers"]
         assert gate["authorization_status"] == "BLOCKED"
 
     def test_all_conditions_met_allows_publication(self):
@@ -216,7 +216,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=False,
             stock_ready=False,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["publish_allowed"] is False
@@ -237,7 +237,7 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=True,
             stock_ready=True,
-            operator_authorization=True,
+            release_policy_satisfied=True,
         )
 
         safety = gate["safety_flags"]
@@ -268,7 +268,7 @@ class TestWarehouseStockReadinessIntegration:
         gate = build_listing_publish_authorization_gate(
             product_id=38,
             preflight_report=preflight_report,
-            operator_authorization=False,
+            release_policy_satisfied=False,
         )
 
         assert gate["publish_allowed"] is False
@@ -302,7 +302,7 @@ class TestWarehouseStockReadinessIntegration:
             product_id=38,
             preflight_report=preflight_report,
             warehouse_stock_readiness_contract=readiness_contract,
-            operator_authorization=True,
+            release_policy_satisfied=True,
         )
 
         assert gate["publish_allowed"] is False
@@ -331,7 +331,7 @@ class TestWarehouseStockReadinessIntegration:
             product_id=38,
             preflight_report=preflight_report,
             warehouse_stock_readiness_contract=readiness_contract,
-            operator_authorization=True,
+            release_policy_satisfied=True,
         )
 
         # Warehouse/stock are ready, so STOCK_OR_WAREHOUSE_NOT_READY should not be present
@@ -346,7 +346,7 @@ class TestWarehouseStockReadinessIntegration:
         assert "SELLABLE_RELEASE_POLICY_NOT_ALLOWED" in gate["warehouse_stock_readiness"]["blockers"]
 
     def test_readiness_contract_all_ready_with_operator_auth_allows(self):
-        """B4: All ready with operator authorization allows publication."""
+        """B4: All ready with release policy satisfied allows publication."""
         from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
 
         preflight_report = {
@@ -367,7 +367,7 @@ class TestWarehouseStockReadinessIntegration:
             product_id=38,
             preflight_report=preflight_report,
             warehouse_stock_readiness_contract=readiness_contract,
-            operator_authorization=True,
+            release_policy_satisfied=True,
         )
 
         assert gate["publish_allowed"] is True
@@ -423,7 +423,7 @@ class TestWarehouseStockReadinessIntegration:
             product_id=38,
             preflight_report=preflight_report,
             warehouse_stock_readiness_contract=readiness_contract,
-            operator_authorization=True,
+            release_policy_satisfied=True,
         )
 
         safety = gate["safety_flags"]
