@@ -42,6 +42,11 @@ from app.services.guarded_ozon_submit import (
     guarded_submit_preflight,
     load_guarded_submit_status,
 )
+from app.services.ozon_write_authorization_guard import (
+    OzonWriteAuthorizationError,
+    assert_ozon_write_authorized,
+    build_product_38_authorization_gate,
+)
 from app.services.market_evidence_persistence import (
     MarketEvidencePersistenceError,
     persist_ozon_market_evidence,
@@ -392,12 +397,45 @@ async def get_product_queue_view_model_preview() -> dict:
 
 @router.post("/product-38/execute-stock-publish")
 async def execute_product_38_stock_publish(req: Product38StockPublishRequest) -> dict:
-    """Execute the single Product 38 stock publish action."""
+    """Execute the single Product 38 stock publish action.
+
+    P3.1: This endpoint is now protected by the unified write authorization guard.
+    Product 38 is currently BLOCKED and will reject all real stock writes.
+    """
     if req.product_id != PRODUCT_38_LOCAL_ID:
         raise HTTPException(status_code=403, detail="Only product_id=38 is allowed")
     if req.offer_id != PRODUCT_38_OFFER_ID:
         raise HTTPException(status_code=403, detail="Only offer_id=PLATFORM-38 is allowed")
 
+    # P3.1: Check authorization gate before any real Ozon write
+    authorization_gate = build_product_38_authorization_gate()
+    try:
+        assert_ozon_write_authorized(
+            action="stock_publish",
+            product_id=PRODUCT_38_LOCAL_ID,
+            authorization_gate=authorization_gate,
+            warehouse_ready=False,  # Product 38 warehouse not ready
+            stock_ready=False,  # Product 38 stock not ready
+            operator_authorization=False,  # No explicit authorization
+            stock_write_authorization=False,
+            context={"offer_id": PRODUCT_38_OFFER_ID, "warehouse_id": req.warehouse_id},
+        )
+    except OzonWriteAuthorizationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": exc.code,
+                "message": exc.message,
+                "blockers": exc.blockers,
+                "authorization_gate": authorization_gate,
+                "ozon_api_called": False,
+                "stock_write_performed": False,
+                "warehouse_write_performed": False,
+            },
+        ) from exc
+
+    # Authorization passed - this should NOT happen for Product 38 in BLOCKED state
+    # If this code is reached, something is wrong with authorization_gate logic
     try:
         result = await execute_product_38_min_stock_v2(
             warehouse_id=req.warehouse_id,

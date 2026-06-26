@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 Ozon Seller API 路由 (基于官方文档 v3/v4)
+
+P3.1: 所有真实写入口现已接入统一写入授权闸门：
+- /api/ozon/stocks/update 需要明确授权
+- /api/ozon/prices/update 需要明确授权
 """
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -8,6 +12,10 @@ import logging
 
 from app.services.ozon_api import OzonAPIClient, ozon_api_test
 from app.services.ozon_category_metadata import OzonCategoryMetadataCache, DEFAULT_CACHE_DIR
+from app.services.ozon_write_authorization_guard import (
+    OzonWriteAuthorizationError,
+    assert_ozon_write_authorized,
+)
 
 logger = logging.getLogger("ozon.api")
 
@@ -142,8 +150,34 @@ class StockUpdate(BaseModel):
 
 
 @router.post("/prices/update")
-async def update_prices(items: list[PriceUpdate]):
-    """批量更新价格 (v1/product/import/prices)"""
+async def update_prices(items: list[PriceUpdate]) -> dict:
+    """批量更新价格 (v1/product/import/prices)
+
+    P3.1: 此接口现已接入统一写入授权闸门。
+    所有价格写入必须获得明确授权，否则会被拒绝。
+    """
+    # P3.1: Check authorization before any real Ozon price write
+    try:
+        assert_ozon_write_authorized(
+            action="price_update",
+            operator_authorization=False,  # Default deny - no explicit authorization
+            price_write_authorization=False,  # Default deny
+            context={"sku_count": len(items)},
+        )
+    except OzonWriteAuthorizationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": exc.code,
+                "message": exc.message,
+                "blockers": exc.blockers,
+                "ozon_api_called": False,
+                "price_write_performed": False,
+                "items_rejected": len(items),
+            },
+        ) from exc
+
+    # Authorization passed - proceed with Ozon API call
     client = OzonAPIClient()
     if not client.is_configured():
         raise HTTPException(status_code=400, detail="Ozon API未配置")
@@ -154,8 +188,34 @@ async def update_prices(items: list[PriceUpdate]):
 
 
 @router.post("/stocks/update")
-async def update_stocks(items: list[StockUpdate]):
-    """批量更新库存 (v1/product/import/stocks)"""
+async def update_stocks(items: list[StockUpdate]) -> dict:
+    """批量更新库存 (v1/product/import/stocks)
+
+    P3.1: 此接口现已接入统一写入授权闸门。
+    所有库存写入必须获得明确授权，否则会被拒绝。
+    """
+    # P3.1: Check authorization before any real Ozon stock write
+    try:
+        assert_ozon_write_authorized(
+            action="stock_update",
+            operator_authorization=False,  # Default deny - no explicit authorization
+            stock_write_authorization=False,  # Default deny
+            context={"sku_count": len(items)},
+        )
+    except OzonWriteAuthorizationError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": exc.code,
+                "message": exc.message,
+                "blockers": exc.blockers,
+                "ozon_api_called": False,
+                "stock_write_performed": False,
+                "items_rejected": len(items),
+            },
+        ) from exc
+
+    # Authorization passed - proceed with Ozon API call
     client = OzonAPIClient()
     if not client.is_configured():
         raise HTTPException(status_code=400, detail="Ozon API未配置")

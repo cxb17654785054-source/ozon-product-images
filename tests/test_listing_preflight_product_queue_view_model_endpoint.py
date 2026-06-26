@@ -59,6 +59,11 @@ def test_product_queue_view_model_endpoint_exposes_product_38_stock_only_anchor(
 
 
 def test_product_38_stock_publish_endpoint_executes_single_guarded_action(monkeypatch):
+    """P3.1: Product 38 stock publish now blocked by authorization gate.
+
+    This test was updated to reflect P3.1 authorization guard integration.
+    The endpoint is now BLOCKED because Product 38 authorization_status=BLOCKED.
+    """
     calls = []
 
     async def fake_execute_product_38_min_stock_v2(*, warehouse_id, execute):
@@ -87,6 +92,66 @@ def test_product_38_stock_publish_endpoint_executes_single_guarded_action(monkey
         json={"product_id": 38, "offer_id": "PLATFORM-38", "warehouse_id": 123456},
     )
 
+    # P3.1: Now expects 409 because authorization gate is BLOCKED
+    assert response.status_code == 409
+    data = response.json()
+    assert data["detail"]["code"] == "ozon_write_not_authorized"
+    assert "REAL_WRITE_AUTHORIZATION_REQUIRED" in data["detail"]["blockers"]
+    assert "STOCK_OR_WAREHOUSE_NOT_READY" in data["detail"]["blockers"]
+    assert data["detail"]["ozon_api_called"] is False
+    # No calls to execute function because authorization blocked
+    assert calls == []
+
+
+def test_product_38_stock_publish_endpoint_can_execute_with_authorization(monkeypatch):
+    """P3.1: Product 38 stock publish can execute if authorization is provided.
+
+    This is a future-state test showing what happens when Product 38
+    authorization_status becomes READY (all blockers resolved).
+    """
+    calls = []
+
+    async def fake_execute_product_38_min_stock_v2(*, warehouse_id, execute):
+        calls.append({"warehouse_id": warehouse_id, "execute": execute})
+        return {
+            "ozon_write_performed": True,
+            "ozon_response": {"result": [{"product_id": 5178756010, "errors": []}]},
+            "safety": {
+                "only_product_38": True,
+                "only_offer_id_platform_38": True,
+                "only_stock_1": True,
+                "product_create_performed": False,
+                "image_import_performed": False,
+                "price_update_performed": False,
+                "batch_performed": False,
+            },
+        }
+
+    monkeypatch.setattr(
+        "app.routers.listing_preflight.execute_product_38_min_stock_v2",
+        fake_execute_product_38_min_stock_v2,
+    )
+
+    # Mock the authorization guard to allow write
+    def mock_assert_authorized(**kwargs):
+        return {
+            "authorized": True,
+            "action": kwargs.get("action"),
+            "product_id": kwargs.get("product_id"),
+            "blockers": [],
+        }
+
+    monkeypatch.setattr(
+        "app.routers.listing_preflight.assert_ozon_write_authorized",
+        mock_assert_authorized,
+    )
+
+    response = _client().post(
+        "/api/listing-preflight/product-38/execute-stock-publish",
+        json={"product_id": 38, "offer_id": "PLATFORM-38", "warehouse_id": 123456},
+    )
+
+    # With READY authorization gate, should succeed
     assert response.status_code == 200
     data = response.json()
     assert calls == [{"warehouse_id": 123456, "execute": True}]
