@@ -363,6 +363,161 @@ def _manual_image_selection_for_preflight(product_id: int) -> tuple[dict, dict]:
     return report_fields, summary
 
 
+def _listing_image_package_preview_for_preflight(product_id: int) -> tuple[dict, dict]:
+    """Load listing_image_package_v1_preview for preflight image gate.
+
+    Searches in:
+    1. data/test_output/pipeline_test/{timestamp}/listing_image_package_v1_preview.json (latest)
+    2. data/collection_images/{product_id}/listing_image_package_v1_preview.json
+
+    Returns (report_fields, summary) tuple.
+    """
+    summary = {
+        "recognized": False,
+        "path": None,
+        "main_image_generated": False,
+        "supporting_images_count": 0,
+        "excluded_images_count": 0,
+        "needs_review_count": 0,
+        "risk_flags": [],
+        "ready_for_human_review": False,
+    }
+
+    # Search for preview file - try latest test_output first
+    preview_path = None
+    test_output_root = COLLECTION_IMAGES_ROOT.parent / "test_output" / "pipeline_test"
+    if test_output_root.exists():
+        # Find latest directory with preview file
+        candidates = sorted(
+            [d for d in test_output_root.iterdir() if d.is_dir()],
+            key=lambda d: d.name,
+            reverse=True,
+        )
+        for candidate_dir in candidates:
+            candidate_path = candidate_dir / "listing_image_package_v1_preview.json"
+            if candidate_path.exists():
+                # Check if product_id matches
+                try:
+                    preview_data = json.loads(candidate_path.read_text(encoding="utf-8"))
+                    if str(preview_data.get("product_id")) == str(product_id):
+                        preview_path = candidate_path
+                        break
+                except (json.JSONDecodeError, KeyError):
+                    continue
+
+    # Fallback to collection_images directory
+    if not preview_path:
+        fallback_path = COLLECTION_IMAGES_ROOT / str(product_id) / "listing_image_package_v1_preview.json"
+        if fallback_path.exists():
+            preview_path = fallback_path
+
+    if not preview_path:
+        return {"listing_image_package_preview_recognized": False}, summary
+
+    try:
+        preview = json.loads(preview_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        return {"listing_image_package_preview_recognized": False}, summary
+
+    if not isinstance(preview, dict):
+        return {"listing_image_package_preview_recognized": False}, summary
+
+    summary["recognized"] = True
+    summary["path"] = str(preview_path)
+    summary["risk_flags"] = preview.get("risk_flags") or []
+
+    # Main image status
+    main_image = preview.get("main_image")
+    if isinstance(main_image, dict):
+        summary["main_image_generated"] = main_image.get("status") in [
+            "GENERATED_AI_MAIN",
+            "SUCCESS",
+            "VALID",
+        ]
+
+    # Supporting images
+    supporting = preview.get("supporting_images") or []
+    summary["supporting_images_count"] = len(supporting)
+    summary["needs_review_count"] = sum(
+        1 for img in supporting
+        if isinstance(img, dict) and img.get("ocr_review_needed")
+    )
+
+    # Excluded images
+    excluded = preview.get("excluded_images") or []
+    summary["excluded_images_count"] = len(excluded)
+
+    # Human review status
+    summary["ready_for_human_review"] = preview.get("ready_for_human_review", False)
+
+    report_fields = {
+        "listing_image_package_preview_recognized": summary["recognized"],
+        "listing_image_package_preview_path": summary["path"],
+        "listing_image_package_preview_main_image_generated": summary["main_image_generated"],
+        "listing_image_package_preview_supporting_images_count": summary["supporting_images_count"],
+        "listing_image_package_preview_excluded_images_count": summary["excluded_images_count"],
+        "listing_image_package_preview_needs_review_count": summary["needs_review_count"],
+        "listing_image_package_preview_risk_flags": summary["risk_flags"],
+        "listing_image_package_preview_ready_for_human_review": summary["ready_for_human_review"],
+    }
+    return report_fields, summary
+
+
+def _detail_image_ocr_queue_for_preflight(product_id: int) -> tuple[dict, dict]:
+    """Load detail image OCR queue status from image_asset_manifest_v1.
+
+    Returns (report_fields, summary) tuple with OCR queue preview data.
+    """
+    from app.services.detail_image_fact_extractor import (
+        build_detail_image_ocr_queue_preview_from_manifest,
+        DETAIL_IMAGE_OCR_QUEUE_PREVIEW_VERSION,
+    )
+
+    summary = {
+        "recognized": False,
+        "manifest_path": None,
+        "queued_count": 0,
+        "excluded_count": 0,
+        "corrupted_count": 0,
+        "detail_images_total": 0,
+    }
+
+    # Load image_asset_manifest_v1
+    manifest_path = COLLECTION_IMAGES_ROOT / str(product_id) / "manifest.json"
+    if not manifest_path.exists():
+        return {"detail_image_ocr_queue_recognized": False}, summary
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        return {"detail_image_ocr_queue_recognized": False}, summary
+
+    if not isinstance(manifest, dict):
+        return {"detail_image_ocr_queue_recognized": False}, summary
+
+    # Build OCR queue preview from manifest
+    queue_preview = build_detail_image_ocr_queue_preview_from_manifest(manifest)
+
+    summary["recognized"] = queue_preview.get("version") == DETAIL_IMAGE_OCR_QUEUE_PREVIEW_VERSION
+    summary["manifest_path"] = str(manifest_path)
+
+    queue_summary = queue_preview.get("summary") or {}
+    summary["queued_count"] = queue_summary.get("queued_count", 0)
+    summary["excluded_count"] = queue_summary.get("excluded_count", 0)
+    summary["corrupted_count"] = queue_summary.get("corrupted_count", 0)
+    summary["detail_images_total"] = queue_summary.get("detail_images_total", 0)
+
+    report_fields = {
+        "detail_image_ocr_queue_recognized": summary["recognized"],
+        "detail_image_ocr_queue_manifest_path": summary["manifest_path"],
+        "detail_image_ocr_queue_queued_count": summary["queued_count"],
+        "detail_image_ocr_queue_excluded_count": summary["excluded_count"],
+        "detail_image_ocr_queue_corrupted_count": summary["corrupted_count"],
+        "detail_image_ocr_queue_detail_images_total": summary["detail_images_total"],
+    }
+    return report_fields, summary
+
+
 @dataclass(frozen=True)
 class ListingPreflightResult:
     run_id: str
@@ -773,6 +928,115 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "detail": img_compliance_detail,
     }
 
+    # P1: Image package preview gate check
+    img_preview_report, img_preview_summary = _listing_image_package_preview_for_preflight(product.id)
+    img_preview_recognized = img_preview_summary.get("recognized", False)
+    img_preview_main_generated = img_preview_summary.get("main_image_generated", False)
+    img_preview_risk_flags = img_preview_summary.get("risk_flags", [])
+    img_preview_needs_review = img_preview_summary.get("needs_review_count", 0)
+    img_preview_excluded = img_preview_summary.get("excluded_images_count", 0)
+
+    if img_preview_recognized:
+        # Check risk flags
+        if "NO_MAIN_IMAGE_GENERATED" in img_preview_risk_flags:
+            img_preview_status = "FAIL"
+            img_preview_detail = "图片包预览显示主图未生成，需要完成 AI 主图生成"
+            img_preview_points = 0
+            blockers.append(img_preview_detail)
+            recommendations.append(f"[图片包预览] {img_preview_detail} - 先生成主图再上架")
+        elif img_preview_excluded > 0 and img_preview_excluded >= len(images):
+            # All images were excluded - critical failure
+            img_preview_status = "FAIL"
+            img_preview_detail = f"图片包预览显示 {img_preview_excluded} 张图片被排除，无可用图片"
+            img_preview_points = 0
+            blockers.append(img_preview_detail)
+            recommendations.append(f"[图片包预览] {img_preview_detail} - 检查图片质量或重新采集")
+        elif "IMAGES_NEED_HUMAN_REVIEW" in img_preview_risk_flags and img_preview_needs_review > 0:
+            # Needs human review - warning
+            img_preview_status = "WARN"
+            img_preview_detail = f"图片包预览显示 {img_preview_needs_review} 张图片需要人工复核"
+            img_preview_points = 0
+            warnings.append(img_preview_detail)
+            recommendations.append(f"[图片包预览] {img_preview_detail} - 建议人工确认后再上架")
+        elif not img_preview_main_generated:
+            img_preview_status = "WARN"
+            img_preview_detail = "图片包预览显示主图未生成（但有其他可用图片）"
+            img_preview_points = 0
+            warnings.append(img_preview_detail)
+            recommendations.append(f"[图片包预览] {img_preview_detail} - 建议生成主图以提升上架质量")
+        else:
+            img_preview_status = "PASS"
+            img_preview_detail = f"图片包预览通过：主图已生成，支持图 {img_preview_summary.get('supporting_images_count', 0)} 张"
+            img_preview_points = 0
+    else:
+        # No preview available - not a blocker, just informational
+        img_preview_status = "WARN"
+        img_preview_detail = "未找到图片包预览，无法执行图片 gate 检查"
+        img_preview_points = 0
+        warnings.append(img_preview_detail)
+        recommendations.append(f"[图片包预览] 建议先运行图片处理流程生成图片包预览")
+
+    img_preview_check = {
+        "code": "image_package_preview_gate",
+        "label": "图片包预览 Gate",
+        "status": img_preview_status,
+        "detail": img_preview_detail,
+        "points": img_preview_points,
+    }
+    checks.append(img_preview_check)
+    score_breakdown["image_package_preview_gate"] = {
+        "earned": img_preview_points,
+        "max": 0,
+        "status": img_preview_status,
+        "detail": img_preview_detail,
+    }
+
+    # P1: Detail image OCR queue gate check
+    ocr_queue_report, ocr_queue_summary = _detail_image_ocr_queue_for_preflight(product.id)
+    ocr_queue_recognized = ocr_queue_summary.get("recognized", False)
+    ocr_queue_corrupted = ocr_queue_summary.get("corrupted_count", 0)
+    ocr_queue_queued = ocr_queue_summary.get("queued_count", 0)
+    ocr_queue_detail_total = ocr_queue_summary.get("detail_images_total", 0)
+
+    if ocr_queue_recognized:
+        if ocr_queue_corrupted > 0:
+            ocr_queue_status = "WARN"
+            ocr_queue_detail = f"OCR 预览显示 {ocr_queue_corrupted} 张详情图损坏"
+            ocr_queue_points = 0
+            warnings.append(ocr_queue_detail)
+            recommendations.append(f"[OCR 预览] {ocr_queue_detail} - 检查损坏图片是否影响上架卖点特征提取")
+        elif ocr_queue_queued > 0 and ocr_queue_queued < ocr_queue_detail_total:
+            ocr_queue_status = "WARN"
+            ocr_queue_detail = f"OCR 预览显示仅 {ocr_queue_queued}/{ocr_queue_detail_total} 张详情图进入队列"
+            ocr_queue_points = 0
+            warnings.append(ocr_queue_detail)
+            recommendations.append(f"[OCR 预览] {ocr_queue_detail} - 部分详情图可能存在问题")
+        else:
+            ocr_queue_status = "PASS"
+            ocr_queue_detail = f"OCR 预览通过：{ocr_queue_queued} 张详情图进入 OCR 队列"
+            ocr_queue_points = 0
+    else:
+        ocr_queue_status = "WARN"
+        ocr_queue_detail = "未找到 OCR 预览，无法执行 OCR gate 检查"
+        ocr_queue_points = 0
+        warnings.append(ocr_queue_detail)
+        recommendations.append(f"[OCR 预览] 建议先运行图片 manifest 验证流程")
+
+    ocr_queue_check = {
+        "code": "detail_image_ocr_queue_gate",
+        "label": "详情图 OCR 预览 Gate",
+        "status": ocr_queue_status,
+        "detail": ocr_queue_detail,
+        "points": ocr_queue_points,
+    }
+    checks.append(ocr_queue_check)
+    score_breakdown["detail_image_ocr_queue_gate"] = {
+        "earned": ocr_queue_points,
+        "max": 0,
+        "status": ocr_queue_status,
+        "detail": ocr_queue_detail,
+    }
+
     # Logistics check (max 10)
     dims_ok = all(_positive(payload.get(k)) for k in ("depth", "width", "height", "weight"))
     score += add(
@@ -836,6 +1100,9 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "logistics": dims_ok and bool(payload.get("price")),
         "forbidden_text": len(forbidden_hits) == 0,
         "no_stock_mutation": not has_stock,
+        # P1: Add image gate summary entries
+        "image_package_preview": img_preview_status != "FAIL",
+        "detail_image_ocr_queue": ocr_queue_status != "FAIL",
     }
 
     # Quality level determination
@@ -885,10 +1152,20 @@ def build_preflight_package(product: CollectedProduct, base_dir: Path) -> Listin
     report["warehouse_write_performed"] = False
     vision_evidence = _vision_evidence_for_preflight(product.id)
     manual_selection_report, manual_selection_summary = _manual_image_selection_for_preflight(product.id)
+    # P1: Load image package preview and OCR queue for image gate
+    image_package_report, image_package_summary = _listing_image_package_preview_for_preflight(product.id)
+    ocr_queue_report, ocr_queue_summary = _detail_image_ocr_queue_for_preflight(product.id)
+
     report.update(vision_evidence)
     report.update(manual_selection_report)
+    report.update(image_package_report)
+    report.update(ocr_queue_report)
+
     operational_package.update(vision_evidence)
     operational_package["manual_image_selection"] = manual_selection_summary
+    operational_package["listing_image_package_preview"] = image_package_summary
+    operational_package["detail_image_ocr_queue"] = ocr_queue_summary
+
     report["operational_optimization"] = {
         "ready_for_preflight": operational_package["ready_for_preflight"],
         "diff_classification": operational_package["diff_classification"],
@@ -903,6 +1180,8 @@ def build_preflight_package(product: CollectedProduct, base_dir: Path) -> Listin
         "content_keyword_alignment": operational_package["content_keyword_alignment"],
         "recommendation_evidence": operational_package["recommendation_evidence"],
         "manual_image_selection": operational_package["manual_image_selection"],
+        "listing_image_package_preview": operational_package["listing_image_package_preview"],
+        "detail_image_ocr_queue": operational_package["detail_image_ocr_queue"],
     }
 
     (package_dir / "payload.json").write_text(
@@ -932,6 +1211,8 @@ def _operational_report_subset(operational_package: dict) -> dict:
         "content_keyword_alignment": operational_package.get("content_keyword_alignment", {}),
         "recommendation_evidence": operational_package.get("recommendation_evidence", {}),
         "manual_image_selection": operational_package.get("manual_image_selection", {}),
+        "listing_image_package_preview": operational_package.get("listing_image_package_preview", {}),
+        "detail_image_ocr_queue": operational_package.get("detail_image_ocr_queue", {}),
     }
 
 
