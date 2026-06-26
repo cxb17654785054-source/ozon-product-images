@@ -59,7 +59,7 @@ class PipelineStep6Request(BaseModel):
 
 class PipelineStep7Request(BaseModel):
     """Step7: 自动上架"""
-    auto_publish: bool = Field(False, description="是否自动上架（默认False，需人工确认）")
+    auto_publish: bool = Field(False, description="是否自动上架（默认False，guarded-submit模式：系统自动gate检查，有blocker自动停止）")
 
 
 class PipelineRunAllRequest(BaseModel):
@@ -419,7 +419,7 @@ async def get_pipeline_info() -> Dict[str, Any]:
             {
                 "step": 7,
                 "name": "自动上架",
-                "description": "自动上架到Ozon（auto_publish=False时为人工确认模式）",
+                "description": "自动上架到Ozon（auto_publish=False时为guarded-submit模式：系统自动gate检查）",
             },
         ],
         "usage": {
@@ -428,7 +428,7 @@ async def get_pipeline_info() -> Dict[str, Any]:
             "step_by_step": "POST /api/pipeline/step1-analysis 等",
             "get_status": "GET /api/pipeline/status",
         },
-        "note": "Step 7（自动上架）默认需人工确认，通过auto_publish=True可启用全自动模式"
+        "note": "Step 7（自动上架）默认使用guarded-submit模式，系统自动执行gate检查，有blocker自动停止，无blocker才进入发布流程"
     }
 
 
@@ -445,8 +445,8 @@ async def pipeline_step7(req: PipelineStep7Request) -> Dict[str, Any]:
 
     Args:
         auto_publish: 是否自动上架
-            - False (默认): 人工确认模式，生成待审核列表
-            - True: 自动上架（需确保数据正确）
+            - False (默认): guarded-submit模式，系统自动gate检查，有blocker自动停止
+            - True: 直接自动上架（需确保数据正确）
     """
     if not _pipeline_state.pipeline:
         raise HTTPException(status_code=400, detail="请先启动流水线")
@@ -480,7 +480,7 @@ async def pipeline_step7(req: PipelineStep7Request) -> Dict[str, Any]:
         "success": True,
         "step": 7,
         "auto_publish": req.auto_publish,
-        "mode": "自动上架" if req.auto_publish else "人工确认",
+        "mode": "auto_publish" if req.auto_publish else "guarded_submit",
         "data": result,
     }
 
@@ -496,7 +496,7 @@ async def pipeline_run_all_with_publish(req: PipelineRunAllRequest) -> Dict[str,
         category_cn: 中文品类名
         category_ru: 俄语品类名（可选）
         auto_publish: 是否自动上架
-            - False (默认): 生成待审核商品，人工确认后上架
+            - False (默认): guarded-submit模式，系统自动gate检查，无blocker才进入发布准备
             - True: 直接自动上架（建议先测试）
     """
     # 重置状态
@@ -526,7 +526,7 @@ async def pipeline_run_all_with_publish(req: PipelineRunAllRequest) -> Dict[str,
         # 简化返回
         return {
             "success": True,
-            "mode": "自动上架" if req.auto_publish else "人工确认",
+            "mode": "auto_publish" if req.auto_publish else "guarded_submit",
             "category": req.category_cn,
             "status": "completed",
             "summary": {
@@ -553,7 +553,7 @@ async def get_pending_review_products() -> Dict[str, Any]:
     """
     获取待审核的上架商品列表
 
-    在人工确认模式下，Step 7会生成待审核列表
+    在guarded-submit模式下，Step 7会生成待gate检查的商品列表
     """
     if not _pipeline_state.pipeline:
         raise HTTPException(status_code=400, detail="请先运行流水线")
@@ -562,7 +562,7 @@ async def get_pending_review_products() -> Dict[str, Any]:
     # 由于pipeline状态可能已更新，需要重新获取
     return {
         "success": True,
-        "mode": "人工确认",
+        "mode": "guarded_submit",
         "products": _pipeline_state.content_generated,
         "total": len(_pipeline_state.content_generated),
     }
@@ -574,7 +574,7 @@ async def confirm_publish_products(
     publish_all: bool = False,
 ) -> Dict[str, Any]:
     """
-    确认上架商品（人工确认模式）
+    确认上架商品（guarded-submit模式）
 
     Args:
         skus: 要上架的SKU列表

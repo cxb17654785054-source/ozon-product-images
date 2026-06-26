@@ -1046,12 +1046,13 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
             blockers.append(img_preview_detail)
             recommendations.append(f"[图片包预览] {img_preview_detail} - 检查图片质量或重新采集")
         elif "IMAGES_NEED_HUMAN_REVIEW" in img_preview_risk_flags and img_preview_needs_review > 0:
-            # Needs human review - warning
+            # A1.3: Changed from "需要人工复核" to "图片质量关卡未通过"
             img_preview_status = "WARN"
-            img_preview_detail = f"图片包预览显示 {img_preview_needs_review} 张图片需要人工复核"
+            img_preview_detail = f"图片包预览显示 {img_preview_needs_review} 张图片质量关卡未通过"
             img_preview_points = 0
             warnings.append(img_preview_detail)
-            recommendations.append(f"[图片包预览] {img_preview_detail} - 建议人工确认后再上架")
+            # A1.3: Changed from "建议人工确认后再上架" to automated gate semantics
+            recommendations.append(f"[图片包预览] {img_preview_detail} - 建议重新运行自动图片处理或等待自动图片质量gate通过后再上架")
         elif not img_preview_main_generated:
             img_preview_status = "WARN"
             img_preview_detail = "图片包预览显示主图未生成（但有其他可用图片）"

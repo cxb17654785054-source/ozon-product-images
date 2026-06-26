@@ -6,7 +6,7 @@ These tests verify that authorization_gate checks cannot be bypassed:
 2. publish_allowed=false must block real submit
 3. authorization_status=BLOCKED must block real submit
 4. confirmation token alone cannot bypass authorization gate
-5. IMAGE_HUMAN_REVIEW_REQUIRED must block real submit
+5. IMAGE_QUALITY_GATE_NOT_PASSED must block real submit (A1.3: renamed from IMAGE_HUMAN_REVIEW_REQUIRED)
 6. STOCK_OR_WAREHOUSE_NOT_READY must block real submit
 """
 from __future__ import annotations
@@ -133,8 +133,9 @@ def _good_operational_package(**overrides) -> dict:
 
 def _blocked_authorization_gate(**extra_blockers) -> dict:
     """Return a BLOCKED authorization gate with standard blockers."""
+    # A1.3: Renamed IMAGE_HUMAN_REVIEW_REQUIRED to IMAGE_QUALITY_GATE_NOT_PASSED
     blockers = [
-        "IMAGE_HUMAN_REVIEW_REQUIRED",
+        "IMAGE_QUALITY_GATE_NOT_PASSED",
         "STOCK_OR_WAREHOUSE_NOT_READY",
         "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
     ]
@@ -154,7 +155,8 @@ def _blocked_authorization_gate(**extra_blockers) -> dict:
         "warehouse_ready": False,
         "stock_ready": False,
         "operator_authorization": False,
-        "image_human_review_required": True,
+        "image_quality_gate_failed": True,  # A1.3: New field
+        "image_human_review_required": True,  # Compatibility: maps to image_quality_gate_failed
         "safety_flags": {
             "ozon_api_allowed": False,
             "would_publish": False,
@@ -261,7 +263,8 @@ class TestAuthorizationGateBypassPrevention:
 
         assert exc.value.code == "authorization_gate_blocked"
         # Authorization gate blockers should be in the message
-        assert "IMAGE_HUMAN_REVIEW_REQUIRED" in exc.value.message or "blocked" in exc.value.message.lower()
+        # A1.3: Check for new blocker name
+        assert "IMAGE_QUALITY_GATE_NOT_PASSED" in exc.value.message or "blocked" in exc.value.message.lower()
         assert client.items == []
 
     @pytest.mark.asyncio
@@ -288,8 +291,8 @@ class TestAuthorizationGateBypassPrevention:
         assert client.items == []
 
     @pytest.mark.asyncio
-    async def test_image_human_review_required_blocks_real_submit(self, tmp_path):
-        """IMAGE_HUMAN_REVIEW_REQUIRED must block real submit."""
+    async def test_image_quality_gate_not_passed_blocks_real_submit(self, tmp_path):
+        """A1.3: IMAGE_QUALITY_GATE_NOT_PASSED must block real submit."""
         run_id = "LP-38-20260626010104"
         authorization_gate = {
             "version": "listing_publish_authorization_gate_v1",
@@ -301,12 +304,13 @@ class TestAuthorizationGateBypassPrevention:
             "authorization_status": "BLOCKED",
             "ozon_api_allowed": False,
             "would_publish": False,
-            "blockers": ["IMAGE_HUMAN_REVIEW_REQUIRED"],
-            "real_publish_blockers": ["IMAGE_HUMAN_REVIEW_REQUIRED"],
+            "blockers": ["IMAGE_QUALITY_GATE_NOT_PASSED"],
+            "real_publish_blockers": ["IMAGE_QUALITY_GATE_NOT_PASSED"],
             "warehouse_ready": True,
             "stock_ready": True,
             "operator_authorization": True,
-            "image_human_review_required": True,
+            "image_quality_gate_failed": True,  # A1.3: New field
+            "image_human_review_required": True,  # Compatibility field
             "safety_flags": {
                 "ozon_api_allowed": False,
                 "would_publish": False,
@@ -327,7 +331,8 @@ class TestAuthorizationGateBypassPrevention:
             )
 
         assert exc.value.code == "authorization_gate_blocked"
-        assert "IMAGE_HUMAN_REVIEW_REQUIRED" in exc.value.message
+        # A1.3: Check for new blocker name in error message
+        assert "IMAGE_QUALITY_GATE_NOT_PASSED" in exc.value.message
         assert client.items == []
 
     @pytest.mark.asyncio
@@ -349,7 +354,8 @@ class TestAuthorizationGateBypassPrevention:
             "warehouse_ready": False,
             "stock_ready": False,
             "operator_authorization": True,
-            "image_human_review_required": False,
+            "image_quality_gate_failed": False,  # A1.3: New field
+            "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
                 "ozon_api_allowed": False,
                 "would_publish": False,
@@ -392,7 +398,8 @@ class TestAuthorizationGateBypassPrevention:
             "warehouse_ready": True,
             "stock_ready": True,
             "operator_authorization": False,
-            "image_human_review_required": False,
+            "image_quality_gate_failed": False,  # A1.3: New field
+            "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
                 "ozon_api_allowed": False,
                 "would_publish": False,
@@ -458,7 +465,8 @@ class TestAuthorizationGateBypassPrevention:
             "warehouse_ready": True,
             "stock_ready": True,
             "operator_authorization": True,
-            "image_human_review_required": False,
+            "image_quality_gate_failed": False,  # A1.3: New field
+            "image_human_review_required": False,  # Compatibility field
             "safety_flags": {
                 "ozon_api_allowed": False,
                 "would_publish": False,
@@ -526,6 +534,7 @@ class TestAuthorizationGateBypassPrevention:
             )
 
         message = exc.value.message
-        assert "IMAGE_HUMAN_REVIEW_REQUIRED" in message
+        # A1.3: Check for new blocker name in error message
+        assert "IMAGE_QUALITY_GATE_NOT_PASSED" in message
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in message
         assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in message
