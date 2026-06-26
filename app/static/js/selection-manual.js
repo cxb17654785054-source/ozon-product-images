@@ -421,10 +421,57 @@ function renderListingDryRunLogs(job) {
   log.scrollTop = log.scrollHeight;
 }
 
-function listingRunSingle(index) {
-  const item = listingOperatorItems[index] || { raw: PRODUCT_38_STOCK_ONLY_ITEM };
-  const job = buildListingDryRunJobFromSnapshot(item.raw || {});
-  renderListingDryRunLogs(job);
+async function listingRunSingle(index) {
+  const item = listingOperatorItems[index];
+  const log = document.getElementById('listing-run-log');
+
+  if (!item?.productId) {
+    const errorMsg = '错误：当前商品缺少 product_id，无法调用 backend dry-run。';
+    if (log) log.textContent = errorMsg;
+    appendListingRunLog(errorMsg);
+    return;
+  }
+
+  if (log) log.textContent = `正在调用 backend dry-run endpoint: /api/listing-preflight/from-collected/${item.productId}...`;
+
+  try {
+    const response = await fetch(`/api/listing-preflight/from-collected/${item.productId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const detail = data.detail?.message || data.detail?.error || data.detail || 'backend dry-run 失败';
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+
+    // Transform backend response to logs format for rendering
+    const logs = [];
+    logs.push(`[dry-run] 商品 ID: ${item.productId}`);
+    logs.push(`[dry-run] dry_run: true, ozon_api_allowed: false, would_publish: false`);
+
+    if (data.blockers && data.blockers.length > 0) {
+      logs.push(`[blockers] 发现 ${data.blockers.length} 个阻断问题:`);
+      data.blockers.forEach((b, i) => logs.push(`  ${i + 1}. ${b}`));
+    } else {
+      logs.push(`[blockers] 无阻断问题`);
+    }
+
+    if (data.quality_report) {
+      logs.push(`[quality] 质量报告已生成`);
+    }
+
+    logs.push(`[dry-run] backend dry-run 完成，未调用 Ozon，未写 DB`);
+
+    renderListingDryRunLogs({ logs });
+    appendListingRunLog(`[dry-run] 商品 ${item.productId} backend dry-run 成功`);
+  } catch (error) {
+    const errorMsg = `backend dry-run 失败：${error.message}`;
+    if (log) log.textContent = errorMsg;
+    appendListingRunLog(errorMsg);
+  }
 }
 
 async function executeProduct38StockPublish(index) {

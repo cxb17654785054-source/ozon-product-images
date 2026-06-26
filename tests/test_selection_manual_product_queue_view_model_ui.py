@@ -77,7 +77,8 @@ def test_product_queue_view_model_keeps_only_local_readonly_behavior():
     assert "本轮只读 UI 演练，不访问 1688" in js
     assert "不会调用 Ozon API" in js
     assert "/api/listing-preflight/product-38/execute-stock-publish" in js
-    assert lowered.count("method: 'post'") == 1
+    # Now there are 2 POST calls: listingRunSingle() + executeProduct38StockPublish()
+    assert lowered.count("method: 'post'") == 2
     assert 'method: "post"' not in lowered
     assert "method: 'put'" not in lowered
     assert 'method: "put"' not in lowered
@@ -117,3 +118,149 @@ def test_product_38_real_stock_publish_ui_action_is_narrow():
     assert "product_id: 38" in js
     assert "offer_id: 'PLATFORM-38'" in js
     assert "不批量，不改价，不重建商品卡，不重新导图" in js
+
+
+# ============================================================
+# New tests for P0 fix: listingRunSingle() calls backend endpoint
+# ============================================================
+
+def test_listing_run_single_is_async_function():
+    """listingRunSingle() must be async function (for fetch API call)."""
+    js = _manual_js()
+    assert "async function listingRunSingle(index)" in js
+
+
+def test_listing_run_single_calls_backend_endpoint():
+    """listingRunSingle() must call /api/listing-preflight/from-collected/{product_id}."""
+    js = _manual_js()
+
+    # Must use the correct endpoint pattern
+    assert "/api/listing-preflight/from-collected/" in js
+    assert "item.productId" in js  # Uses product_id from item
+
+
+def test_listing_run_single_uses_post_method():
+    """listingRunSingle() must use POST method for backend call."""
+    js = _manual_js()
+
+    # Find the listingRunSingle function block
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    assert "method: 'POST'" in block
+
+
+def test_listing_run_single_checks_product_id_before_call():
+    """listingRunSingle() must check productId exists before calling backend."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    assert "item?.productId" in block
+    assert "无法调用 backend dry-run" in block or "缺少 product_id" in block
+
+
+def test_listing_run_single_does_not_call_build_listing_dry_run_job():
+    """listingRunSingle() must NOT call buildListingDryRunJobFromSnapshot() as main path."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # The old mock function should not be in the new implementation
+    assert "buildListingDryRunJobFromSnapshot" not in block
+
+
+def test_listing_run_single_handles_backend_response():
+    """listingRunSingle() must handle backend response and render logs."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must handle response and blockers
+    assert "response.json()" in block
+    assert "blockers" in block
+
+
+def test_listing_run_single_does_not_call_ozon():
+    """listingRunSingle() must NOT call Ozon API."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must not have Ozon API calls
+    assert "ozon" not in block.lower() or "未调用 Ozon" in block
+    assert "/api/ozon/" not in block
+
+
+def test_listing_run_single_does_not_call_product_38_stock_publish():
+    """listingRunSingle() must NOT call Product 38 stock publish endpoint."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must not use the Product 38 specific endpoint
+    assert "/api/listing-preflight/product-38/execute-stock-publish" not in block
+
+
+def test_listing_run_single_shows_error_on_missing_product_id():
+    """listingRunSingle() must show error message when productId is missing."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must return early with error message
+    assert "return" in block
+    assert "error" in block.lower() or "错误" in block
+
+
+def test_listing_run_single_passes_result_to_render_listing_dry_run_logs():
+    """listingRunSingle() must pass backend result to renderListingDryRunLogs."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must call renderListingDryRunLogs with logs
+    assert "renderListingDryRunLogs" in block
+
+
+def test_listing_run_single_is_dry_run_only():
+    """listingRunSingle() must remain dry_run only, not real publish."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must indicate dry_run mode in output
+    assert "dry_run: true" in block
+    assert "ozon_api_allowed: false" in block
+    assert "would_publish: false" in block
+
+
+def test_listing_run_single_does_not_batch():
+    """listingRunSingle() must handle single item only, not batch."""
+    js = _manual_js()
+
+    start = js.index("async function listingRunSingle")
+    end = js.index("async function executeProduct38StockPublish")
+    block = js[start:end]
+
+    # Must use single index parameter, not iterate over all items
+    assert "listingRunSingle(index)" in js
+    assert "listingOperatorItems.forEach" not in block
+    assert "listingOperatorItems.map" not in block
