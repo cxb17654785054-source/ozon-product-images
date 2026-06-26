@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import hashlib
 
 from app.models.collected_product import CollectedProduct
 from app.services.collection_image_evidence import (
@@ -11,6 +12,23 @@ from app.services.collection_image_evidence import (
     merge_manual_asset_manifest,
     run_image_evidence_vision_analysis,
     select_ai_image_candidates,
+    # image_asset_manifest_v1
+    build_image_asset_manifest_v1,
+    get_main_image_sources,
+    get_sku_decision_evidence,
+    get_detail_fact_evidence,
+    IMAGE_ASSET_MANIFEST_VERSION,
+    STATUS_VALID,
+    STATUS_CORRUPTED_IMAGE,
+    STATUS_MISSING_LOCAL_FILE,
+    STATUS_DUPLICATE,
+    STATUS_UNSUPPORTED_FORMAT,
+    SOURCE_GROUP_MAIN,
+    SOURCE_GROUP_SKU,
+    SOURCE_GROUP_DETAIL,
+    USAGE_MAIN_IMAGE_SOURCE,
+    USAGE_SKU_DECISION_EVIDENCE,
+    USAGE_DETAIL_FACT_EVIDENCE,
 )
 
 
@@ -532,3 +550,310 @@ def test_vision_analysis_falls_back_to_global_minimax_key_after_auth_error(tmp_p
     assert report["api_key_fallback_attempted"] is True
     assert report["auth_failed_api_key_envs"] == ["SEMIAUTO_DETAIL_IMAGE_VISION_API_KEY"]
     assert calls == ["Bearer stale-vision-key", "Bearer global-secret-test-key"]
+
+
+# =============================================================================
+# image_asset_manifest_v1 tests
+# =============================================================================
+
+
+def test_image_asset_manifest_v1_groups_images_by_source(tmp_path: Path):
+    """三组图片 main_images / sku_images / detail_images 不会混在一起。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/main.jpg"}],
+        "sku_images": [{"url": "https://cbu01.alicdn.com/img/sku.jpg"}],
+        "detail_images": [{"url": "https://cbu01.alicdn.com/img/detail.jpg"}],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=100,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["version"] == IMAGE_ASSET_MANIFEST_VERSION
+    assert manifest["product_id"] == 100
+    assert len(manifest["assets"]) == 3
+
+    groups = {a["source_group"] for a in manifest["assets"]}
+    assert groups == {SOURCE_GROUP_MAIN, SOURCE_GROUP_SKU, SOURCE_GROUP_DETAIL}
+
+    # Summary counts
+    assert manifest["summary"]["main_images_count"] == 1
+    assert manifest["summary"]["sku_images_count"] == 1
+    assert manifest["summary"]["detail_images_count"] == 1
+
+
+def test_image_asset_manifest_v1_preserves_source_url_and_order(tmp_path: Path):
+    """每张图保留来源 URL、顺序、用途。"""
+    collection_package = {
+        "main_images": [
+            {"url": "https://cbu01.alicdn.com/img/main1.jpg"},
+            {"url": "https://cbu01.alicdn.com/img/main2.jpg"},
+        ],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=101,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assets = manifest["assets"]
+    assert len(assets) == 2
+
+    # Check order preservation
+    assert assets[0]["source_url"] == "https://cbu01.alicdn.com/img/main1.jpg"
+    assert assets[0]["source_order"] == 0
+    assert assets[0]["intended_usage"] == USAGE_MAIN_IMAGE_SOURCE
+
+    assert assets[1]["source_url"] == "https://cbu01.alicdn.com/img/main2.jpg"
+    assert assets[1]["source_order"] == 1
+    assert assets[1]["intended_usage"] == USAGE_MAIN_IMAGE_SOURCE
+
+
+def test_image_asset_manifest_v1_generates_sha256(tmp_path: Path):
+    """每张图生成 sha256。"""
+    # Create a test image file
+    img_path = tmp_path / "102" / "main" / "test_hash.jpg"
+    img_path.parent.mkdir(parents=True, exist_ok=True)
+    img_content = b"fake-image-content-for-hash"
+    img_path.write_bytes(img_content)
+    expected_sha256 = hashlib.sha256(img_content).hexdigest()
+
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/test.jpg"}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=102,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    # The file won't be found because we used a different hash in filename
+    # So we test that sha256 is computed when file is found
+    # Let's create file with correct hash-based name
+    url_hash = hashlib.sha1("https://cbu01.alicdn.com/img/test.jpg".encode()).hexdigest()[:16]
+    correct_path = tmp_path / "102" / "main" / f"{url_hash}.jpg"
+    correct_path.parent.mkdir(parents=True, exist_ok=True)
+    correct_path.write_bytes(img_content)
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=102,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["assets"][0]["sha256"] == expected_sha256
+
+
+def test_image_asset_manifest_v1_marks_missing_files(tmp_path: Path):
+    """缺失图片标记为 MISSING_LOCAL_FILE。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/missing.jpg"}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=103,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["assets"][0]["status"] == STATUS_MISSING_LOCAL_FILE
+    assert manifest["assets"][0]["sha256"] == ""
+    assert manifest["summary"]["missing_count"] == 1
+
+
+def test_image_asset_manifest_v1_marks_corrupted_images(tmp_path: Path):
+    """损坏图片标记为 CORRUPTED_IMAGE。"""
+    url = "https://cbu01.alicdn.com/img/corrupted.jpg"
+    url_hash = hashlib.sha1(url.encode()).hexdigest()[:16]
+
+    # Create a corrupted image file
+    corrupted_path = tmp_path / "104" / "main" / f"{url_hash}.jpg"
+    corrupted_path.parent.mkdir(parents=True, exist_ok=True)
+    corrupted_path.write_bytes(b"not a real image")
+
+    collection_package = {
+        "main_images": [{"url": url}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=104,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["assets"][0]["is_corrupted"] is True
+    assert manifest["assets"][0]["status"] == STATUS_CORRUPTED_IMAGE
+    assert manifest["summary"]["corrupted_count"] == 1
+
+
+def test_image_asset_manifest_v1_marks_duplicate_images(tmp_path: Path):
+    """重复图片标记为 DUPLICATE。"""
+    # Create two files with same content
+    img_content = b"duplicate-image-content"
+    expected_sha256 = hashlib.sha256(img_content).hexdigest()
+
+    url1 = "https://cbu01.alicdn.com/img/dup1.jpg"
+    url2 = "https://cbu01.alicdn.com/img/dup2.jpg"
+    hash1 = hashlib.sha1(url1.encode()).hexdigest()[:16]
+    hash2 = hashlib.sha1(url2.encode()).hexdigest()[:16]
+
+    dir_main = tmp_path / "105" / "main"
+    dir_main.mkdir(parents=True, exist_ok=True)
+
+    file1 = dir_main / f"{hash1}.jpg"
+    file2 = dir_main / f"{hash2}.jpg"
+    file1.write_bytes(img_content)
+    file2.write_bytes(img_content)
+
+    collection_package = {
+        "main_images": [{"url": url1}, {"url": url2}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=105,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assets = manifest["assets"]
+    assert len(assets) == 2
+
+    # First image should be VALID (or CORRUPTED if PIL can't open it)
+    # Second image should be DUPLICATE (same sha256)
+    first_status = assets[0]["status"]
+    second_status = assets[1]["status"]
+
+    # The duplicate check is based on sha256, so second should be DUPLICATE
+    assert second_status == STATUS_DUPLICATE
+    assert manifest["summary"]["duplicate_count"] == 1
+
+
+def test_image_asset_manifest_v1_blocks_ocr_vision_generation(tmp_path: Path):
+    """manifest 阶段不允许 OCR / vision / image generation。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/main.jpg"}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=106,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["ocr_allowed"] is False
+    assert manifest["vision_allowed"] is False
+    assert manifest["image_generation_allowed"] is False
+
+
+def test_image_asset_manifest_v1_disallows_ozon_api(tmp_path: Path):
+    """ozon_api_allowed=False。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/main.jpg"}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=107,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["ozon_api_allowed"] is False
+    assert manifest["provider_execution_allowed"] is False
+
+
+def test_image_asset_manifest_v1_provides_usage_accessors(tmp_path: Path):
+    """后续服务可以按用途读取：主图来源图、SKU判断证据图、详情图事实证据图。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/main.jpg"}],
+        "sku_images": [{"url": "https://cbu01.alicdn.com/img/sku.jpg"}],
+        "detail_images": [{"url": "https://cbu01.alicdn.com/img/detail.jpg"}],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=108,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    main_sources = get_main_image_sources(manifest)
+    sku_evidence = get_sku_decision_evidence(manifest)
+    detail_evidence = get_detail_fact_evidence(manifest)
+
+    assert len(main_sources) == 1
+    assert main_sources[0]["source_group"] == SOURCE_GROUP_MAIN
+    assert main_sources[0]["intended_usage"] == USAGE_MAIN_IMAGE_SOURCE
+
+    assert len(sku_evidence) == 1
+    assert sku_evidence[0]["source_group"] == SOURCE_GROUP_SKU
+    assert sku_evidence[0]["intended_usage"] == USAGE_SKU_DECISION_EVIDENCE
+
+    assert len(detail_evidence) == 1
+    assert detail_evidence[0]["source_group"] == SOURCE_GROUP_DETAIL
+    assert detail_evidence[0]["intended_usage"] == USAGE_DETAIL_FACT_EVIDENCE
+
+
+def test_image_asset_manifest_v1_marks_unsupported_format(tmp_path: Path):
+    """不支持的格式标记为 UNSUPPORTED_FORMAT。"""
+    url = "https://cbu01.alicdn.com/img/unsupported.bmp"
+    url_hash = hashlib.sha1(url.encode()).hexdigest()[:16]
+
+    # Create a file with unsupported extension
+    unsupported_path = tmp_path / "109" / "main" / f"{url_hash}.bmp"
+    unsupported_path.parent.mkdir(parents=True, exist_ok=True)
+    unsupported_path.write_bytes(b"fake-bmp-content")
+
+    collection_package = {
+        "main_images": [{"url": url}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=109,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    assert manifest["assets"][0]["status"] == STATUS_UNSUPPORTED_FORMAT
+    assert "unsupported format" in manifest["assets"][0]["reasons"][0]
+
+
+def test_image_asset_manifest_v1_writes_json_file(tmp_path: Path):
+    """manifest 会写入 JSON 文件。"""
+    collection_package = {
+        "main_images": [{"url": "https://cbu01.alicdn.com/img/main.jpg"}],
+        "sku_images": [],
+        "detail_images": [],
+    }
+
+    manifest = build_image_asset_manifest_v1(
+        product_id=110,
+        collection_package=collection_package,
+        base_dir=tmp_path,
+    )
+
+    manifest_path = tmp_path / "110" / "image_asset_manifest_v1.json"
+    assert manifest_path.exists()
+
+    # Verify file content
+    loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert loaded["version"] == IMAGE_ASSET_MANIFEST_VERSION
+    assert loaded["product_id"] == 110

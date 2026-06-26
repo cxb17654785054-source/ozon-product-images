@@ -680,3 +680,293 @@ def _suffix_for_content_type(content_type: str, url: str) -> str:
     if parsed_suffix in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
         return parsed_suffix
     return ".jpg"
+
+
+# =============================================================================
+# image_asset_manifest_v1 — 图片资产体检清单
+# =============================================================================
+
+IMAGE_ASSET_MANIFEST_VERSION = "image_asset_manifest_v1"
+
+# intended_usage 枚举
+USAGE_MAIN_IMAGE_SOURCE = "MAIN_IMAGE_SOURCE"
+USAGE_SKU_DECISION_EVIDENCE = "SKU_DECISION_EVIDENCE"
+USAGE_DETAIL_FACT_EVIDENCE = "DETAIL_FACT_EVIDENCE"
+
+# status 枚举
+STATUS_VALID = "VALID"
+STATUS_CORRUPTED_IMAGE = "CORRUPTED_IMAGE"
+STATUS_MISSING_LOCAL_FILE = "MISSING_LOCAL_FILE"
+STATUS_DUPLICATE = "DUPLICATE"
+STATUS_UNSUPPORTED_FORMAT = "UNSUPPORTED_FORMAT"
+
+# source_group 枚举
+SOURCE_GROUP_MAIN = "main_images"
+SOURCE_GROUP_SKU = "sku_images"
+SOURCE_GROUP_DETAIL = "detail_images"
+
+SUPPORTED_IMAGE_FORMATS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def build_image_asset_manifest_v1(
+    *,
+    product_id: int,
+    collection_package: dict[str, Any],
+    base_dir: Path | str,
+    collection_package_version: str = "v2",
+) -> dict[str, Any]:
+    """
+    构建图片资产体检清单（image_asset_manifest_v1）。
+
+    只做图片资产体检和记录，不调用任何外部 API、OCR、vision、图片生成。
+    """
+    root = Path(base_dir) / str(product_id)
+    root.mkdir(parents=True, exist_ok=True)
+
+    main_images = collection_package.get("main_images") or []
+    sku_images = collection_package.get("sku_images") or []
+    detail_images = collection_package.get("detail_images") or []
+
+    assets: list[dict[str, Any]] = []
+    sha256_seen: dict[str, str] = {}  # sha256 -> url (for duplicate detection)
+    url_seen: set[str] = set()
+
+    # Process main_images
+    for order, item in enumerate(main_images):
+        url = _extract_url(item)
+        if not url or url in url_seen:
+            continue
+        url_seen.add(url)
+        asset = _build_asset_entry(
+            url=url,
+            source_group=SOURCE_GROUP_MAIN,
+            source_order=order,
+            intended_usage=USAGE_MAIN_IMAGE_SOURCE,
+            base_dir=root,
+            sha256_seen=sha256_seen,
+        )
+        assets.append(asset)
+
+    # Process sku_images
+    for order, item in enumerate(sku_images):
+        url = _extract_url(item)
+        if not url or url in url_seen:
+            continue
+        url_seen.add(url)
+        asset = _build_asset_entry(
+            url=url,
+            source_group=SOURCE_GROUP_SKU,
+            source_order=order,
+            intended_usage=USAGE_SKU_DECISION_EVIDENCE,
+            base_dir=root,
+            sha256_seen=sha256_seen,
+        )
+        assets.append(asset)
+
+    # Process detail_images
+    for order, item in enumerate(detail_images):
+        url = _extract_url(item)
+        if not url or url in url_seen:
+            continue
+        url_seen.add(url)
+        asset = _build_asset_entry(
+            url=url,
+            source_group=SOURCE_GROUP_DETAIL,
+            source_order=order,
+            intended_usage=USAGE_DETAIL_FACT_EVIDENCE,
+            base_dir=root,
+            sha256_seen=sha256_seen,
+        )
+        assets.append(asset)
+
+    # Build summary
+    summary = _build_summary(assets)
+
+    manifest = {
+        "version": IMAGE_ASSET_MANIFEST_VERSION,
+        "product_id": product_id,
+        "collection_package_version": collection_package_version,
+        "assets": assets,
+        "summary": summary,
+        "provider_execution_allowed": False,
+        "ocr_allowed": False,
+        "vision_allowed": False,
+        "image_generation_allowed": False,
+        "ozon_api_allowed": False,
+    }
+
+    manifest_path = root / "image_asset_manifest_v1.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    manifest["manifest_path"] = str(manifest_path)
+
+    return manifest
+
+
+def _extract_url(item: Any) -> str:
+    """Extract URL from item (str or dict)."""
+    if isinstance(item, str):
+        return item.strip()
+    if isinstance(item, dict):
+        url = item.get("url") or item.get("src") or ""
+        return str(url).strip()
+    return ""
+
+
+def _build_asset_entry(
+    *,
+    url: str,
+    source_group: str,
+    source_order: int,
+    intended_usage: str,
+    base_dir: Path,
+    sha256_seen: dict[str, str],
+) -> dict[str, Any]:
+    """Build a single asset entry with health check."""
+    entry: dict[str, Any] = {
+        "source_group": source_group,
+        "source_url": url,
+        "source_order": source_order,
+        "intended_usage": intended_usage,
+        "local_path": "",
+        "filename": "",
+        "file_size_bytes": 0,
+        "sha256": "",
+        "width": None,
+        "height": None,
+        "format": "",
+        "can_open": False,
+        "is_corrupted": False,
+        "is_duplicate": False,
+        "status": STATUS_VALID,
+        "reasons": [],
+    }
+
+    # Try to find local file
+    local_path = _find_local_file(base_dir, url)
+    if not local_path:
+        entry["status"] = STATUS_MISSING_LOCAL_FILE
+        entry["reasons"].append("local file not found")
+        return entry
+
+    entry["local_path"] = str(local_path)
+    entry["filename"] = local_path.name
+
+    # Check file size
+    try:
+        file_size = local_path.stat().st_size
+        entry["file_size_bytes"] = file_size
+    except OSError:
+        entry["status"] = STATUS_MISSING_LOCAL_FILE
+        entry["reasons"].append("cannot read file size")
+        return entry
+
+    # Compute sha256
+    try:
+        sha256_hash = hashlib.sha256(local_path.read_bytes()).hexdigest()
+        entry["sha256"] = sha256_hash
+    except OSError:
+        entry["status"] = STATUS_CORRUPTED_IMAGE
+        entry["is_corrupted"] = True
+        entry["reasons"].append("cannot compute sha256")
+        return entry
+
+    # Check duplicate
+    if sha256_hash in sha256_seen:
+        entry["is_duplicate"] = True
+        entry["status"] = STATUS_DUPLICATE
+        entry["reasons"].append(f"duplicate of {sha256_seen[sha256_hash]}")
+    else:
+        sha256_seen[sha256_hash] = url
+
+    # Check format
+    suffix = local_path.suffix.lower()
+    if suffix not in SUPPORTED_IMAGE_FORMATS:
+        entry["status"] = STATUS_UNSUPPORTED_FORMAT
+        entry["reasons"].append(f"unsupported format: {suffix}")
+        return entry
+
+    entry["format"] = suffix.lstrip(".")
+
+    # Try to open image and get dimensions
+    try:
+        from PIL import Image
+
+        with Image.open(local_path) as img:
+            entry["width"] = img.width
+            entry["height"] = img.height
+            entry["can_open"] = True
+            img.verify()
+    except Exception as exc:
+        entry["is_corrupted"] = True
+        if entry["status"] == STATUS_VALID:
+            entry["status"] = STATUS_CORRUPTED_IMAGE
+        entry["reasons"].append(f"cannot open image: {exc}")
+
+    return entry
+
+
+def _find_local_file(base_dir: Path, url: str) -> Path | None:
+    """Find local file for URL (if already downloaded)."""
+    url_hash = hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+    for role_dir in base_dir.iterdir():
+        if not role_dir.is_dir():
+            continue
+        # First check supported formats
+        for suffix in SUPPORTED_IMAGE_FORMATS:
+            candidate = role_dir / f"{url_hash}{suffix}"
+            if candidate.exists():
+                return candidate
+        # Then check any other file with matching hash (for unsupported format detection)
+        for file in role_dir.iterdir():
+            if file.is_file() and file.name.startswith(url_hash):
+                return file
+    return None
+
+
+def _build_summary(assets: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build summary statistics."""
+    total = len(assets)
+    main_count = sum(1 for a in assets if a["source_group"] == SOURCE_GROUP_MAIN)
+    sku_count = sum(1 for a in assets if a["source_group"] == SOURCE_GROUP_SKU)
+    detail_count = sum(1 for a in assets if a["source_group"] == SOURCE_GROUP_DETAIL)
+    valid_count = sum(1 for a in assets if a["status"] == STATUS_VALID)
+    corrupted_count = sum(1 for a in assets if a["status"] == STATUS_CORRUPTED_IMAGE)
+    duplicate_count = sum(1 for a in assets if a["status"] == STATUS_DUPLICATE)
+    missing_count = sum(1 for a in assets if a["status"] == STATUS_MISSING_LOCAL_FILE)
+
+    return {
+        "total_count": total,
+        "main_images_count": main_count,
+        "sku_images_count": sku_count,
+        "detail_images_count": detail_count,
+        "valid_count": valid_count,
+        "corrupted_count": corrupted_count,
+        "duplicate_count": duplicate_count,
+        "missing_count": missing_count,
+    }
+
+
+def get_assets_by_usage(
+    manifest: dict[str, Any], usage: str
+) -> list[dict[str, Any]]:
+    """Get assets by intended_usage for downstream consumers."""
+    return [
+        asset
+        for asset in manifest.get("assets") or []
+        if asset.get("intended_usage") == usage
+    ]
+
+
+def get_main_image_sources(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Get main image source assets."""
+    return get_assets_by_usage(manifest, USAGE_MAIN_IMAGE_SOURCE)
+
+
+def get_sku_decision_evidence(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Get SKU decision evidence assets."""
+    return get_assets_by_usage(manifest, USAGE_SKU_DECISION_EVIDENCE)
+
+
+def get_detail_fact_evidence(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Get detail fact evidence assets."""
+    return get_assets_by_usage(manifest, USAGE_DETAIL_FACT_EVIDENCE)
