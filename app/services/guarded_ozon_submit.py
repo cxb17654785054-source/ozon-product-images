@@ -178,6 +178,41 @@ def _assert_preflight_ready(report: dict) -> None:
         raise GuardedSubmitError("preflight_gate_failed", f"Failed gates: {', '.join(failed_gates)}", 409)
 
 
+def _assert_authorization_gate_allows_real_submit(report: dict) -> None:
+    """P3: Check authorization_gate before real Ozon submit.
+
+    This function enforces that authorization_gate must allow real publication.
+    It must be called BEFORE any Ozon API write operation.
+
+    Even if preflight passed, authorization_gate can still block real submit due to:
+    - IMAGE_HUMAN_REVIEW_REQUIRED
+    - STOCK_OR_WAREHOUSE_NOT_READY
+    - REAL_PUBLISH_AUTHORIZATION_REQUIRED
+    - Other real_publish_blockers
+    """
+    authorization_gate = report.get("authorization_gate")
+    if not authorization_gate:
+        # No authorization_gate in report - this is a safety violation
+        # All preflight reports must have authorization_gate since P2
+        raise GuardedSubmitError(
+            "authorization_gate_missing",
+            "Preflight report must contain authorization_gate. Regenerate preflight package.",
+            409,
+        )
+
+    publish_allowed = authorization_gate.get("publish_allowed", False)
+    authorization_status = authorization_gate.get("authorization_status", "UNKNOWN")
+    blockers = authorization_gate.get("real_publish_blockers") or authorization_gate.get("blockers") or []
+
+    if not publish_allowed or authorization_status == "BLOCKED":
+        blocker_message = "; ".join(str(b) for b in blockers) if blockers else "authorization_gate blocked"
+        raise GuardedSubmitError(
+            "authorization_gate_blocked",
+            f"Authorization gate blocked real publish: {blocker_message}",
+            409,
+        )
+
+
 def _assert_operational_package_ready(package_dir: Path) -> dict:
     package_path = package_dir / "operational_package.json"
     if not package_path.exists():
@@ -645,6 +680,10 @@ async def guarded_submit_preflight(
     _assert_preflight_ready(report)
     _assert_submit_item_ready(item)
 
+    # P3: Check authorization gate for real Ozon submit
+    # dry_run mode should bypass the authorization gate check for read-only preview
+    # but real mode must enforce it before any Ozon API write
+
     payload_bytes = (package_dir / "payload.json").read_bytes()
     report_bytes = (package_dir / "preflight_report.json").read_bytes()
     payload_sha256 = _sha256_bytes(payload_bytes)
@@ -691,6 +730,10 @@ async def guarded_submit_preflight(
             f"Real submit requires exact confirmation token: {expected_confirmation}",
             409,
         )
+
+    # P3: Check authorization gate BEFORE any Ozon API write
+    # This is the critical safety check that cannot be bypassed
+    _assert_authorization_gate_allows_real_submit(report)
 
     result_path = package_dir / "guarded_submit_result.json"
     if result_path.exists():

@@ -65,6 +65,34 @@ def good_report(**overrides) -> dict:
             "forbidden_text": True,
             "no_stock_mutation": True,
         },
+        # P3: Add authorization_gate with READY status for real submit tests
+        "authorization_gate": {
+            "version": "listing_publish_authorization_gate_v1",
+            "read_only": True,
+            "product_id": 42,
+            "dry_run_ready": True,
+            "publish_allowed": True,
+            "authorization_required": True,
+            "authorization_status": "READY",
+            "ozon_api_allowed": False,
+            "would_publish": False,
+            "blockers": [],
+            "real_publish_blockers": [],
+            "warehouse_ready": True,
+            "stock_ready": True,
+            "operator_authorization": True,
+            "image_human_review_required": False,
+            "safety_flags": {
+                "ozon_api_allowed": False,
+                "would_publish": False,
+                "ozon_write_performed": False,
+                "stock_write_performed": False,
+                "price_write_performed": False,
+                "warehouse_write_performed": False,
+                "provider_calls_allowed": False,
+                "db_write_allowed": False,
+            },
+        },
     }
     report.update(overrides)
     return report
