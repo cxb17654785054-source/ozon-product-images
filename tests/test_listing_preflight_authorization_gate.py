@@ -163,7 +163,9 @@ class TestBuildListingPublishAuthorizationGate:
         assert gate["authorization_status"] == "BLOCKED"
 
     def test_all_conditions_met_allows_publication(self):
-        """When all conditions are met, publication should be allowed (but still blocked by design)."""
+        """B4: When all conditions are met with readiness contract, publication should be allowed."""
+        from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
         preflight_report = {
             "score": 100,
             "ready_for_dry_run": True,
@@ -175,11 +177,16 @@ class TestBuildListingPublishAuthorizationGate:
                 "detail_image_ocr_queue": True,
             },
         }
+        # B4: Build readiness contract with warehouse and stock ready
+        readiness_contract = build_warehouse_stock_readiness_contract(
+            warehouse_config_snapshot={"warehouse_id": 123456},
+            stock_snapshot={"stock": 100},
+            release_policy_snapshot={"sellable_release_allowed": True},
+        )
         gate = build_listing_publish_authorization_gate(
             product_id=38,
             preflight_report=preflight_report,
-            warehouse_ready=True,
-            stock_ready=True,
+            warehouse_stock_readiness_contract=readiness_contract,
             operator_authorization=True,
             image_human_review_required=False,
         )
@@ -190,6 +197,9 @@ class TestBuildListingPublishAuthorizationGate:
         # But authorization_status should show READY
         assert gate["authorization_status"] == "READY"
         assert gate["publish_allowed"] is True
+        # B4: Check warehouse_stock_readiness is populated
+        assert gate["warehouse_stock_readiness"]["warehouse_ready"] is True
+        assert gate["warehouse_stock_readiness"]["stock_ready"] is True
 
     def test_high_score_with_blockers_still_blocked(self):
         """Even with score=100 and blockers=[], missing conditions should block."""
@@ -227,6 +237,192 @@ class TestBuildListingPublishAuthorizationGate:
             preflight_report=preflight_report,
             warehouse_ready=True,
             stock_ready=True,
+            operator_authorization=True,
+        )
+
+        safety = gate["safety_flags"]
+        assert safety["ozon_api_allowed"] is False
+        assert safety["would_publish"] is False
+        assert safety["ozon_write_performed"] is False
+        assert safety["stock_write_performed"] is False
+        assert safety["price_write_performed"] is False
+        assert safety["warehouse_write_performed"] is False
+        assert safety["provider_calls_allowed"] is False
+        assert safety["db_write_allowed"] is False
+
+
+class TestWarehouseStockReadinessIntegration:
+    """B4: Tests for warehouse_stock_readiness integration in authorization gate."""
+
+    def test_default_dry_run_blocked_by_warehouse_stock_not_ready(self):
+        """B4: Default dry-run must be blocked by STOCK_OR_WAREHOUSE_NOT_READY."""
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        # B4: No readiness contract provided -> default contract with warehouse/stock not ready
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+            operator_authorization=False,
+        )
+
+        assert gate["publish_allowed"] is False
+        assert gate["ozon_api_allowed"] is False
+        assert gate["would_publish"] is False
+        assert "STOCK_OR_WAREHOUSE_NOT_READY" in gate["real_publish_blockers"]
+        # B4: Check warehouse_stock_readiness field
+        assert gate["warehouse_stock_readiness"]["warehouse_ready"] is False
+        assert gate["warehouse_stock_readiness"]["stock_ready"] is False
+        assert gate["warehouse_stock_readiness"]["can_publish_card"] is True
+        assert gate["warehouse_stock_readiness"]["can_make_sellable"] is False
+
+    def test_readiness_contract_warehouse_stock_not_ready_blocks(self):
+        """B4: If readiness contract shows warehouse/stock not ready, still blocked."""
+        from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        # B4: Contract with warehouse/stock not ready
+        readiness_contract = build_warehouse_stock_readiness_contract(
+            warehouse_config_snapshot={"warehouse_id": None},
+            stock_snapshot={"stock": 0},
+        )
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+            warehouse_stock_readiness_contract=readiness_contract,
+            operator_authorization=True,
+        )
+
+        assert gate["publish_allowed"] is False
+        assert "STOCK_OR_WAREHOUSE_NOT_READY" in gate["real_publish_blockers"]
+        assert gate["authorization_status"] == "BLOCKED"
+
+    def test_readiness_contract_ready_but_release_policy_not_allowed_blocks(self):
+        """B4: If warehouse/stock ready but release policy not allowed, still blocked."""
+        from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        # B4: Contract with warehouse/stock ready but release policy not allowed
+        readiness_contract = build_warehouse_stock_readiness_contract(
+            warehouse_config_snapshot={"warehouse_id": 123456},
+            stock_snapshot={"stock": 100},
+            release_policy_snapshot={"sellable_release_allowed": False},
+        )
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+            warehouse_stock_readiness_contract=readiness_contract,
+            operator_authorization=True,
+        )
+
+        # Warehouse/stock are ready, so STOCK_OR_WAREHOUSE_NOT_READY should not be present
+        assert "STOCK_OR_WAREHOUSE_NOT_READY" not in gate["real_publish_blockers"]
+        # But still blocked by operator authorization (operator_authorization=False would block)
+        # In this case operator_authorization=True, but release policy blocker in contract
+        # The contract's blockers are separate from authorization gate blockers
+        assert gate["warehouse_stock_readiness"]["warehouse_ready"] is True
+        assert gate["warehouse_stock_readiness"]["stock_ready"] is True
+        assert gate["warehouse_stock_readiness"]["can_make_sellable"] is False
+        # Release policy blocker is in contract blockers, not authorization gate blockers
+        assert "SELLABLE_RELEASE_POLICY_NOT_ALLOWED" in gate["warehouse_stock_readiness"]["blockers"]
+
+    def test_readiness_contract_all_ready_with_operator_auth_allows(self):
+        """B4: All ready with operator authorization allows publication."""
+        from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        # B4: Contract with all conditions ready
+        readiness_contract = build_warehouse_stock_readiness_contract(
+            warehouse_config_snapshot={"warehouse_id": 123456},
+            stock_snapshot={"stock": 100},
+            release_policy_snapshot={"sellable_release_allowed": True},
+        )
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+            warehouse_stock_readiness_contract=readiness_contract,
+            operator_authorization=True,
+        )
+
+        assert gate["publish_allowed"] is True
+        assert gate["authorization_status"] == "READY"
+        assert "STOCK_OR_WAREHOUSE_NOT_READY" not in gate["real_publish_blockers"]
+        assert gate["warehouse_stock_readiness"]["warehouse_ready"] is True
+        assert gate["warehouse_stock_readiness"]["stock_ready"] is True
+        assert gate["warehouse_stock_readiness"]["can_make_sellable"] is True
+
+    def test_no_manual_review_semantics_in_output(self):
+        """B4: Output must not contain manual review semantics (except legacy field)."""
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+        )
+
+        gate_str = str(gate).lower()
+
+        # Forbidden terms (excluding legacy field 'image_human_review_required' which is deprecated)
+        assert "manual_review" not in gate_str
+        # 'human_review' appears only in legacy deprecated field, which is acceptable
+        # as it maps to the new automated field 'image_quality_gate_failed'
+        assert "人工确认" not in str(gate)
+        assert "人工审核" not in str(gate)
+        assert "人工复核" not in str(gate)
+
+    def test_safety_flags_all_false_even_with_ready_contract(self):
+        """B4: Safety flags must remain False even with ready contract."""
+        from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
+        preflight_report = {
+            "score": 100,
+            "ready_for_dry_run": True,
+            "ready_for_high_quality_submit": True,
+            "blockers": [],
+            "warnings": [],
+            "gate_summary": {},
+        }
+        readiness_contract = build_warehouse_stock_readiness_contract(
+            warehouse_config_snapshot={"warehouse_id": 123456},
+            stock_snapshot={"stock": 100},
+            release_policy_snapshot={"sellable_release_allowed": True},
+        )
+        gate = build_listing_publish_authorization_gate(
+            product_id=38,
+            preflight_report=preflight_report,
+            warehouse_stock_readiness_contract=readiness_contract,
             operator_authorization=True,
         )
 

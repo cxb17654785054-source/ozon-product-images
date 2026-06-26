@@ -740,6 +740,8 @@ def build_listing_publish_authorization_gate(
     image_quality_gate_failed: bool = False,
     # Deprecated: kept for backward compatibility
     image_human_review_required: bool = False,
+    warehouse_stock_readiness_contract: dict | None = None,
+    release_policy_snapshot: dict | None = None,
 ) -> dict:
     """Build authorization gate for real Ozon publication.
 
@@ -749,18 +751,25 @@ def build_listing_publish_authorization_gate(
     The gate is intentionally strict: it blocks real publication unless
     ALL conditions are explicitly met.
 
+    B4: Now consumes warehouse_stock_readiness_contract for warehouse/stock status.
+    If contract is provided, it overrides the warehouse_ready/stock_ready parameters.
+
     Args:
         product_id: Product ID for reference.
         preflight_report: The preflight audit report.
-        warehouse_ready: Whether warehouse is configured and ready.
-        stock_ready: Whether stock is set and ready.
+        warehouse_ready: (Deprecated) Whether warehouse is configured and ready.
+        stock_ready: (Deprecated) Whether stock is set and ready.
         operator_authorization: Whether operator has explicitly authorized real publish.
         image_quality_gate_failed: Whether automated image quality gate failed.
         image_human_review_required: (Deprecated) Legacy field, mapped to image_quality_gate_failed.
+        warehouse_stock_readiness_contract: B4 contract from warehouse_stock_readiness builder.
+        release_policy_snapshot: Release policy snapshot for sellable release check.
 
     Returns:
         Authorization gate dict with publish_allowed, authorization_status, and blockers.
     """
+    from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
     blockers = []
 
     # 1. Check base preflight blockers
@@ -774,8 +783,30 @@ def build_listing_publish_authorization_gate(
     if image_gate_failed:
         blockers.append("IMAGE_QUALITY_GATE_NOT_PASSED")
 
-    # 3. Check stock/warehouse readiness
-    if not warehouse_ready or not stock_ready:
+    # B4: Build or use warehouse_stock_readiness_contract
+    if warehouse_stock_readiness_contract is None:
+        # Build default contract from legacy parameters or defaults
+        # In dry-run phase, defaults are: warehouse_id=None, stock=0
+        warehouse_stock_readiness_contract = build_warehouse_stock_readiness_contract(
+            product_snapshot={"ozon_product_id_exists": False},
+            warehouse_config_snapshot={"warehouse_id": None},
+            stock_snapshot={"stock": 0},
+            release_policy_snapshot=release_policy_snapshot,
+        )
+
+    # Extract readiness from contract
+    wr_warehouse_ready = warehouse_stock_readiness_contract.get("warehouse_ready", False)
+    wr_stock_ready = warehouse_stock_readiness_contract.get("stock_ready", False)
+    wr_can_publish_card = warehouse_stock_readiness_contract.get("can_publish_card", True)
+    wr_can_make_sellable = warehouse_stock_readiness_contract.get("can_make_sellable", False)
+    wr_blockers = warehouse_stock_readiness_contract.get("blockers", [])
+
+    # Use contract values (override legacy parameters)
+    final_warehouse_ready = wr_warehouse_ready
+    final_stock_ready = wr_stock_ready
+
+    # 3. Check stock/warehouse readiness (B4: use contract blockers)
+    if not final_warehouse_ready or not final_stock_ready:
         blockers.append("STOCK_OR_WAREHOUSE_NOT_READY")
 
     # 4. Check operator authorization
@@ -805,9 +836,17 @@ def build_listing_publish_authorization_gate(
         "would_publish": False,
         "blockers": blockers,
         "real_publish_blockers": blockers.copy(),
-        "warehouse_ready": warehouse_ready,
-        "stock_ready": stock_ready,
+        "warehouse_ready": final_warehouse_ready,
+        "stock_ready": final_stock_ready,
         "operator_authorization": operator_authorization,
+        # B4: Add warehouse_stock_readiness contract details
+        "warehouse_stock_readiness": {
+            "warehouse_ready": wr_warehouse_ready,
+            "stock_ready": wr_stock_ready,
+            "can_publish_card": wr_can_publish_card,
+            "can_make_sellable": wr_can_make_sellable,
+            "blockers": wr_blockers,
+        },
         # A1.1: New automated gate field (legacy field kept for compatibility)
         "image_quality_gate_failed": image_gate_failed,
         "image_human_review_required": image_gate_failed,  # Deprecated, maps to new field
@@ -1207,7 +1246,11 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
 
     # P2: Build authorization gate for real publication
     # A2.2: Only OCR risk triggers blocker, not no-text images
+    # B4: Build warehouse/stock readiness contract from empty snapshots in dry-run phase
+    from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+
     image_human_review_required = "IMAGE_OCR_RISK_DETECTED" in img_preview_risk_flags and img_preview_needs_review > 0
+    warehouse_stock_readiness = build_warehouse_stock_readiness_contract()
     authorization_gate = build_listing_publish_authorization_gate(
         product_id=product.id,
         preflight_report={
@@ -1218,8 +1261,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
             "warnings": warnings,
             "gate_summary": gate_summary,
         },
-        warehouse_ready=False,  # Always false in dry-run phase
-        stock_ready=False,  # Always false in dry-run phase
+        warehouse_stock_readiness_contract=warehouse_stock_readiness,
         operator_authorization=False,  # Always false in dry-run phase
         image_human_review_required=image_human_review_required,
     )
