@@ -163,8 +163,14 @@ class ListingImagePackageV1Preview:
     ozon_import_payload_preview_allowed: bool = False
     ozon_api_allowed: bool = False
 
-    # 人工复核状态
-    ready_for_human_review: bool = False
+    # A1.1: Automated quality gate status (new field)
+    # Replaces "human review" semantics with automated gate semantics
+    ready_for_automated_quality_gate: bool = False
+    image_quality_gate_status: str = "PENDING"  # PENDING / PASSED / FAILED
+    image_quality_gate_blockers: List[str] = field(default_factory=list)
+
+    # Legacy fields (deprecated, kept for backward compatibility)
+    ready_for_human_review: bool = False  # Deprecated: use ready_for_automated_quality_gate
     ready_for_ozon_reimport: bool = False
 
     # 风险标记
@@ -344,16 +350,34 @@ class ListingImagePackagePreviewBuilder:
             summary.issues.append(f"{summary.failed_images} 张图片处理失败")
 
         if summary.needs_review > 0:
-            summary.issues.append(f"{summary.needs_review} 张图片需要人工复核")
+            # A1.1: Change wording to automated gate semantics (internal wording only)
+            summary.issues.append(f"{summary.needs_review} 张图片需通过自动质量关卡")
 
     def _determine_review_status(self):
-        """确定复核状态"""
+        """A1.1: Determine automated quality gate status (replaces human review semantics)."""
         summary = self.preview.quality_summary
 
-        # ready_for_human_review: 至少有一张成功图片
-        self.preview.ready_for_human_review = summary.successful_images > 0
+        # A1.1: New automated quality gate status
+        # ready_for_automated_quality_gate: 至少有一张成功图片
+        self.preview.ready_for_automated_quality_gate = summary.successful_images > 0
 
-        # ready_for_ozon_reimport: 本轮始终为 False
+        # Determine image_quality_gate_status and blockers
+        if not summary.main_image_generated:
+            self.preview.image_quality_gate_status = "FAILED"
+            self.preview.image_quality_gate_blockers.append("IMAGE_NO_VALID_MAIN_IMAGE")
+        elif summary.needs_review > 0:
+            # OCR detected no text - needs automated quality check
+            self.preview.image_quality_gate_status = "PENDING"
+            self.preview.image_quality_gate_blockers.append("IMAGE_AUTOMATED_QUALITY_GATE_PENDING")
+        elif summary.failed_images > 0 and summary.successful_images == 0:
+            self.preview.image_quality_gate_status = "FAILED"
+            self.preview.image_quality_gate_blockers.append("IMAGE_ALL_EXCLUDED_NO_AVAILABLE")
+        else:
+            self.preview.image_quality_gate_status = "PASSED"
+            self.preview.image_quality_gate_blockers = []
+
+        # Legacy fields (deprecated, kept for backward compatibility)
+        self.preview.ready_for_human_review = summary.successful_images > 0
         self.preview.ready_for_ozon_reimport = False
 
         # 添加风险标记
@@ -361,7 +385,9 @@ class ListingImagePackagePreviewBuilder:
             self.add_risk_flag("NO_MAIN_IMAGE_GENERATED")
 
         if summary.needs_review > 0:
-            self.add_risk_flag("IMAGES_NEED_HUMAN_REVIEW")
+            # A1.1: Keep legacy risk flag for backward compatibility, but add new automated flag
+            self.add_risk_flag("IMAGES_NEED_HUMAN_REVIEW")  # Deprecated
+            self.add_risk_flag("IMAGE_AUTOMATED_QUALITY_GATE_PENDING")  # New
 
         if summary.failed_images > 0:
             self.add_risk_flag("SOME_IMAGES_FAILED")

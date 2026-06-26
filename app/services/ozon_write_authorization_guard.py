@@ -7,7 +7,7 @@ before ANY real Ozon write operation (stock, price, product, image, etc.).
 The guard enforces:
 1. Default deny - all writes are blocked unless explicitly authorized
 2. Authorization gate must be checked and passed
-3. Product-specific blockers (IMAGE_HUMAN_REVIEW_REQUIRED, etc.) must be resolved
+3. Product-specific blockers (IMAGE_QUALITY_GATE_NOT_PASSED, etc.) must be resolved
 4. Stock/warehouse readiness must be verified for stock writes
 5. Price write requires separate explicit authorization
 """
@@ -178,8 +178,8 @@ def check_ozon_write_authorized(
 def build_product_38_authorization_gate() -> dict[str, Any]:
     """Build the authorization gate for Product 38.
 
-    Product 38 is currently in BLOCKED state due to:
-    - IMAGE_HUMAN_REVIEW_REQUIRED
+    A1.1: Product 38 is currently in BLOCKED state due to:
+    - IMAGE_QUALITY_GATE_NOT_PASSED (automated image quality gate)
     - STOCK_OR_WAREHOUSE_NOT_READY
     - REAL_PUBLISH_AUTHORIZATION_REQUIRED
 
@@ -196,12 +196,12 @@ def build_product_38_authorization_gate() -> dict[str, Any]:
         "ozon_api_allowed": False,
         "would_publish": False,
         "blockers": [
-            "IMAGE_HUMAN_REVIEW_REQUIRED",
+            "IMAGE_QUALITY_GATE_NOT_PASSED",
             "STOCK_OR_WAREHOUSE_NOT_READY",
             "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
         ],
         "real_publish_blockers": [
-            "IMAGE_HUMAN_REVIEW_REQUIRED",
+            "IMAGE_QUALITY_GATE_NOT_PASSED",
             "STOCK_OR_WAREHOUSE_NOT_READY",
             "REAL_PUBLISH_AUTHORIZATION_REQUIRED",
         ],

@@ -68,7 +68,7 @@ class TestOzonWriteAuthorizationGuard:
         assert "REAL_WRITE_AUTHORIZATION_REQUIRED" in exc.value.blockers
 
     def test_authorization_gate_blocked_propagates_blockers(self):
-        """Authorization gate BLOCKED status must propagate blockers."""
+        """A1.1: Authorization gate BLOCKED status must propagate blockers with new blocker code."""
         gate = build_product_38_authorization_gate()
         result = check_ozon_write_authorized(
             action="stock_publish",
@@ -77,9 +77,12 @@ class TestOzonWriteAuthorizationGuard:
         )
 
         assert result["authorized"] is False
-        assert "IMAGE_HUMAN_REVIEW_REQUIRED" in result["blockers"]
+        # A1.1: Check new blocker code
+        assert "IMAGE_QUALITY_GATE_NOT_PASSED" in result["blockers"]
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in result["blockers"]
         assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in result["blockers"]
+        # A1.1: Legacy blocker code should NOT be present
+        assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in result["blockers"]
 
     def test_stock_update_requires_stock_ready(self):
         """Stock update must require warehouse and stock readiness."""
@@ -346,10 +349,13 @@ class TestIntegrationWithExistingTests:
         assert len(gate["real_publish_blockers"]) >= 3
 
     def test_product_38_all_blockers_present(self):
-        """Product 38 must have all expected blockers."""
+        """A1.1: Product 38 must have all expected blockers with new automated gate blocker."""
         gate = build_product_38_authorization_gate()
 
         blockers = gate["real_publish_blockers"]
-        assert "IMAGE_HUMAN_REVIEW_REQUIRED" in blockers
+        # A1.1: Check new blocker code
+        assert "IMAGE_QUALITY_GATE_NOT_PASSED" in blockers
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in blockers
         assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" in blockers
+        # A1.1: Verify legacy blocker code is NOT present
+        assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in blockers

@@ -31,7 +31,9 @@ class TestListingImagePackagePreviewLoader:
         assert report["listing_image_package_preview_recognized"] is True
         assert summary["recognized"] is True
         assert summary["main_image_generated"] is True
-        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]
+        # A1.1: Both legacy and new risk flags should be present
+        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]  # Legacy (deprecated)
+        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in summary["risk_flags"]  # New
 
     def test_extracts_main_image_generated_status(self):
         """Should correctly extract main_image_generated from preview."""
@@ -42,8 +44,11 @@ class TestListingImagePackagePreviewLoader:
     def test_extracts_risk_flags(self):
         """Should extract risk_flags from preview."""
         report, summary = _listing_image_package_preview_for_preflight(38)
-        assert "IMAGES_NEED_HUMAN_REVIEW" in report["listing_image_package_preview_risk_flags"]
-        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]
+        # A1.1: Both legacy and new risk flags should be present
+        assert "IMAGES_NEED_HUMAN_REVIEW" in report["listing_image_package_preview_risk_flags"]  # Legacy
+        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in report["listing_image_package_preview_risk_flags"]  # New
+        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]  # Legacy
+        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in summary["risk_flags"]  # New
 
     def test_extracts_needs_review_count(self):
         """Should extract needs_review_count from supporting_images."""
@@ -145,18 +150,18 @@ class TestImageGateAuditChecks:
         assert "detail_image_ocr_queue" in gate_summary
 
     def test_images_need_human_review_produces_warning_when_images_available(self):
-        """IMAGES_NEED_HUMAN_REVIEW risk flag should produce warning when there are still available images."""
+        """A1.1: IMAGE_AUTOMATED_QUALITY_GATE_PENDING risk flag should produce warning when there are still available images."""
         product = self._minimal_product()
         payload = self._minimal_payload()
         # Use more images to match the excluded count logic
         payload["images"] = ["https://example.com/image1.jpg", "https://example.com/image2.jpg"]
         report = audit_listing_payload(product, payload)
 
-        # Product 38 has IMAGES_NEED_HUMAN_REVIEW in preview
+        # A1.1: Product 38 has IMAGE_AUTOMATED_QUALITY_GATE_PENDING in preview (new flag)
         img_preview_check = next(
             c for c in report["checks"] if c["code"] == "image_package_preview_gate"
         )
-        # Should be WARN (warning) because main image is generated but needs review
+        # Should be WARN (warning) because main image is generated but automated quality gate pending
         # Note: If payload has fewer images than excluded count, it will be FAIL
         # With more images, it should be WARN
         assert img_preview_check["status"] in ("WARN", "PASS")
@@ -173,6 +178,11 @@ class TestImageGateAuditChecks:
                 "supporting_images": [],
                 "excluded_images": [],
                 "risk_flags": ["NO_MAIN_IMAGE_GENERATED"],
+                # A1.1: Add new automated gate fields
+                "ready_for_automated_quality_gate": False,
+                "image_quality_gate_status": "FAILED",
+                "image_quality_gate_blockers": ["IMAGE_NO_VALID_MAIN_IMAGE"],
+                # Legacy field (deprecated)
                 "ready_for_human_review": False,
             }
             preview_path.write_text(json.dumps(preview, ensure_ascii=False), encoding="utf-8")

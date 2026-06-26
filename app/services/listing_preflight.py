@@ -737,6 +737,8 @@ def build_listing_publish_authorization_gate(
     warehouse_ready: bool = False,
     stock_ready: bool = False,
     operator_authorization: bool = False,
+    image_quality_gate_failed: bool = False,
+    # Deprecated: kept for backward compatibility
     image_human_review_required: bool = False,
 ) -> dict:
     """Build authorization gate for real Ozon publication.
@@ -753,7 +755,8 @@ def build_listing_publish_authorization_gate(
         warehouse_ready: Whether warehouse is configured and ready.
         stock_ready: Whether stock is set and ready.
         operator_authorization: Whether operator has explicitly authorized real publish.
-        image_human_review_required: Whether images need human review (from image gate).
+        image_quality_gate_failed: Whether automated image quality gate failed.
+        image_human_review_required: (Deprecated) Legacy field, mapped to image_quality_gate_failed.
 
     Returns:
         Authorization gate dict with publish_allowed, authorization_status, and blockers.
@@ -764,10 +767,12 @@ def build_listing_publish_authorization_gate(
     base_blockers = preflight_report.get("blockers") or []
     blockers.extend(base_blockers)
 
-    # 2. Check image human review requirement
-    # IMAGES_NEED_HUMAN_REVIEW in dry-run is a warning, but must block real publish
-    if image_human_review_required:
-        blockers.append("IMAGE_HUMAN_REVIEW_REQUIRED")
+    # 2. Check automated image quality gate
+    # A1.1: Replace IMAGE_HUMAN_REVIEW_REQUIRED with IMAGE_QUALITY_GATE_NOT_PASSED
+    # Legacy field image_human_review_required is mapped to new field for compatibility
+    image_gate_failed = image_quality_gate_failed or image_human_review_required
+    if image_gate_failed:
+        blockers.append("IMAGE_QUALITY_GATE_NOT_PASSED")
 
     # 3. Check stock/warehouse readiness
     if not warehouse_ready or not stock_ready:
@@ -803,7 +808,9 @@ def build_listing_publish_authorization_gate(
         "warehouse_ready": warehouse_ready,
         "stock_ready": stock_ready,
         "operator_authorization": operator_authorization,
-        "image_human_review_required": image_human_review_required,
+        # A1.1: New automated gate field (legacy field kept for compatibility)
+        "image_quality_gate_failed": image_gate_failed,
+        "image_human_review_required": image_gate_failed,  # Deprecated, maps to new field
         "safety_flags": {
             "ozon_api_allowed": False,
             "would_publish": False,
