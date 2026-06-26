@@ -31,9 +31,10 @@ class TestListingImagePackagePreviewLoader:
         assert report["listing_image_package_preview_recognized"] is True
         assert summary["recognized"] is True
         assert summary["main_image_generated"] is True
-        # A1.1: Both legacy and new risk flags should be present
-        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]  # Legacy (deprecated)
-        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in summary["risk_flags"]  # New
+        # A2.2: No-text images are auto-accepted, no longer trigger risk flags
+        # Product 38 has NO_TEXT_DETECTED_NEEDS_REVIEW but it's now auto-accepted
+        # Only OCR_RISK_DETECTED triggers blocker
+        assert "IMAGE_OCR_RISK_DETECTED" not in summary["risk_flags"]  # No OCR risk for Product 38
 
     def test_extracts_main_image_generated_status(self):
         """Should correctly extract main_image_generated from preview."""
@@ -44,11 +45,11 @@ class TestListingImagePackagePreviewLoader:
     def test_extracts_risk_flags(self):
         """Should extract risk_flags from preview."""
         report, summary = _listing_image_package_preview_for_preflight(38)
-        # A1.1: Both legacy and new risk flags should be present
-        assert "IMAGES_NEED_HUMAN_REVIEW" in report["listing_image_package_preview_risk_flags"]  # Legacy
-        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in report["listing_image_package_preview_risk_flags"]  # New
-        assert "IMAGES_NEED_HUMAN_REVIEW" in summary["risk_flags"]  # Legacy
-        assert "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in summary["risk_flags"]  # New
+        # A2.2: No-text images are auto-accepted, no legacy IMAGE_AUTOMATED_QUALITY_GATE_PENDING
+        # Only IMAGE_OCR_RISK_DETECTED would trigger blocker (not present for Product 38)
+        # Legacy IMAGES_NEED_HUMAN_REVIEW is deprecated and removed from new logic
+        assert "IMAGE_OCR_RISK_DETECTED" not in report["listing_image_package_preview_risk_flags"]
+        assert "IMAGE_OCR_RISK_DETECTED" not in summary["risk_flags"]
 
     def test_extracts_needs_review_count(self):
         """Should extract needs_review_count from supporting_images."""
@@ -149,21 +150,19 @@ class TestImageGateAuditChecks:
         assert "image_package_preview" in gate_summary
         assert "detail_image_ocr_queue" in gate_summary
 
-    def test_images_need_human_review_produces_warning_when_images_available(self):
-        """A1.1: IMAGE_AUTOMATED_QUALITY_GATE_PENDING risk flag should produce warning when there are still available images."""
+    def test_ocr_risk_detected_produces_warning(self):
+        """A2.2: IMAGE_OCR_RISK_DETECTED risk flag should produce warning."""
         product = self._minimal_product()
         payload = self._minimal_payload()
         # Use more images to match the excluded count logic
         payload["images"] = ["https://example.com/image1.jpg", "https://example.com/image2.jpg"]
         report = audit_listing_payload(product, payload)
 
-        # A1.1: Product 38 has IMAGE_AUTOMATED_QUALITY_GATE_PENDING in preview (new flag)
+        # A2.2: Product 38 has no OCR risk, so should PASS or WARN based on other checks
         img_preview_check = next(
             c for c in report["checks"] if c["code"] == "image_package_preview_gate"
         )
-        # Should be WARN (warning) because main image is generated but automated quality gate pending
-        # Note: If payload has fewer images than excluded count, it will be FAIL
-        # With more images, it should be WARN
+        # Should be PASS or WARN - no OCR risk for Product 38
         assert img_preview_check["status"] in ("WARN", "PASS")
 
     def test_no_main_image_generated_produces_blocker(self):

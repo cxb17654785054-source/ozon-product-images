@@ -82,14 +82,14 @@ class TestBuildListingPublishAuthorizationGate:
         assert "CATEGORY_NOT_VERIFIED" in gate["real_publish_blockers"]
         assert gate["authorization_status"] == "BLOCKED"
 
-    def test_images_need_human_review_blocks_real_publication(self):
-        """A1.1: IMAGE_QUALITY_GATE_NOT_PASSED should block real publication."""
+    def test_ocr_risk_detected_blocks_real_publication(self):
+        """A2.2: IMAGE_QUALITY_GATE_NOT_PASSED should block real publication when OCR risk detected."""
         preflight_report = {
             "score": 100,
             "ready_for_dry_run": True,
             "ready_for_high_quality_submit": True,
             "blockers": [],
-            "warnings": ["图片包预览显示 2 张图片需通过自动质量关卡"],
+            "warnings": ["图片包预览显示 1 张图片检测到风险文字"],
             "gate_summary": {
                 "image_package_preview": True,  # Gate passed for dry-run
             },
@@ -97,11 +97,11 @@ class TestBuildListingPublishAuthorizationGate:
                 {
                     "code": "image_package_preview_gate",
                     "status": "WARN",
-                    "detail": "图片包预览显示 2 张图片需通过自动质量关卡",
+                    "detail": "图片包预览显示 1 张图片检测到风险文字",
                 }
             ],
         }
-        # A1.1: Use new image_quality_gate_failed parameter
+        # A2.2: Use image_quality_gate_failed parameter for OCR risk
         gate = build_listing_publish_authorization_gate(
             product_id=38,
             preflight_report=preflight_report,
@@ -112,10 +112,10 @@ class TestBuildListingPublishAuthorizationGate:
         )
 
         assert gate["publish_allowed"] is False
-        # A1.1: Check new blocker code
+        # A2.2: Check blocker code for OCR risk
         assert "IMAGE_QUALITY_GATE_NOT_PASSED" in gate["real_publish_blockers"]
         assert gate["authorization_status"] == "BLOCKED"
-        # A1.1: Verify legacy blocker code is NOT present
+        # Verify legacy blocker code is NOT present
         assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in gate["real_publish_blockers"]
 
     def test_stock_or_warehouse_not_ready_blocks_real_publication(self):
@@ -315,14 +315,16 @@ class TestAuthorizationGateIntegration:
         report = audit_listing_payload(product, payload)
 
         gate = report["authorization_gate"]
-        # A1.1: Product 38 has IMAGE_AUTOMATED_QUALITY_GATE_PENDING in preview
-        # This should propagate to IMAGE_QUALITY_GATE_NOT_PASSED in real_publish_blockers
+        # A2.2: Product 38 has no OCR risk, so should NOT have IMAGE_QUALITY_GATE_NOT_PASSED blocker
         report_preview, _ = _listing_image_package_preview_for_preflight(38)
         if report_preview.get("listing_image_package_preview_risk_flags"):
-            # A1.1: Check for either legacy or new risk flag
+            # A2.2: Check for OCR risk flag only
             risk_flags = report_preview["listing_image_package_preview_risk_flags"]
-            if "IMAGES_NEED_HUMAN_REVIEW" in risk_flags or "IMAGE_AUTOMATED_QUALITY_GATE_PENDING" in risk_flags:
-                # A1.1: Should propagate to new blocker code
+            if "IMAGE_OCR_RISK_DETECTED" in risk_flags:
+                # Should propagate to new blocker code
                 assert "IMAGE_QUALITY_GATE_NOT_PASSED" in gate["real_publish_blockers"]
-                # A1.1: Legacy blocker code should NOT be present
-                assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in gate["real_publish_blockers"]
+            else:
+                # No OCR risk - no image quality blocker
+                assert "IMAGE_QUALITY_GATE_NOT_PASSED" not in gate["real_publish_blockers"]
+            # Legacy blocker code should NOT be present
+            assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in gate["real_publish_blockers"]

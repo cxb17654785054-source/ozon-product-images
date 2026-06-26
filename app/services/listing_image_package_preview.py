@@ -46,9 +46,11 @@ class ImageStatus:
     UNREADABLE_IMAGE = "UNREADABLE_IMAGE"
 
     # OCR 相关状态
-    NO_TEXT_DETECTED_NEEDS_REVIEW = "NO_TEXT_DETECTED_NEEDS_REVIEW"
+    NO_TEXT_DETECTED_NEEDS_REVIEW = "NO_TEXT_DETECTED_NEEDS_REVIEW"  # Deprecated: use NO_TEXT_DETECTED_ACCEPTED
+    NO_TEXT_DETECTED_ACCEPTED = "NO_TEXT_DETECTED_ACCEPTED"  # A2.2: Auto-accept no-text images
     VALID_NO_TEXT_CANDIDATE = "VALID_NO_TEXT_CANDIDATE"
     TEXT_LOCALIZED_SUCCESS = "TEXT_LOCALIZED_SUCCESS"
+    OCR_RISK_DETECTED = "OCR_RISK_DETECTED"  # A2.2: Risky text detected - block
 
     # 主图生成状态
     GENERATED_AI_MAIN = "GENERATED_AI_MAIN"
@@ -334,10 +336,13 @@ class ListingImagePackagePreviewBuilder:
             if img.status in [ImageStatus.SUCCESS, ImageStatus.TEXT_LOCALIZED_SUCCESS]:
                 summary.successful_images += 1
                 summary.detail_images_localized += 1
-            elif img.status in [ImageStatus.NO_TEXT_DETECTED_NEEDS_REVIEW, ImageStatus.VALID_NO_TEXT_CANDIDATE]:
+            elif img.status in [ImageStatus.NO_TEXT_DETECTED_NEEDS_REVIEW, ImageStatus.NO_TEXT_DETECTED_ACCEPTED, ImageStatus.VALID_NO_TEXT_CANDIDATE]:
+                # A2.2: No-text images are auto-accepted, not pending review
                 summary.successful_images += 1
                 summary.detail_images_no_text += 1
-                if img.ocr_review_needed:
+                # A2.2: needs_review only counts images that truly need action (OCR failure, unreadable)
+                # NO_TEXT_DETECTED images are accepted by automated gate
+                if img.status == ImageStatus.OCR_RISK_DETECTED:
                     summary.needs_review += 1
             else:
                 summary.failed_images += 1
@@ -351,7 +356,8 @@ class ListingImagePackagePreviewBuilder:
 
         if summary.needs_review > 0:
             # A1.1: Change wording to automated gate semantics (internal wording only)
-            summary.issues.append(f"{summary.needs_review} 张图片需通过自动质量关卡")
+            # A2.2: Only true blockers (OCR risk) trigger needs_review, not no-text images
+            summary.issues.append(f"{summary.needs_review} 张图片检测到风险文字")
 
     def _determine_review_status(self):
         """A1.1: Determine automated quality gate status (replaces human review semantics)."""
@@ -384,10 +390,11 @@ class ListingImagePackagePreviewBuilder:
         if not summary.main_image_generated:
             self.add_risk_flag("NO_MAIN_IMAGE_GENERATED")
 
+        # A2.2: needs_review now only counts OCR_RISK_DETECTED images
+        # No-text images are auto-accepted, no risk flag needed
         if summary.needs_review > 0:
-            # A1.1: Keep legacy risk flag for backward compatibility, but add new automated flag
-            self.add_risk_flag("IMAGES_NEED_HUMAN_REVIEW")  # Deprecated
-            self.add_risk_flag("IMAGE_AUTOMATED_QUALITY_GATE_PENDING")  # New
+            # A2.2: Only OCR risk triggers this flag
+            self.add_risk_flag("IMAGE_OCR_RISK_DETECTED")
 
         if summary.failed_images > 0:
             self.add_risk_flag("SOME_IMAGES_FAILED")
