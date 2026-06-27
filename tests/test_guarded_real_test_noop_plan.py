@@ -159,6 +159,54 @@ class TestProduct38FullRealTest:
 
         assert "STOCK_OR_WAREHOUSE_NOT_READY" in plan["blockers"]
 
+    def test_blockers_are_unique(self):
+        """Blockers must be unique (no duplicates)."""
+        plan = build_guarded_real_test_noop_plan(
+            product_real_state_noop_contract={
+                "real_state_status": "ALREADY_EXISTS",
+                "blockers": ["DUPLICATE_REAL_CARD_CREATION_BLOCKED"],
+            },
+            listing_release_policy_contract={
+                "sellable_release_policy_satisfied": False,
+            },
+            authorization_gate_snapshot={
+                "publish_allowed": False,
+                "real_publish_blockers": [
+                    "STOCK_OR_WAREHOUSE_NOT_READY",
+                    "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED",
+                ],
+            },
+            requested_action="FULL_REAL_TEST",
+        )
+
+        # Check that each blocker appears only once
+        blockers = plan["blockers"]
+        assert blockers.count("DUPLICATE_REAL_CARD_CREATION_BLOCKED") == 1
+        assert blockers.count("REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED") == 1
+        assert blockers.count("STOCK_OR_WAREHOUSE_NOT_READY") == 1
+
+    def test_reasons_are_unique(self):
+        """Reasons must be unique (no duplicates)."""
+        plan = build_guarded_real_test_noop_plan(
+            product_real_state_noop_contract={
+                "real_state_status": "ALREADY_EXISTS",
+                "blockers": ["DUPLICATE_REAL_CARD_CREATION_BLOCKED"],
+            },
+            listing_release_policy_contract={
+                "sellable_release_policy_satisfied": False,
+            },
+            authorization_gate_snapshot={
+                "publish_allowed": False,
+                "real_publish_blockers": ["STOCK_OR_WAREHOUSE_NOT_READY"],
+            },
+            requested_action="FULL_REAL_TEST",
+        )
+
+        # Check that each reason appears only once
+        reasons = plan["reasons"]
+        for reason in reasons:
+            assert reasons.count(reason) == 1
+
 
 class TestExistingProductCreateCard:
     """Test 2: Existing product + CREATE_CARD."""

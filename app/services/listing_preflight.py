@@ -853,6 +853,14 @@ def build_listing_publish_authorization_gate(
     # Determine dry_run_ready
     dry_run_ready = preflight_report.get("ready_for_dry_run", False)
 
+    # Deduplicate blockers (stable order, first occurrence wins)
+    seen = set()
+    unique_blockers = []
+    for b in blockers:
+        if b not in seen:
+            seen.add(b)
+            unique_blockers.append(b)
+
     return {
         "version": "listing_publish_authorization_gate_v1",
         "read_only": True,
@@ -864,8 +872,8 @@ def build_listing_publish_authorization_gate(
         "authorization_status": authorization_status,
         "ozon_api_allowed": False,
         "would_publish": False,
-        "blockers": blockers,
-        "real_publish_blockers": blockers.copy(),
+        "blockers": unique_blockers,
+        "real_publish_blockers": unique_blockers.copy(),
         "warehouse_ready": final_warehouse_ready,
         "stock_ready": final_stock_ready,
         # B4: Add warehouse_stock_readiness contract details

@@ -160,6 +160,19 @@ class TestRendererDisplaysAllFields:
 
         assert "would_publish" in block
 
+    def test_final_decision_displayed(self):
+        """Renderer must display final_decision."""
+        js = _manual_js()
+
+        start = js.index("async function runGuardedRealTestNoopPlan")
+        try:
+            end = js.index("async function loadCandidateRepairPlan", start + 1)
+        except ValueError:
+            end = len(js)
+        block = js[start:end]
+
+        assert "final_decision" in block
+
     def test_blockers_displayed(self):
         """Renderer must display blockers."""
         js = _manual_js()

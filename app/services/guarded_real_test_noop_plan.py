@@ -180,10 +180,25 @@ def build_guarded_real_test_noop_plan(
         if requested_action in ("IMPORT_IMAGES", "FULL_REAL_TEST"):
             result["would_import_images"] = False
 
+    # Deduplicate blockers and reasons (stable order, first occurrence wins)
+    seen_blockers = set()
+    unique_blockers = []
+    for b in blockers:
+        if b not in seen_blockers:
+            seen_blockers.add(b)
+            unique_blockers.append(b)
+
+    seen_reasons = set()
+    unique_reasons = []
+    for r in reasons:
+        if r not in seen_reasons:
+            seen_reasons.add(r)
+            unique_reasons.append(r)
+
     # Update result
     result["final_decision"] = final_decision
-    result["reasons"] = reasons
-    result["blockers"] = blockers
+    result["reasons"] = unique_reasons
+    result["blockers"] = unique_blockers
 
     # Safety flags - all False, never authorizes real writes
     result["execution_allowed"] = False
