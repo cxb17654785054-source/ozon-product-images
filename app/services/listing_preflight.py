@@ -526,13 +526,17 @@ class ListingPreflightResult:
     report: dict
 
     def to_response(self) -> dict:
-        return {
+        response = {
             "success": True,
             "run_id": self.run_id,
             "package_dir": str(self.package_dir),
             "payload": self.payload,
             "report": self.report,
         }
+        # C1.1: Include one_click_listing_action_plan at top level
+        if "one_click_listing_action_plan" in self.report:
+            response["one_click_listing_action_plan"] = self.report["one_click_listing_action_plan"]
+        return response
 
 
 async def build_listing_payload_async(
@@ -1355,6 +1359,56 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         image_quality_gate_failed=image_quality_gate_failed,
     )
 
+    # C1.1: Build one-click listing action plan
+    from app.services.one_click_listing_action_plan import build_one_click_listing_action_plan
+
+    # Build product identity snapshot from real state resolver
+    product_identity_snapshot = {
+        "product_id": product.id,
+        "offer_id": real_state_snapshot.get("offer_id") or f"PLATFORM-{product.id}",
+        "ozon_product_id": real_state_snapshot.get("ozon_product_id"),
+        "sku": real_state_snapshot.get("sku"),
+    }
+
+    # Build pricing snapshot from payload
+    pricing_snapshot = {
+        "price": payload.get("price"),
+        "currency_code": payload.get("currency_code", "CNY"),
+        "price_ready": payload.get("price") is not None and float(payload.get("price") or 0) > 0,
+    }
+
+    # Build image readiness snapshot from image package preview
+    images = payload.get("images") or []
+    image_readiness_snapshot = {
+        "images_ready": len(images) >= 3 and bool(payload.get("primary_image")),
+        "main_image_ready": bool(payload.get("primary_image")),
+        "images_imported": img_preview_main_generated,  # Use existing image gate status
+        "image_count": len(images),
+    }
+
+    one_click_listing_action_plan = build_one_click_listing_action_plan(
+        product_identity_snapshot=product_identity_snapshot,
+        preflight_snapshot={
+            "score": score,
+            "quality_level": quality_level,
+            "ready_for_high_quality_submit": ready,
+            "blockers": blockers,
+        },
+        listing_release_policy_snapshot=listing_release_policy,
+        product_real_state_snapshot={
+            "real_state_status": real_state_snapshot.get("real_state_status") or product_real_state_noop.get("real_state_status"),
+            "has_real_ozon_product": real_state_snapshot.get("card_exists") or product_real_state_noop.get("product_identity", {}).get("has_real_ozon_product", False),
+            "has_real_sku": product_real_state_noop.get("product_identity", {}).get("has_real_sku", False),
+        },
+        warehouse_stock_readiness_snapshot=warehouse_stock_readiness,
+        pricing_snapshot=pricing_snapshot,
+        image_readiness_snapshot=image_readiness_snapshot,
+        authorization_snapshot={
+            "publish_allowed": authorization_gate.get("publish_allowed", False),
+            "authorization_status": authorization_gate.get("authorization_status", "BLOCKED"),
+        },
+    )
+
     return {
         "score": score,
         "quality_level": quality_level,
@@ -1377,6 +1431,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "authorization_gate": authorization_gate,
         "listing_release_policy": listing_release_policy,
         "product_real_state_noop": product_real_state_noop,
+        "one_click_listing_action_plan": one_click_listing_action_plan,
     }
 
 
@@ -1513,6 +1568,29 @@ def build_preflight_attempt_package(product: CollectedProduct, base_dir: Path) -
         **vision_evidence,
         **manual_selection_report,
         "operational_optimization": _operational_report_subset(operational_package),
+        # C1.1: Add safe one-click listing action plan for blocked products
+        "one_click_listing_action_plan": {
+            "version": "one_click_listing_action_plan_v1",
+            "read_only": True,
+            "execution_allowed": False,
+            "ozon_api_allowed": False,
+            "real_write_allowed": False,
+            "product_identity": {
+                "product_id": product.id,
+                "offer_id": f"PLATFORM-{product.id}",
+                "ozon_product_id": None,
+                "sku": None,
+            },
+            "actions": [
+                {"action": "CREATE_CARD", "status": "BLOCKED", "reason": "OPERATIONAL_PACKAGE_NOT_READY", "execution_allowed": False, "ozon_api_allowed": False, "real_write_allowed": False},
+                {"action": "IMPORT_IMAGES", "status": "BLOCKED", "reason": "OPERATIONAL_PACKAGE_NOT_READY", "execution_allowed": False, "ozon_api_allowed": False, "real_write_allowed": False},
+                {"action": "UPDATE_PRICE", "status": "BLOCKED", "reason": "OPERATIONAL_PACKAGE_NOT_READY", "execution_allowed": False, "ozon_api_allowed": False, "real_write_allowed": False},
+                {"action": "UPDATE_STOCK", "status": "BLOCKED", "reason": "OPERATIONAL_PACKAGE_NOT_READY", "execution_allowed": False, "ozon_api_allowed": False, "real_write_allowed": False},
+                {"action": "MAKE_SELLABLE", "status": "BLOCKED", "reason": "OPERATIONAL_PACKAGE_NOT_READY", "execution_allowed": False, "ozon_api_allowed": False, "real_write_allowed": False},
+            ],
+            "summary": {"ready_count": 0, "noop_count": 0, "blocked_count": 5, "total": 5},
+            "final_decision": "BLOCKED",
+        },
     }
 
     (package_dir / "preflight_report.json").write_text(

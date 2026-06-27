@@ -489,11 +489,110 @@ async function listingRunSingle(index) {
 
     renderListingDryRunLogs({ logs });
     appendListingRunLog(`[dry-run] 商品 ${item.productId} backend dry-run 成功`);
+
+    // C1.2: Render one-click listing action plan
+    renderOneClickListingActionPlan(data, index);
   } catch (error) {
     const errorMsg = `backend dry-run 失败：${error.message}`;
     if (log) log.textContent = errorMsg;
     appendListingRunLog(errorMsg);
   }
+}
+
+function renderOneClickListingActionPlan(data, index) {
+  const panel = document.getElementById('one-click-listing-action-plan-panel');
+  if (!panel) {
+    console.info('one-click-listing-action-plan-panel not found; skipping action plan render');
+    return;
+  }
+
+  const plan = data?.one_click_listing_action_plan;
+  if (!plan) {
+    panel.innerHTML = '<div class="operator-empty">自动上架动作计划暂不可用</div>';
+    return;
+  }
+
+  const version = plan.version || 'unknown';
+  const finalDecision = plan.final_decision || 'UNKNOWN';
+  const summary = plan.summary || {};
+  const actions = plan.actions || [];
+
+  const lines = [];
+
+  // Title and subtitle
+  lines.push('<div class="operator-panel-head" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 10px;">');
+  lines.push('<div>');
+  lines.push(`<div class="operator-panel-title">一键上架动作计划 / One-Click Listing Action Plan</div>`);
+  lines.push(`<div class="operator-panel-subtitle">只读计划，不会执行真实 Ozon 操作</div>`);
+  lines.push('</div>');
+  lines.push(`<span class="operator-status blocked">record-only（仅记录）</span>`);
+  lines.push('</div>');
+
+  // Version
+  lines.push(`<div class="operator-issue" style="padding-top: 10px;"><strong>version：</strong>${escapeHtml(version)}</div>`);
+
+  // Final decision
+  const decisionClass = {
+    'READY_FOR_GUARDED_EXECUTOR': 'ready',
+    'PARTIAL_READY': 'stock-only',
+    'BLOCKED': 'blocked',
+  }[finalDecision] || 'waiting';
+  lines.push(`<div class="operator-issue"><strong>final_decision：</strong><span class="operator-status ${decisionClass}">${escapeHtml(finalDecision)}</span></div>`);
+
+  // Summary
+  lines.push(`<div class="operator-issue"><strong>摘要：</strong>READY=${summary.ready_count || 0}, NO_OP=${summary.noop_count || 0}, BLOCKED=${summary.blocked_count || 0}, total=${summary.total || 5}</div>`);
+
+  // Execution flags (all must be false)
+  lines.push(`<div class="operator-issue"><strong>执行开关（只读）：</strong>execution_allowed=${plan.execution_allowed}, ozon_api_allowed=${plan.ozon_api_allowed}, real_write_allowed=${plan.real_write_allowed}</div>`);
+
+  // Product identity
+  const productIdentity = plan.product_identity || {};
+  lines.push(`<div class="operator-issue"><strong>商品身份：</strong>product_id=${escapeHtml(productIdentity.product_id || 'N/A')}, offer_id=${escapeHtml(productIdentity.offer_id || 'N/A')}, ozon_product_id=${escapeHtml(productIdentity.ozon_product_id || 'N/A')}, sku=${escapeHtml(productIdentity.sku || 'N/A')}</div>`);
+
+  // Action list
+  lines.push('<div style="padding-top: 12px;"><strong>动作列表：</strong></div>');
+  lines.push('<div class="operator-products" style="padding-top: 8px;">');
+
+  actions.forEach((action, i) => {
+    const actionName = action.action || `ACTION-${i + 1}`;
+    const status = action.status || 'UNKNOWN';
+    const reason = action.reason || 'N/A';
+
+    const statusClass = {
+      'READY': 'ready',
+      'NO_OP': 'done',
+      'BLOCKED': 'blocked',
+    }[status] || 'waiting';
+
+    // Build status description for readability
+    let statusDescription = '';
+    if (status === 'NO_OP') {
+      statusDescription = '已完成，自动跳过';
+    } else if (status === 'READY') {
+      statusDescription = '条件满足，未来可执行';
+    } else if (status === 'BLOCKED') {
+      statusDescription = '条件不满足，自动阻断';
+    } else {
+      statusDescription = '状态未知';
+    }
+
+    lines.push(`<article class="operator-card">`);
+    lines.push(`<div class="operator-card-main">`);
+    lines.push(`<div><div class="operator-name">${escapeHtml(actionName)}</div></div>`);
+    lines.push(`<span class="operator-status ${statusClass}">${escapeHtml(status)}</span>`);
+    lines.push('</div>');
+    lines.push(`<div class="operator-issue"><strong>状态：</strong>${escapeHtml(statusDescription)}</div>`);
+    lines.push(`<div class="operator-issue"><strong>原因码：</strong>${escapeHtml(reason)}</div>`);
+    lines.push(`<div class="operator-issue"><strong>执行开关：</strong>execution_allowed=${action.execution_allowed}, ozon_api_allowed=${action.ozon_api_allowed}, real_write_allowed=${action.real_write_allowed}</div>`);
+    lines.push('</article>');
+  });
+
+  lines.push('</div>');
+
+  // Safety note
+  lines.push(`<div class="operator-issue" style="padding-top: 12px;"><strong>安全说明：</strong>所有 execution_allowed / ozon_api_allowed / real_write_allowed 均为 false，不会执行真实 Ozon 操作。</div>`);
+
+  panel.innerHTML = lines.join('');
 }
 
 async function executeProduct38StockPublish(index) {
