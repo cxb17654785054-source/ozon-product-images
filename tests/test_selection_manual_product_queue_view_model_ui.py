@@ -77,8 +77,8 @@ def test_product_queue_view_model_keeps_only_local_readonly_behavior():
     assert "本轮只读 UI 演练，不访问 1688" in js
     assert "不会调用 Ozon API" in js
     assert "/api/listing-preflight/product-38/execute-stock-publish" in js
-    # Now there are 2 POST calls: listingRunSingle() + executeProduct38StockPublish()
-    assert lowered.count("method: 'post'") == 2
+    # Now there are 3 POST calls: listingRunSingle() + executeProduct38StockPublish() + runGuardedRealTestNoopPlan()
+    assert lowered.count("method: 'post'") == 3
     assert 'method: "post"' not in lowered
     assert "method: 'put'" not in lowered
     assert 'method: "put"' not in lowered

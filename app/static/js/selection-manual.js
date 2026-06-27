@@ -257,6 +257,15 @@ function renderListingOperatorCard(item, index) {
       </div>
   ` : '';
 
+  const guardedNoopPlanButton = `
+    <button
+      class="btn btn-secondary btn-sm"
+      type="button"
+      data-action="run-guarded-real-test-noop-plan"
+      onclick="runGuardedRealTestNoopPlan(${index})"
+    >真实测试预演</button>
+  `;
+
   return `
     <article class="operator-card" data-product-id="${escapeHtml(item.productId)}">
       <div class="operator-card-main">
@@ -270,11 +279,13 @@ function renderListingOperatorCard(item, index) {
           <button class="btn btn-secondary btn-sm" type="button" data-action="open-manual-image-selection" onclick="scrollToOperatorStep('manual-image-selection')">手动选图</button>
           <button class="btn btn-secondary btn-sm" type="button" data-action="open-listing-preflight-preview" onclick="scrollToOperatorStep('listing-preflight-preview')">上架前检查</button>
           <button class="btn btn-primary btn-sm" type="button" data-action="run-readonly-dry-run" onclick="listingRunSingle(${index})">只读试运行</button>
+          ${guardedNoopPlanButton}
         </div>
       </div>
       <div class="operator-issue"><strong>运营判断：</strong>${isStockOnly ? '已到 READY_FOR_STOCK_ONLY；确认 warehouse_id 后，可只对 Product 38 补 stock=1 上线。' : '请按下方问题继续审核。'}</div>
       <div class="operator-issue"><strong>主要问题：</strong>${item.issues.map((issue) => escapeHtml(issue)).join('；')}</div>
       ${stockPublishControl}
+      <div id="guarded-real-test-noop-plan-result-${index}" class="operator-issue" style="display:none;"></div>
       <details class="operator-product-details">
         <summary>查看详情</summary>
         <pre class="operator-code">${escapeHtml(JSON.stringify(item.raw || {}, null, 2))}</pre>
@@ -660,4 +671,78 @@ function renderRealTestOperatorAcceptanceExportPreview(viewModel) {
 
 async function loadCandidateRepairPlan() {
   return null;
+}
+
+async function runGuardedRealTestNoopPlan(index) {
+  const item = listingOperatorItems[index];
+  const resultEl = document.getElementById(`guarded-real-test-noop-plan-result-${index}`);
+  const log = document.getElementById('listing-run-log');
+
+  if (!item?.productId) {
+    const errorMsg = '错误：当前商品缺少 product_id，无法调用 guarded real-test no-op plan endpoint。';
+    if (resultEl) {
+      resultEl.style.display = 'block';
+      resultEl.textContent = errorMsg;
+    }
+    appendListingRunLog(errorMsg);
+    return;
+  }
+
+  if (resultEl) {
+    resultEl.style.display = 'block';
+    resultEl.textContent = '正在调用 guarded real-test no-op plan endpoint...';
+  }
+
+  appendListingRunLog(`[guarded-noop-plan] 正在请求商品 ${item.productId} 的真实测试预演...`);
+
+  try {
+    const response = await fetch(`/api/listing-preflight/from-collected/${item.productId}/guarded-real-test-noop-plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requested_action: 'FULL_REAL_TEST' }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const detail = data.detail?.message || data.detail?.error || data.detail || 'guarded real-test no-op plan 失败';
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+
+    // Render the no-op plan result
+    const lines = [];
+    lines.push(`<strong>真实测试预演结果（只读）：</strong>`);
+    lines.push(`模式: ${escapeHtml(data.mode)} | 请求动作: ${escapeHtml(data.requested_action)}`);
+    lines.push(`最终判定: ${escapeHtml(data.final_decision)}`);
+    lines.push(`execution_allowed: ${data.execution_allowed} | ozon_api_allowed: ${data.ozon_api_allowed}`);
+    lines.push(`would_call_ozon: ${data.would_call_ozon}`);
+    lines.push(`would_create_card: ${data.would_create_card} | would_publish: ${data.would_publish}`);
+    lines.push(`would_update_stock: ${data.would_update_stock} | would_update_price: ${data.would_update_price}`);
+    lines.push(`would_import_images: ${data.would_import_images}`);
+
+    if (data.blockers && data.blockers.length > 0) {
+      lines.push(`<strong>阻断问题：</strong>${data.blockers.map(b => escapeHtml(b)).join('、')}`);
+    } else {
+      lines.push(`<strong>阻断问题：</strong>无`);
+    }
+
+    if (data.reasons && data.reasons.length > 0) {
+      lines.push(`<strong>原因：</strong>${data.reasons.map(r => escapeHtml(r)).join('、')}`);
+    }
+
+    lines.push(`<strong>安全说明：</strong>不会调用 Ozon，不会写 DB，不会更新库存/价格/图片/商品卡。`);
+
+    if (resultEl) {
+      resultEl.innerHTML = lines.join('<br>');
+    }
+
+    appendListingRunLog(`[guarded-noop-plan] 商品 ${item.productId} 真实测试预演完成：execution_allowed=${data.execution_allowed}, ozon_api_allowed=${data.ozon_api_allowed}`);
+  } catch (error) {
+    const errorMsg = `真实测试预演失败：${error.message}`;
+    if (resultEl) {
+      resultEl.style.display = 'block';
+      resultEl.textContent = errorMsg;
+    }
+    appendListingRunLog(`[guarded-noop-plan] 商品 ${item.productId} 失败：${error.message}`);
+  }
 }
