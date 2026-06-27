@@ -1306,19 +1306,31 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
     )
 
     # B10: Build product real state no-op contract
+    # B10.2: Resolve real state from local artifacts first
     from app.services.product_real_state_noop import build_product_real_state_noop_contract
+    from app.services.product_real_state_snapshot_resolver import resolve_product_real_state_snapshot
 
+    real_state_snapshot = resolve_product_real_state_snapshot(product_id=product.id)
+
+    # Merge resolver output with product snapshot
     product_snapshot_for_noop = {
         "product_id": product.id,
-        "offer_id": f"PLATFORM-{product.id}",
-        "ozon_product_id": getattr(product, "ozon_product_id", None),
-        "sku": getattr(product, "sku", None),
+        "offer_id": real_state_snapshot.get("offer_id") or f"PLATFORM-{product.id}",
+        "ozon_product_id": real_state_snapshot.get("ozon_product_id"),
+        "sku": real_state_snapshot.get("sku"),
     }
     product_real_state_noop = build_product_real_state_noop_contract(
         product_snapshot=product_snapshot_for_noop,
         listing_release_policy_contract=listing_release_policy,
         authorization_gate_snapshot=None,  # Not built yet at this point
     )
+    # Add resolver source info to inputs for debugging
+    product_real_state_noop["inputs"]["real_state_resolver"] = {
+        "source": real_state_snapshot.get("source"),
+        "source_kind": real_state_snapshot.get("source_kind"),
+        "card_exists": real_state_snapshot.get("card_exists"),
+        "warnings": real_state_snapshot.get("warnings"),
+    }
 
     authorization_gate = build_listing_publish_authorization_gate(
         product_id=product.id,
