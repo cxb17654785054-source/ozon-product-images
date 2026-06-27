@@ -1,6 +1,8 @@
 """Tests for Guarded Real-Test No-Op Plan API Endpoint.
 
 B12 endpoint tests - read-only API, no external calls.
+
+B16: Tests for real_execution_readiness inclusion in endpoint response.
 """
 
 import pytest
@@ -305,3 +307,273 @@ class TestSafetyStructure:
             assert safety.get("db_write_allowed") is False
             assert safety.get("provider_calls_allowed") is False
             assert safety.get("network_calls_allowed") is False
+
+
+class TestRealExecutionReadinessIncluded:
+    """Test 9: B16 - Endpoint includes real_execution_readiness field."""
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_present(self, client: AsyncClient):
+        """Response must contain real_execution_readiness field."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "real_execution_readiness" in data
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_version(self, client: AsyncClient):
+        """real_execution_readiness.version must be real_execution_readiness_contract_v1."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("version") == "real_execution_readiness_contract_v1"
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_status_not_ready(self, client: AsyncClient):
+        """Product 38 real_execution_readiness.readiness_status must be NOT_READY."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("readiness_status") == "NOT_READY"
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_execution_allowed_false(self, client: AsyncClient):
+        """real_execution_readiness.execution_allowed must be False."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("execution_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_ozon_api_allowed_false(self, client: AsyncClient):
+        """real_execution_readiness.ozon_api_allowed must be False."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("ozon_api_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_real_write_allowed_false(self, client: AsyncClient):
+        """real_execution_readiness.real_write_allowed must be False."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("real_write_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_all_ready_booleans_false(self, client: AsyncClient):
+        """All readiness booleans must be False for Product 38."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("create_card_ready") is False
+            assert readiness.get("publish_card_ready") is False
+            assert readiness.get("sellable_release_ready") is False
+            assert readiness.get("stock_update_ready") is False
+            assert readiness.get("price_update_ready") is False
+            assert readiness.get("image_import_ready") is False
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_all_would_flags_false(self, client: AsyncClient):
+        """All would_* flags must be False."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert readiness.get("would_call_ozon") is False
+            assert readiness.get("would_create_card") is False
+            assert readiness.get("would_publish") is False
+            assert readiness.get("would_update_stock") is False
+            assert readiness.get("would_update_price") is False
+            assert readiness.get("would_import_images") is False
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_duplicate_blocker(self, client: AsyncClient):
+        """real_execution_readiness.blockers must contain DUPLICATE_REAL_CARD_CREATION_BLOCKED."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            blockers = readiness.get("blockers", [])
+            assert "DUPLICATE_REAL_CARD_CREATION_BLOCKED" in blockers
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_release_policy_blocker(self, client: AsyncClient):
+        """real_execution_readiness.blockers must contain REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            blockers = readiness.get("blockers", [])
+            assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in blockers
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_stock_warehouse_blocker(self, client: AsyncClient):
+        """real_execution_readiness.blockers must contain STOCK_OR_WAREHOUSE_NOT_READY."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            blockers = readiness.get("blockers", [])
+            assert "STOCK_OR_WAREHOUSE_NOT_READY" in blockers
+
+    @pytest.mark.asyncio
+    async def test_real_execution_readiness_no_duplicate_blockers(self, client: AsyncClient):
+        """real_execution_readiness.blockers must not have duplicates."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            blockers = readiness.get("blockers", [])
+            # Check no duplicates
+            assert len(blockers) == len(set(blockers))
+
+
+class TestNoopPlanStillUnchanged:
+    """Test 10: B16 - Original noop plan fields unchanged."""
+
+    @pytest.mark.asyncio
+    async def test_noop_plan_version_unchanged(self, client: AsyncClient):
+        """version must still be guarded_real_test_noop_plan_v1."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            assert data["version"] == "guarded_real_test_noop_plan_v1"
+
+    @pytest.mark.asyncio
+    async def test_noop_plan_final_decision_blocked(self, client: AsyncClient):
+        """final_decision must be BLOCKED."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            assert data["final_decision"] == "BLOCKED"
+
+    @pytest.mark.asyncio
+    async def test_noop_plan_all_would_false(self, client: AsyncClient):
+        """All would_* flags in noop plan must be False."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            assert data["would_call_ozon"] is False
+            assert data["would_create_card"] is False
+            assert data["would_publish"] is False
+            assert data["would_update_stock"] is False
+            assert data["would_update_price"] is False
+            assert data["would_import_images"] is False
+
+    @pytest.mark.asyncio
+    async def test_noop_plan_no_duplicate_blockers(self, client: AsyncClient):
+        """Noop plan blockers must not have duplicates."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            blockers = data.get("blockers", [])
+            assert len(blockers) == len(set(blockers))
+
+
+class TestOldManualAuthorizationAbsentFromReadiness:
+    """Test 11: B16 - Old manual authorization terms absent from real_execution_readiness."""
+
+    @pytest.mark.asyncio
+    async def test_no_authorization_required_in_readiness(self, client: AsyncClient):
+        """real_execution_readiness must not contain authorization_required."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            assert "authorization_required" not in readiness
+            assert "operator_authorization" not in readiness
+            assert "request_operator_authorization" not in readiness
+
+    @pytest.mark.asyncio
+    async def test_no_manual_auth_terms_in_readiness_blockers(self, client: AsyncClient):
+        """real_execution_readiness blockers must not contain manual auth terms."""
+        response = await client.post(
+            "/api/listing-preflight/from-collected/38/guarded-real-test-noop-plan",
+            json={},
+        )
+
+        if response.status_code == 200:
+            data = response.json()
+            readiness = data.get("real_execution_readiness", {})
+            blockers_text = " ".join(readiness.get("blockers", []))
+            reasons_text = " ".join(readiness.get("warnings", []))
+            combined = blockers_text + " " + reasons_text
+
+            assert "人工授权" not in combined
+            assert "人工确认" not in combined
+            assert "人工复核" not in combined

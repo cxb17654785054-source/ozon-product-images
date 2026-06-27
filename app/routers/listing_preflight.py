@@ -16,6 +16,7 @@ from app.database import get_db
 from app.models.collected_product import CollectedProduct
 from app.services.listing_preflight import build_preflight_attempt_package, build_listing_payload_async
 from app.services.guarded_real_test_noop_plan import build_guarded_real_test_noop_plan
+from app.services.real_execution_readiness import build_real_execution_readiness_contract
 from app.services.content_enrichment import enrich_product_content, build_final_attributes
 from app.services.ozon_attribute_autofill import autofill_ozon_attributes
 from app.services.ozon_category_metadata import OzonCategoryMetadataCache, DEFAULT_CACHE_DIR
@@ -368,6 +369,11 @@ async def get_guarded_real_test_noop_plan(
     product_real_state_noop = report.get("product_real_state_noop")
     authorization_gate = report.get("authorization_gate")
 
+    # B4: Extract warehouse_stock_readiness from authorization_gate if present
+    warehouse_stock_readiness = None
+    if authorization_gate and "warehouse_stock_readiness" in authorization_gate:
+        warehouse_stock_readiness = authorization_gate.get("warehouse_stock_readiness")
+
     # Determine requested action
     requested_action = (req.requested_action if req else None) or "FULL_REAL_TEST"
 
@@ -379,6 +385,20 @@ async def get_guarded_real_test_noop_plan(
         authorization_gate_snapshot=authorization_gate,
         requested_action=requested_action,
     )
+
+    # B16: Build real execution readiness contract
+    real_execution_readiness = build_real_execution_readiness_contract(
+        requested_action=requested_action,
+        preflight_snapshot=preflight_snapshot,
+        listing_release_policy_contract=listing_release_policy,
+        product_real_state_noop_contract=product_real_state_noop,
+        guarded_noop_plan=plan,
+        authorization_gate_snapshot=authorization_gate,
+        warehouse_stock_readiness_contract=warehouse_stock_readiness,
+    )
+
+    # Add real execution readiness to response
+    plan["real_execution_readiness"] = real_execution_readiness
 
     return plan
 
