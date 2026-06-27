@@ -732,6 +732,24 @@ async function runGuardedRealTestNoopPlan(index) {
 
     lines.push(`<strong>安全说明：</strong>不会调用 Ozon，不会写 DB，不会更新库存/价格/图片/商品卡。`);
 
+    // B17: Render real_execution_readiness section
+    const readiness = data.real_execution_readiness || {};
+    lines.push(`<hr><strong>真实执行准备状态（只读）：</strong>`);
+    lines.push(`readiness_status: ${escapeHtml(readiness.readiness_status || 'N/A')}`);
+    lines.push(`execution_allowed: ${readiness.execution_allowed} | ozon_api_allowed: ${readiness.ozon_api_allowed} | real_write_allowed: ${readiness.real_write_allowed}`);
+    lines.push(`create_card_ready: ${readiness.create_card_ready} | publish_card_ready: ${readiness.publish_card_ready} | sellable_release_ready: ${readiness.sellable_release_ready}`);
+    lines.push(`stock_update_ready: ${readiness.stock_update_ready} | price_update_ready: ${readiness.price_update_ready} | image_import_ready: ${readiness.image_import_ready}`);
+    lines.push(`would_call_ozon: ${readiness.would_call_ozon} | would_create_card: ${readiness.would_create_card} | would_publish: ${readiness.would_publish}`);
+    lines.push(`would_update_stock: ${readiness.would_update_stock} | would_update_price: ${readiness.would_update_price} | would_import_images: ${readiness.would_import_images}`);
+
+    if (readiness.blockers && readiness.blockers.length > 0) {
+      lines.push(`<strong>准备阻断：</strong>${readiness.blockers.map(b => escapeHtml(b)).join('、')}`);
+    } else {
+      lines.push(`<strong>准备阻断：</strong>无`);
+    }
+
+    lines.push(`<strong>备注：</strong>当前不具备真实执行条件，真实写入未放行。`);
+
     if (resultEl) {
       resultEl.innerHTML = lines.join('<br>');
     }
