@@ -73,6 +73,7 @@ def build_guarded_real_test_operator_package(
             "real_state_status": "UNKNOWN",
             "noop_plan_status": "UNKNOWN",
             "real_execution_readiness_status": "UNKNOWN",
+            "image_gate_status": "UNKNOWN",
         },
         "blockers": [],
         "warnings": [],
@@ -122,12 +123,23 @@ def build_guarded_real_test_operator_package(
     what_is_ready = []
     what_is_blocked = []
 
-    # Extract product identity
+    # Extract product identity from product_snapshot first, then enrich from product_real_state_noop_contract
     if product_snapshot:
         result["product_identity"]["product_id"] = product_snapshot.get("product_id")
         result["product_identity"]["offer_id"] = product_snapshot.get("offer_id")
         result["product_identity"]["ozon_product_id"] = product_snapshot.get("ozon_product_id")
         result["product_identity"]["sku"] = product_snapshot.get("sku")
+
+    # Enrich product identity from product_real_state_noop_contract if available
+    if product_real_state_noop_contract:
+        identity_from_contract = product_real_state_noop_contract.get("product_identity", {})
+        # Only override if contract has more complete values
+        if identity_from_contract.get("offer_id") and not result["product_identity"]["offer_id"]:
+            result["product_identity"]["offer_id"] = identity_from_contract.get("offer_id")
+        if identity_from_contract.get("ozon_product_id") and not result["product_identity"]["ozon_product_id"]:
+            result["product_identity"]["ozon_product_id"] = identity_from_contract.get("ozon_product_id")
+        if identity_from_contract.get("sku") and not result["product_identity"]["sku"]:
+            result["product_identity"]["sku"] = identity_from_contract.get("sku")
 
     # Extract key values from contracts
     real_state_status = None
@@ -180,6 +192,24 @@ def build_guarded_real_test_operator_package(
     else:
         result["summary"]["quality_status"] = "LOW"
         what_is_blocked.append("PRODUCT_QUALITY_NOT_READY")
+
+    # Determine image status - check if image gate passed
+    image_gate_failed = False
+    if authorization_gate_snapshot:
+        image_gate_failed = authorization_gate_snapshot.get("image_quality_gate_failed", False)
+        # Also check for image blockers in auth blockers
+        auth_blockers_list = authorization_gate_snapshot.get("real_publish_blockers", [])
+        if "IMAGE_QUALITY_GATE_NOT_PASSED" in auth_blockers_list or "IMAGE_HUMAN_REVIEW_REQUIRED" in auth_blockers_list:
+            image_gate_failed = True
+
+    if not image_gate_failed:
+        result["summary"]["image_status"] = "IMAGE_GATE_READY"
+        result["summary"]["image_gate_status"] = "PASS"
+        what_is_ready.append("IMAGE_GATE_READY")
+    else:
+        result["summary"]["image_status"] = "IMAGE_GATE_NOT_READY"
+        result["summary"]["image_gate_status"] = "BLOCKED"
+        what_is_blocked.append("IMAGE_GATE_NOT_READY")
 
     # Determine real state status
     if real_state_status:
