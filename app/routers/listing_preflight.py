@@ -15,6 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.collected_product import CollectedProduct
 from app.services.listing_preflight import build_preflight_attempt_package, build_listing_payload_async
+from app.services.guarded_real_test_noop_plan import build_guarded_real_test_noop_plan
 from app.services.content_enrichment import enrich_product_content, build_final_attributes
 from app.services.ozon_attribute_autofill import autofill_ozon_attributes
 from app.services.ozon_category_metadata import OzonCategoryMetadataCache, DEFAULT_CACHE_DIR
@@ -114,6 +115,14 @@ class Product38StockPublishRequest(BaseModel):
     product_id: int = Field(PRODUCT_38_LOCAL_ID, description="Must be Product 38.")
     offer_id: str = Field(PRODUCT_38_OFFER_ID, description="Must be PLATFORM-38.")
     warehouse_id: int = Field(..., gt=0, description="Existing Ozon warehouse ID.")
+
+
+class GuardedRealTestNoopPlanRequest(BaseModel):
+    requested_action: str = Field(
+        "FULL_REAL_TEST",
+        pattern="^(CREATE_CARD|PUBLISH_CARD|MAKE_SELLABLE|UPDATE_STOCK|UPDATE_PRICE|IMPORT_IMAGES|FULL_REAL_TEST)$",
+        description="Action to plan. Defaults to FULL_REAL_TEST.",
+    )
 
 
 @router.post("/auto-match-category/{product_id}")
@@ -298,6 +307,80 @@ async def create_from_collected(product_id: int, db: AsyncSession = Depends(get_
             detail={"code": "INTERNAL_ERROR", "message": str(exc)},
         ) from exc
     return result.to_response()
+
+
+@router.post("/from-collected/{product_id}/guarded-real-test-noop-plan")
+async def get_guarded_real_test_noop_plan(
+    product_id: int,
+    req: GuardedRealTestNoopPlanRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Build a guarded real-test no-op execution plan for a collected product.
+
+    This endpoint is read-only:
+    - No Ozon API calls
+    - No DB writes
+    - No stock/price/warehouse/product card updates
+    - No secrets/profile reads
+
+    Returns a plan answering: "If a real-test action were requested, what would the system do?"
+
+    For existing products (like Product 38), the answer is NO_OP or BLOCKED.
+    For new products, the answer is READY_FOR_FUTURE_GUARDED_EXECUTION (but never authorizes real writes).
+
+    Args:
+        product_id: CollectedProduct ID.
+        requested_action: Action to plan. Defaults to FULL_REAL_TEST.
+
+    Returns:
+        Guarded no-op plan with decision, blockers, reasons, and safety flags.
+    """
+    product = await db.get(CollectedProduct, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Collected product not found")
+
+    try:
+        # Build preflight attempt package (read-only, generates local artifacts)
+        result = build_preflight_attempt_package(product, PREFLIGHT_DIR)
+        report = result.report
+    except PreListingOptimizationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except Exception as exc:
+        import logging
+        logging.exception(f"Preflight error for product {product_id}")
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "INTERNAL_ERROR", "message": str(exc)},
+        ) from exc
+
+    # Extract contracts from preflight report
+    preflight_snapshot = {
+        "product_id": product_id,
+        "score": report.get("score", 0),
+        "quality_level": report.get("quality_level", "LOW"),
+        "blockers": report.get("blockers", []),
+    }
+
+    listing_release_policy = report.get("listing_release_policy")
+    product_real_state_noop = report.get("product_real_state_noop")
+    authorization_gate = report.get("authorization_gate")
+
+    # Determine requested action
+    requested_action = (req.requested_action if req else None) or "FULL_REAL_TEST"
+
+    # Build guarded no-op plan
+    plan = build_guarded_real_test_noop_plan(
+        preflight_snapshot=preflight_snapshot,
+        listing_release_policy_contract=listing_release_policy,
+        product_real_state_noop_contract=product_real_state_noop,
+        authorization_gate_snapshot=authorization_gate,
+        requested_action=requested_action,
+    )
+
+    return plan
 
 
 @router.post("/optimize/{product_id}")
