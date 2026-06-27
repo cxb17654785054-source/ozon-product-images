@@ -744,6 +744,7 @@ def build_listing_publish_authorization_gate(
     operator_authorization: bool = False,
     warehouse_stock_readiness_contract: dict | None = None,
     release_policy_snapshot: dict | None = None,
+    listing_release_policy_contract: dict | None = None,
 ) -> dict:
     """Build authorization gate for real Ozon publication.
 
@@ -759,17 +760,21 @@ def build_listing_publish_authorization_gate(
     B5.2: Replaced operator_authorization with release_policy_satisfied.
     Real publish is blocked by automatic release policy, not manual authorization.
 
+    B7: Now consumes listing_release_policy_contract for card/sellable release policy.
+    If contract is provided, it provides sellable_release_policy_satisfied status.
+
     Args:
         product_id: Product ID for reference.
         preflight_report: The preflight audit report.
         warehouse_ready: (Deprecated) Whether warehouse is configured and ready.
         stock_ready: (Deprecated) Whether stock is set and ready.
-        release_policy_satisfied: Whether automatic release policy is satisfied.
+        release_policy_satisfied: (Deprecated) Whether automatic release policy is satisfied.
         image_quality_gate_failed: Whether automated image quality gate failed.
         image_human_review_required: (Deprecated) Legacy field, mapped to image_quality_gate_failed.
         operator_authorization: (Deprecated) Legacy field, mapped to release_policy_satisfied.
         warehouse_stock_readiness_contract: B4 contract from warehouse_stock_readiness builder.
-        release_policy_snapshot: Release policy snapshot for sellable release check.
+        release_policy_snapshot: (Deprecated) Release policy snapshot for sellable release check.
+        listing_release_policy_contract: B7 contract from listing_release_policy builder.
 
     Returns:
         Authorization gate dict with publish_allowed, authorization_status, and blockers.
@@ -815,10 +820,26 @@ def build_listing_publish_authorization_gate(
     if not final_warehouse_ready or not final_stock_ready:
         blockers.append("STOCK_OR_WAREHOUSE_NOT_READY")
 
+    # B7: Determine sellable release policy satisfaction from listing_release_policy_contract
+    # If contract is provided, use its sellable_release_policy_satisfied field
+    # Otherwise, fall back to legacy release_policy_satisfied/operator_authorization
+    if listing_release_policy_contract is not None:
+        sellable_release_policy_satisfied = listing_release_policy_contract.get(
+            "sellable_release_policy_satisfied", False
+        )
+        card_publish_policy_satisfied = listing_release_policy_contract.get(
+            "card_publish_policy_satisfied", False
+        )
+        policy_status = listing_release_policy_contract.get("policy_status", "BLOCKED")
+    else:
+        # Legacy fallback: use release_policy_satisfied or operator_authorization
+        sellable_release_policy_satisfied = release_policy_satisfied or operator_authorization
+        card_publish_policy_satisfied = False  # Unknown without release policy contract
+        policy_status = "BLOCKED"
+
     # B5.2: Check release policy (replaces operator authorization)
-    # Map legacy operator_authorization to release_policy_satisfied for backward compatibility
-    final_release_satisfied = release_policy_satisfied or operator_authorization
-    if not final_release_satisfied:
+    # Real publish is blocked if sellable release policy is not satisfied
+    if not sellable_release_policy_satisfied:
         blockers.append("REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED")
 
     # Determine authorization status
@@ -839,7 +860,7 @@ def build_listing_publish_authorization_gate(
         "dry_run_ready": dry_run_ready,
         "publish_allowed": publish_allowed,
         "release_policy_enforced": True,
-        "release_policy_satisfied": final_release_satisfied,
+        "release_policy_satisfied": sellable_release_policy_satisfied,
         "authorization_status": authorization_status,
         "ozon_api_allowed": False,
         "would_publish": False,
@@ -854,6 +875,12 @@ def build_listing_publish_authorization_gate(
             "can_publish_card": wr_can_publish_card,
             "can_make_sellable": wr_can_make_sellable,
             "blockers": wr_blockers,
+        },
+        # B7: Add listing release policy details
+        "listing_release_policy_status": {
+            "policy_status": policy_status,
+            "card_publish_policy_satisfied": card_publish_policy_satisfied,
+            "sellable_release_policy_satisfied": sellable_release_policy_satisfied,
         },
         # A1.1: New automated gate field (legacy field kept for compatibility)
         "image_quality_gate_failed": image_gate_failed,
@@ -1255,10 +1282,29 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
     # P2: Build authorization gate for real publication
     # A2.2: Only OCR risk triggers blocker, not no-text images
     # B4: Build warehouse/stock readiness contract from empty snapshots in dry-run phase
+    # B7: Build listing release policy contract from preflight, image gate, and warehouse readiness
     from app.services.warehouse_stock_readiness import build_warehouse_stock_readiness_contract
+    from app.services.listing_release_policy import build_listing_release_policy_contract
 
     image_human_review_required = "IMAGE_OCR_RISK_DETECTED" in img_preview_risk_flags and img_preview_needs_review > 0
+    image_quality_gate_failed = image_human_review_required
     warehouse_stock_readiness = build_warehouse_stock_readiness_contract()
+
+    # B7: Build listing release policy contract
+    listing_release_policy = build_listing_release_policy_contract(
+        preflight_snapshot={
+            "score": score,
+            "quality_level": quality_level,
+            "blockers": blockers,
+            "ready_for_high_quality_submit": ready,
+        },
+        image_gate_snapshot={
+            "image_quality_gate_failed": image_quality_gate_failed,
+            "blockers": ["IMAGE_QUALITY_GATE_NOT_PASSED"] if image_quality_gate_failed else [],
+        },
+        warehouse_stock_readiness_contract=warehouse_stock_readiness,
+    )
+
     authorization_gate = build_listing_publish_authorization_gate(
         product_id=product.id,
         preflight_report={
@@ -1270,8 +1316,8 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
             "gate_summary": gate_summary,
         },
         warehouse_stock_readiness_contract=warehouse_stock_readiness,
-        operator_authorization=False,  # Always false in dry-run phase
-        image_human_review_required=image_human_review_required,
+        listing_release_policy_contract=listing_release_policy,
+        image_quality_gate_failed=image_quality_gate_failed,
     )
 
     return {
@@ -1294,6 +1340,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "target_score": TARGET_SCORE,
         "score_version": SCORE_VERSION,
         "authorization_gate": authorization_gate,
+        "listing_release_policy": listing_release_policy,
     }
 
 
