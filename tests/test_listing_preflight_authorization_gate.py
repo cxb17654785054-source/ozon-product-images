@@ -524,3 +524,224 @@ class TestAuthorizationGateIntegration:
                 assert "IMAGE_QUALITY_GATE_NOT_PASSED" not in gate["real_publish_blockers"]
             # Legacy blocker code should NOT be present
             assert "IMAGE_HUMAN_REVIEW_REQUIRED" not in gate["real_publish_blockers"]
+
+
+class TestProductRealStateNoopIntegration:
+    """B10: Tests for product_real_state_noop integration in preflight report."""
+
+    def _minimal_product_with_real_ids(self) -> CollectedProduct:
+        """Product with real Ozon identifiers (Product 38-like).
+
+        Note: CollectedProduct model doesn't have ozon_product_id or sku fields.
+        In real usage, these are obtained from external sources or product state.
+        For testing, we mock the getattr call in listing_preflight.py.
+        """
+        product = CollectedProduct(
+            id=38,
+            name="Test Product",
+            url_1688="https://example.com/product/38",
+            main_image="https://example.com/image.jpg",
+            images=json.dumps(["https://example.com/image.jpg"] * 5),
+            pipeline_status="verified",
+            verdict="accept",
+            sell_price_rub=1000,
+            weight_g=500,
+            length_cm=10,
+            width_cm=10,
+            height_cm=10,
+            # Use Product 38's validated category/type pair
+            ozon_category_id=17028673,
+            ozon_attributes=json.dumps({
+                "_type_id": 95189,
+                "8229": {"dictionary_value_id": 95189, "value": "Миска для животных"},
+                "85": {"dictionary_value_id": 126745801, "value": "Нет бренда"},
+                "9048": "Миска для медленного кормления",
+                "4389": {"dictionary_value_id": 90296, "value": "Китай"},
+            }),
+            title_ru_seo="Миска для медленного кормления для кошек",
+            rich_description="Описание продукта на русском языке. " * 50,  # 500+ chars
+        )
+        # Add attributes that listing_preflight.py looks for via getattr
+        product.ozon_product_id = 5178756010
+        product.sku = 4805980873
+        return product
+
+    def _minimal_product_no_real_ids(self) -> CollectedProduct:
+        """Product without real Ozon identifiers (new product)."""
+        product = CollectedProduct(
+            id=39,
+            name="Test Product New",
+            url_1688="https://example.com/product/39",
+            main_image="https://example.com/image.jpg",
+            images=json.dumps(["https://example.com/image.jpg"] * 5),
+            pipeline_status="verified",
+            verdict="accept",
+            sell_price_rub=1000,
+            weight_g=500,
+            length_cm=10,
+            width_cm=10,
+            height_cm=10,
+            # Use Product 38's validated category/type pair
+            ozon_category_id=17028673,
+            ozon_attributes=json.dumps({
+                "_type_id": 95189,
+                "8229": {"dictionary_value_id": 95189, "value": "Миска для животных"},
+                "85": {"dictionary_value_id": 126745801, "value": "Нет бренда"},
+                "9048": "Миска для медленного кормления",
+                "4389": {"dictionary_value_id": 90296, "value": "Китай"},
+            }),
+            title_ru_seo="Миска для медленного кормления для кошек",
+            rich_description="Описание продукта на русском языке. " * 50,  # 500+ chars
+        )
+        return product
+
+    def _minimal_payload(self) -> dict:
+        return {
+            "offer_id": "PLATFORM-38",
+            "name": "Миска для медленного кормления для кошек",
+            "description_category_id": 17028673,
+            "type_id": 95189,
+            "price": "1000",
+            "currency_code": "CNY",
+            "vat": "0",
+            "depth": 10,
+            "width": 10,
+            "height": 10,
+            "dimension_unit": "cm",
+            "weight": 500,
+            "weight_unit": "g",
+            "images": ["https://example.com/image.jpg"] * 5,
+            "primary_image": "https://example.com/image.jpg",
+            "attributes": [
+                {"id": 8229, "values": [{"dictionary_value_id": 95189}]},
+                {"id": 85, "values": [{"value": "Нет бренда"}]},
+                {"id": 9048, "values": [{"value": "Миска для медленного кормления"}]},
+                {"id": 4389, "values": [{"dictionary_value_id": 90296}]},
+            ],
+            "description": "Описание продукта на русском языке. " * 50,
+        }
+
+    def test_preflight_report_includes_product_real_state_noop(self):
+        """B10: Preflight report should include product_real_state_noop."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        assert "product_real_state_noop" in report
+        noop = report["product_real_state_noop"]
+        assert noop["version"] == "product_real_state_noop_contract_v1"
+
+    def test_existing_product_real_state_already_exists(self):
+        """B10: Product 38-like with ozon_product_id and sku should show ALREADY_EXISTS."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        noop = report["product_real_state_noop"]
+        assert noop["real_state_status"] == "ALREADY_EXISTS"
+        assert noop["real_card_creation_action"] == "NO_OP_ALREADY_EXISTS"
+        assert noop["duplicate_card_creation_allowed"] is False
+        assert noop["would_create_card"] is False
+        assert noop["would_publish"] is False
+        assert "DUPLICATE_REAL_CARD_CREATION_BLOCKED" in noop["blockers"]
+
+    def test_existing_product_all_write_flags_false(self):
+        """B10: Existing product must have all write flags false."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        noop = report["product_real_state_noop"]
+        assert noop["would_create_card"] is False
+        assert noop["would_publish"] is False
+        assert noop["would_update_stock"] is False
+        assert noop["would_update_price"] is False
+        assert noop["would_update_warehouse"] is False
+        assert noop["would_import_images"] is False
+
+    def test_existing_product_release_policy_remains_card_ready(self):
+        """B10: Existing product release policy should remain CARD_PUBLISH_READY."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        policy = report["listing_release_policy"]
+        assert policy["policy_status"] == "CARD_PUBLISH_READY"
+        assert policy["card_publish_policy_satisfied"] is True
+        assert policy["sellable_release_policy_satisfied"] is False
+
+    def test_existing_product_authorization_gate_blocked(self):
+        """B10: Authorization gate should remain blocked for existing product."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        gate = report["authorization_gate"]
+        assert gate["authorization_status"] == "BLOCKED"
+        assert gate["publish_allowed"] is False
+        assert "STOCK_OR_WAREHOUSE_NOT_READY" in gate["real_publish_blockers"]
+        assert "REAL_PUBLISH_RELEASE_POLICY_NOT_SATISFIED" in gate["real_publish_blockers"]
+
+    def test_old_manual_auth_blocker_absent(self):
+        """B10: REAL_PUBLISH_AUTHORIZATION_REQUIRED should not appear."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        gate = report["authorization_gate"]
+        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" not in gate["real_publish_blockers"]
+
+        noop = report["product_real_state_noop"]
+        assert "REAL_PUBLISH_AUTHORIZATION_REQUIRED" not in noop["blockers"]
+
+    def test_new_product_real_state_not_created(self):
+        """B10: Product without real IDs should show NOT_CREATED.
+
+        Note: New product has no ozon_product_id/sku, so real_state_status is NOT_CREATED.
+        But card_publish_policy_satisfied=True, so action is READY_FOR_CREATE_CHECK.
+        """
+        product = self._minimal_product_no_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        noop = report["product_real_state_noop"]
+        assert noop["real_state_status"] == "NOT_CREATED"
+        # Card publish policy is satisfied (preflight score=100), so action should be READY_FOR_CREATE_CHECK
+        assert noop["real_card_creation_action"] == "READY_FOR_CREATE_CHECK"
+        # Still no writes allowed in no-op contract
+        assert noop["would_create_card"] is False
+        assert noop["would_publish"] is False
+
+    def test_safety_flags_all_false_in_noop(self):
+        """B10: Safety flags must all be False in no-op contract."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        safety = report["product_real_state_noop"]["safety"]
+        assert safety["read_only"] is True
+        assert safety["ozon_api_allowed"] is False
+        assert safety["db_write_allowed"] is False
+        assert safety["provider_calls_allowed"] is False
+        assert safety["network_calls_allowed"] is False
+        assert safety["would_create_card"] is False
+        assert safety["would_publish"] is False
+        assert safety["would_update_stock"] is False
+        assert safety["would_update_price"] is False
+        assert safety["would_update_warehouse"] is False
+        assert safety["would_import_images"] is False
+
+    def test_no_manual_auth_semantics_in_noop(self):
+        """B10: No-op contract must not contain manual auth semantics."""
+        product = self._minimal_product_with_real_ids()
+        payload = self._minimal_payload()
+        report = audit_listing_payload(product, payload)
+
+        noop_str = str(report["product_real_state_noop"]).lower()
+        assert "operator_authorization" not in noop_str
+        assert "authorization_required" not in noop_str
+        assert "request_operator_authorization" not in noop_str
+        # Also check Chinese manual auth terms
+        noop_full = str(report["product_real_state_noop"])
+        assert "人工授权" not in noop_full
+        assert "人工确认" not in noop_full

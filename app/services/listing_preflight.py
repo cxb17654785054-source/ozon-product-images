@@ -1305,6 +1305,21 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         warehouse_stock_readiness_contract=warehouse_stock_readiness,
     )
 
+    # B10: Build product real state no-op contract
+    from app.services.product_real_state_noop import build_product_real_state_noop_contract
+
+    product_snapshot_for_noop = {
+        "product_id": product.id,
+        "offer_id": f"PLATFORM-{product.id}",
+        "ozon_product_id": getattr(product, "ozon_product_id", None),
+        "sku": getattr(product, "sku", None),
+    }
+    product_real_state_noop = build_product_real_state_noop_contract(
+        product_snapshot=product_snapshot_for_noop,
+        listing_release_policy_contract=listing_release_policy,
+        authorization_gate_snapshot=None,  # Not built yet at this point
+    )
+
     authorization_gate = build_listing_publish_authorization_gate(
         product_id=product.id,
         preflight_report={
@@ -1341,6 +1356,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "score_version": SCORE_VERSION,
         "authorization_gate": authorization_gate,
         "listing_release_policy": listing_release_policy,
+        "product_real_state_noop": product_real_state_noop,
     }
 
 
