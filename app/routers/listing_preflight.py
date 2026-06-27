@@ -17,6 +17,7 @@ from app.models.collected_product import CollectedProduct
 from app.services.listing_preflight import build_preflight_attempt_package, build_listing_payload_async
 from app.services.guarded_real_test_noop_plan import build_guarded_real_test_noop_plan
 from app.services.real_execution_readiness import build_real_execution_readiness_contract
+from app.services.guarded_real_test_operator_package import build_guarded_real_test_operator_package
 from app.services.content_enrichment import enrich_product_content, build_final_attributes
 from app.services.ozon_attribute_autofill import autofill_ozon_attributes
 from app.services.ozon_category_metadata import OzonCategoryMetadataCache, DEFAULT_CACHE_DIR
@@ -123,6 +124,14 @@ class GuardedRealTestNoopPlanRequest(BaseModel):
         "FULL_REAL_TEST",
         pattern="^(CREATE_CARD|PUBLISH_CARD|MAKE_SELLABLE|UPDATE_STOCK|UPDATE_PRICE|IMPORT_IMAGES|FULL_REAL_TEST)$",
         description="Action to plan. Defaults to FULL_REAL_TEST.",
+    )
+
+
+class GuardedRealTestOperatorPackageRequest(BaseModel):
+    requested_action: str = Field(
+        "FULL_REAL_TEST",
+        pattern="^(CREATE_CARD|PUBLISH_CARD|MAKE_SELLABLE|UPDATE_STOCK|UPDATE_PRICE|IMPORT_IMAGES|FULL_REAL_TEST)$",
+        description="Action to evaluate. Defaults to FULL_REAL_TEST.",
     )
 
 
@@ -401,6 +410,128 @@ async def get_guarded_real_test_noop_plan(
     plan["real_execution_readiness"] = real_execution_readiness
 
     return plan
+
+
+@router.post("/from-collected/{product_id}/guarded-real-test-operator-package")
+async def get_guarded_real_test_operator_package(
+    product_id: int,
+    req: GuardedRealTestOperatorPackageRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Build a guarded real-test operator package for a collected product.
+
+    This endpoint is read-only:
+    - No Ozon API calls
+    - No DB writes (except standard local preflight artifact generation)
+    - No stock/price/warehouse/product card updates
+    - No secrets/profile reads
+
+    Returns a top-level operator package aggregating all preflight contracts
+    into a single decision for the operator/control layer.
+
+    This package NEVER authorizes real execution - it only reports status.
+
+    Args:
+        product_id: CollectedProduct ID.
+        requested_action: Action to evaluate. Defaults to FULL_REAL_TEST.
+
+    Returns:
+        Guarded operator package with final decision, blockers, operator view, and safety flags.
+    """
+    product = await db.get(CollectedProduct, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Collected product not found")
+
+    try:
+        # Build preflight attempt package (read-only, generates local artifacts)
+        result = build_preflight_attempt_package(product, PREFLIGHT_DIR)
+        report = result.report
+    except PreListingOptimizationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except Exception as exc:
+        import logging
+        logging.exception(f"Preflight error for product {product_id}")
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "INTERNAL_ERROR", "message": str(exc)},
+        ) from exc
+
+    # Extract product snapshot
+    product_snapshot = {
+        "product_id": product_id,
+        "offer_id": getattr(product, "offer_id", None),
+        "ozon_product_id": getattr(product, "ozon_product_id", None),
+        "sku": getattr(product, "sku", None),
+    }
+
+    # Extract contracts from preflight report
+    preflight_snapshot = {
+        "product_id": product_id,
+        "score": report.get("score", 0),
+        "quality_level": report.get("quality_level", "LOW"),
+        "blockers": report.get("blockers", []),
+    }
+
+    listing_release_policy = report.get("listing_release_policy")
+    product_real_state_noop = report.get("product_real_state_noop")
+    authorization_gate = report.get("authorization_gate")
+
+    # Determine requested action
+    requested_action = (req.requested_action if req else None) or "FULL_REAL_TEST"
+
+    # Build guarded no-op plan
+    guarded_noop_plan = build_guarded_real_test_noop_plan(
+        preflight_snapshot=preflight_snapshot,
+        listing_release_policy_contract=listing_release_policy,
+        product_real_state_noop_contract=product_real_state_noop,
+        authorization_gate_snapshot=authorization_gate,
+        requested_action=requested_action,
+    )
+
+    # Build real execution readiness contract
+    warehouse_stock_readiness = None
+    if authorization_gate and "warehouse_stock_readiness" in authorization_gate:
+        warehouse_stock_readiness = authorization_gate.get("warehouse_stock_readiness")
+
+    real_execution_readiness = build_real_execution_readiness_contract(
+        requested_action=requested_action,
+        preflight_snapshot=preflight_snapshot,
+        listing_release_policy_contract=listing_release_policy,
+        product_real_state_noop_contract=product_real_state_noop,
+        guarded_noop_plan=guarded_noop_plan,
+        authorization_gate_snapshot=authorization_gate,
+        warehouse_stock_readiness_contract=warehouse_stock_readiness,
+    )
+
+    # Build operator package
+    operator_package = build_guarded_real_test_operator_package(
+        product_snapshot=product_snapshot,
+        preflight_snapshot=preflight_snapshot,
+        listing_release_policy_contract=listing_release_policy,
+        product_real_state_noop_contract=product_real_state_noop,
+        authorization_gate_snapshot=authorization_gate,
+        guarded_noop_plan=guarded_noop_plan,
+        real_execution_readiness_contract=real_execution_readiness,
+    )
+
+    return {
+        "product_id": product_id,
+        "requested_action": requested_action,
+        "guarded_real_test_operator_package": operator_package,
+        "source": {
+            "preflight_run_id": result.run_id,
+            "artifact_path": str(PREFLIGHT_DIR / result.run_id),
+        },
+        "safety": {
+            "read_only": True,
+            "ozon_api_allowed": False,
+            "real_write_allowed": False,
+            "execution_allowed": False,
+        },
+    }
 
 
 @router.post("/optimize/{product_id}")
