@@ -190,7 +190,10 @@ class ProductIdentityResolverContract:
         }
 
     @staticmethod
-    def validate_payload_for_c8c3(payload: dict[str, Any]) -> dict[str, Any]:
+    def validate_payload_for_c8c3(
+        payload: dict[str, Any],
+        expected_offer_id: str | None = None,
+    ) -> dict[str, Any]:
         """
         Validate payload for C8-C.3 endpoint.
 
@@ -198,6 +201,7 @@ class ProductIdentityResolverContract:
 
         Args:
             payload: Payload dict
+            expected_offer_id: Expected offer_id in filter (optional, for generic validation)
 
         Returns:
             Validation result dict with:
@@ -235,8 +239,8 @@ class ProductIdentityResolverContract:
             errors.append(f"filter.offer_id must be list, got {type(offer_id_list).__name__}")
         elif len(offer_id_list) != 1:
             errors.append(f"filter.offer_id must contain exactly 1 item, got {len(offer_id_list)}")
-        elif offer_id_list[0] != PRODUCT_38_OFFER_ID:
-            errors.append(f"filter.offer_id must be ['{PRODUCT_38_OFFER_ID}'], got {offer_id_list}")
+        elif expected_offer_id is not None and offer_id_list[0] != expected_offer_id:
+            errors.append(f"filter.offer_id must be ['{expected_offer_id}'], got {offer_id_list}")
 
         # Check visibility
         visibility = filter_obj.get("visibility")
@@ -342,13 +346,14 @@ def build_product_identity_resolver_contract(
     """
     Build product identity resolver contract for dry-run.
 
+    Generic entry point - does NOT default to Product 38.
+    If identity fields are missing, returns BLOCKED status.
+
     Pure function: No Ozon API calls, no credentials read, no write operations.
 
-    Validates all inputs and returns contract status.
-
     Args:
-        local_product_id: Local product ID
-        offer_id: Offer ID
+        local_product_id: Local product ID (required)
+        offer_id: Offer ID (required)
         known_ozon_product_id: Known Ozon product ID (optional)
         known_sku: Known SKU (optional)
         authorization_phrase: Authorization phrase
@@ -359,7 +364,7 @@ def build_product_identity_resolver_contract(
     Returns:
         Contract dict with:
         - version: Contract version
-        - contract_status: VALID / INVALID / BLOCKED
+        - contract_status: VALID / BLOCKED
         - execution_allowed: False (dry-run only)
         - input_validation: Input validation result
         - authorization_validation: Authorization validation result
@@ -411,11 +416,18 @@ def build_product_identity_resolver_contract(
     if not auth_validation["valid"]:
         return make_blocked_contract(auth_validation["reason"])
 
-    # Use Product 38 defaults if not provided
-    local_product_id = local_product_id if local_product_id is not None else PRODUCT_38_LOCAL_ID
-    offer_id = offer_id if offer_id is not None else PRODUCT_38_OFFER_ID
+    # Require explicit identity fields - do NOT default to Product 38
+    if local_product_id is None:
+        return make_blocked_contract(
+            "local_product_id is required for identity resolution"
+        )
 
-    # Validate input
+    if offer_id is None:
+        return make_blocked_contract(
+            "offer_id is required for identity resolution"
+        )
+
+    # Validate input with provided values
     input_validation = ProductIdentityResolverContract.validate_input(
         local_product_id=local_product_id,
         offer_id=offer_id,
@@ -426,21 +438,19 @@ def build_product_identity_resolver_contract(
     if not input_validation["valid"]:
         return make_blocked_contract(f"Input validation failed: {input_validation['errors']}")
 
-    # Validate payload
-    payload_validation = ProductIdentityResolverContract.validate_payload_for_c8c3(payload or {})
+    # Validate payload (generic - does not hardcode Product 38)
+    payload_validation = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload or {},
+        expected_offer_id=offer_id,
+    )
     if not payload_validation["valid"]:
         return make_blocked_contract(f"Payload validation failed: {payload_validation['errors']}")
 
-    # Check Product 38 lock (now using resolved values)
+    # Check Product 38 lock (only if explicitly Product 38)
     product_38_locked = (
         local_product_id == PRODUCT_38_LOCAL_ID
         and offer_id == PRODUCT_38_OFFER_ID
     )
-
-    if not product_38_locked:
-        return make_blocked_contract(
-            f"Product 38 lock required: local_product_id={PRODUCT_38_LOCAL_ID}, offer_id={PRODUCT_38_OFFER_ID}"
-        )
 
     # All validations passed
     return {
@@ -468,13 +478,50 @@ def build_product_identity_resolver_contract(
             "no_write_operations": True,
             "no_raw_response_save": True,
             "execution_gated": True,
-            "product_38_locked": True,
+            "product_38_locked": product_38_locked,
             "authorization_phrase_valid": True,
             "endpoint_valid": True,
             "payload_valid": True,
         },
         "next_probe_endpoint": endpoint,
-        "next_probe_payload": payload or ProductIdentityResolverContract.build_c8c3_payload(),
+        "next_probe_payload": payload,
         "required_authorization_phrase": REQUIRED_AUTHORIZATION_PHRASE,
         "reason": "Contract validated for dry-run, ready for real execution with transport injection",
     }
+
+
+def build_product_38_identity_resolver_contract(
+    known_ozon_product_id: int | None = None,
+    known_sku: int | None = None,
+    authorization_phrase: str | None = None,
+    endpoint: str | None = None,
+    http_method: str | None = None,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Build Product 38 specific identity resolver contract.
+
+    This is a convenience function that explicitly uses Product 38 anchor.
+    Use this for Product 38 operations where the anchor is intentional.
+
+    Args:
+        known_ozon_product_id: Known Ozon product ID (optional, defaults to Product 38)
+        known_sku: Known SKU (optional, defaults to Product 38)
+        authorization_phrase: Authorization phrase
+        endpoint: Endpoint string
+        http_method: HTTP method
+        payload: Payload dict (will be built if not provided)
+
+    Returns:
+        Contract dict with Product 38 identity locked
+    """
+    return build_product_identity_resolver_contract(
+        local_product_id=PRODUCT_38_LOCAL_ID,
+        offer_id=PRODUCT_38_OFFER_ID,
+        known_ozon_product_id=known_ozon_product_id or PRODUCT_38_OZON_PRODUCT_ID,
+        known_sku=known_sku or PRODUCT_38_SKU,
+        authorization_phrase=authorization_phrase,
+        endpoint=endpoint,
+        http_method=http_method,
+        payload=payload or ProductIdentityResolverContract.build_c8c3_payload(),
+    )

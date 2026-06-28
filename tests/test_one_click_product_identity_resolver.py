@@ -19,6 +19,10 @@ Test coverage (no real Ozon calls):
 15. No write operations
 16. New authorization phrase required
 17. Old authorization phrases rejected
+18. Generic resolver does NOT default to Product 38
+19. Generic resolver blocks when identity fields missing
+20. Product 38 anchor entry point works
+21. Generic resolver accepts product A without mixing Product 38
 """
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ import pytest
 
 from app.services.one_click_product_identity_resolver import (
     build_product_identity_resolver_contract,
+    build_product_38_identity_resolver_contract,
     ProductIdentityResolverContract,
     VERSION,
     PRODUCT_38_LOCAL_ID,
@@ -158,7 +163,10 @@ def test_endpoint_validation():
 def test_payload_validation_valid():
     """Test 7: Payload validation with valid structure."""
     payload = make_valid_c8c3_payload()
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id=PRODUCT_38_OFFER_ID,
+    )
 
     assert result["valid"] is True
     assert len(result["errors"]) == 0
@@ -170,7 +178,10 @@ def test_payload_forbidden_fields():
         payload = make_valid_c8c3_payload()
         payload[field] = "some value"
 
-        result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+        result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+            payload,
+            expected_offer_id=PRODUCT_38_OFFER_ID,
+        )
 
         assert result["valid"] is False
         assert any(field in e for e in result["errors"])
@@ -186,7 +197,10 @@ def test_payload_multiple_offer_id():
         },
     }
 
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id=PRODUCT_38_OFFER_ID,
+    )
 
     assert result["valid"] is False
     assert any("exactly 1 item" in e for e in result["errors"])
@@ -202,7 +216,10 @@ def test_payload_wrong_offer_id():
         },
     }
 
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id=PRODUCT_38_OFFER_ID,
+    )
 
     assert result["valid"] is False
     assert any(PRODUCT_38_OFFER_ID in e for e in result["errors"])
@@ -218,7 +235,10 @@ def test_payload_wrong_limit():
         },
     }
 
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id=PRODUCT_38_OFFER_ID,
+    )
 
     assert result["valid"] is False
     assert any("limit must be 1" in e for e in result["errors"])
@@ -234,7 +254,10 @@ def test_payload_wrong_visibility():
         },
     }
 
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id=PRODUCT_38_OFFER_ID,
+    )
 
     assert result["valid"] is False
     assert any("ALL_WITHOUT_ARCHIVED" in e for e in result["errors"])
@@ -257,18 +280,26 @@ def test_product_38_lock_valid():
 
 
 def test_product_38_lock_invalid():
-    """Test: Product 38 lock invalid."""
+    """Test: Product 38 lock invalid (for generic resolver, non-Product-38 is allowed)."""
     contract = build_product_identity_resolver_contract(
         local_product_id=999,
         offer_id="WRONG",
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
+        payload={
+            "limit": 1,
+            "filter": {
+                "offer_id": ["WRONG"],
+                "visibility": "ALL_WITHOUT_ARCHIVED",
+            },
+        },
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
-    assert contract["contract_status"] == "BLOCKED"
-    assert "Product 38 lock required" in contract["reason"]
+    # Should be VALID (generic resolver allows any product)
+    assert contract["contract_status"] == "VALID"
+    # But Product 38 locked should be False
+    assert contract["product_38_locked"] is False
 
 
 # === Test 12: Output contract structure ===
@@ -300,10 +331,9 @@ def test_output_contract_structure():
 
 def test_no_real_ozon_calls():
     """Test 13: No real Ozon calls."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -312,10 +342,9 @@ def test_no_real_ozon_calls():
 
 def test_no_credentials_read():
     """Test 14: No credentials read."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -324,10 +353,9 @@ def test_no_credentials_read():
 
 def test_no_write_operations():
     """Test 15: No write operations."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -370,10 +398,9 @@ def test_build_c8c3_payload():
 
 def test_execution_allowed_false():
     """Test: execution_allowed is False."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -387,11 +414,10 @@ def test_version_defined():
 
 
 def test_contract_status_valid():
-    """Test: Contract status VALID when all checks pass."""
-    contract = build_product_identity_resolver_contract(
+    """Test: Contract status VALID when all checks pass (Product 38 entry)."""
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -412,10 +438,9 @@ def test_contract_status_blocked():
 
 def test_next_probe_endpoint():
     """Test: Next probe endpoint is provided."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -424,10 +449,9 @@ def test_next_probe_endpoint():
 
 def test_next_probe_payload():
     """Test: Next probe payload is provided."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -437,10 +461,9 @@ def test_next_probe_payload():
 
 def test_http_method_not_post():
     """Test: HTTP method not POST blocked."""
-    contract = build_product_identity_resolver_contract(
+    contract = build_product_38_identity_resolver_contract(
         endpoint=ALLOWED_ENDPOINT,
         http_method="GET",
-        payload=make_valid_c8c3_payload(),
         authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
@@ -450,7 +473,10 @@ def test_http_method_not_post():
 
 def test_payload_not_dict():
     """Test: Payload not dict blocked."""
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3("not a dict")
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        "not a dict",
+        expected_offer_id="TEST",
+    )
 
     assert result["valid"] is False
     assert "Payload must be dict" in result["errors"][0]
@@ -463,7 +489,10 @@ def test_filter_not_dict():
         "filter": "not a dict",
     }
 
-    result = ProductIdentityResolverContract.validate_payload_for_c8c3(payload)
+    result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+        payload,
+        expected_offer_id="TEST",
+    )
 
     assert result["valid"] is False
     assert any("filter must be dict" in e for e in result["errors"])
@@ -487,3 +516,173 @@ def test_output_contract_warnings():
     )
 
     assert "test warning" in output["warnings"]
+
+
+# === Test 18-21: Generic resolver vs Product 38 anchor ===
+
+def test_generic_resolver_no_input_blocked():
+    """Test 18: Generic resolver does NOT default to Product 38 when no input."""
+    contract = build_product_identity_resolver_contract(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_c8c3_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Should be BLOCKED because local_product_id and offer_id are required
+    assert contract["contract_status"] == "BLOCKED"
+    assert "local_product_id is required" in contract["reason"] or "offer_id is required" in contract["reason"]
+
+
+def test_generic_resolver_missing_local_product_id_blocked():
+    """Test: Generic resolver blocks when local_product_id missing."""
+    contract = build_product_identity_resolver_contract(
+        offer_id="PRODUCT-A",
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={
+            "limit": 1,
+            "filter": {
+                "offer_id": ["PRODUCT-A"],
+                "visibility": "ALL_WITHOUT_ARCHIVED",
+            },
+        },
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert contract["contract_status"] == "BLOCKED"
+    assert "local_product_id is required" in contract["reason"]
+
+
+def test_generic_resolver_missing_offer_id_blocked():
+    """Test: Generic resolver blocks when offer_id missing."""
+    contract = build_product_identity_resolver_contract(
+        local_product_id=100,
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={
+            "limit": 1,
+            "filter": {
+                "offer_id": ["PRODUCT-100"],
+                "visibility": "ALL_WITHOUT_ARCHIVED",
+            },
+        },
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert contract["contract_status"] == "BLOCKED"
+    assert "offer_id is required" in contract["reason"]
+
+
+def test_generic_resolver_product_a_no_product_38_mixing():
+    """Test 19: Generic resolver accepts product A without mixing Product 38."""
+    contract = build_product_identity_resolver_contract(
+        local_product_id=100,
+        offer_id="PRODUCT-A",
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={
+            "limit": 1,
+            "filter": {
+                "offer_id": ["PRODUCT-A"],
+                "visibility": "ALL_WITHOUT_ARCHIVED",
+            },
+        },
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Should be VALID (not blocked)
+    assert contract["contract_status"] == "VALID"
+
+    # Should NOT have Product 38 locked
+    assert contract["product_38_locked"] is False
+
+    # Input should be exactly what we provided, no Product 38 mixing
+    assert contract["input_validation"]["input_summary"]["local_product_id"] == 100
+    assert contract["input_validation"]["input_summary"]["offer_id"] == "PRODUCT-A"
+
+    # Output should have our offer_id, not Product 38
+    assert contract["output_contract"]["offer_id"] == "PRODUCT-A"
+
+
+def test_product_38_anchor_entry_point():
+    """Test 20: Product 38 anchor entry point works."""
+    contract = build_product_38_identity_resolver_contract(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Should be VALID
+    assert contract["contract_status"] == "VALID"
+
+    # Should have Product 38 locked
+    assert contract["product_38_locked"] is True
+
+    # Input should match Product 38
+    assert contract["input_validation"]["input_summary"]["local_product_id"] == PRODUCT_38_LOCAL_ID
+    assert contract["input_validation"]["input_summary"]["offer_id"] == PRODUCT_38_OFFER_ID
+
+    # Output should have Product 38 offer_id
+    assert contract["output_contract"]["offer_id"] == PRODUCT_38_OFFER_ID
+
+
+def test_product_38_anchor_with_known_ids():
+    """Test: Product 38 anchor with known IDs."""
+    contract = build_product_38_identity_resolver_contract(
+        known_ozon_product_id=PRODUCT_38_OZON_PRODUCT_ID,
+        known_sku=PRODUCT_38_SKU,
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Should be VALID
+    assert contract["contract_status"] == "VALID"
+
+    # Should have Product 38 identity
+    assert contract["input_validation"]["input_summary"]["known_ozon_product_id"] == PRODUCT_38_OZON_PRODUCT_ID
+    assert contract["input_validation"]["input_summary"]["known_sku"] == PRODUCT_38_SKU
+
+
+def test_c8c3_authorization_phrase_unchanged():
+    """Test 4 (recheck): C8-C.3 authorization phrase unchanged."""
+    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.3 商品身份解析 offer_id 只读探测"
+
+
+def test_old_authorization_phrases_still_blocked():
+    """Test 5 (recheck): Old authorization phrases still blocked."""
+    # C8-C.1 phrase blocked
+    result_c8c1 = ProductIdentityResolverContract.validate_authorization_phrase(
+        "授权执行 C8-C.1 product_id 只读探测"
+    )
+    assert result_c8c1["valid"] is False
+    assert "Forbidden authorization phrase" in result_c8c1["reason"]
+
+    # C8-B phrase blocked
+    result_c8b = ProductIdentityResolverContract.validate_authorization_phrase(
+        "授权执行 C8-B 只读探测"
+    )
+    assert result_c8b["valid"] is False
+    assert "Forbidden authorization phrase" in result_c8b["reason"]
+
+
+def test_forbidden_payload_fields_still_blocked():
+    """Test 6 (recheck): Forbidden payload fields still blocked."""
+    for field in FORBIDDEN_PAYLOAD_FIELDS:
+        payload = {
+            "limit": 1,
+            "filter": {
+                "offer_id": ["TEST"],
+                "visibility": "ALL_WITHOUT_ARCHIVED",
+            },
+        }
+        payload[field] = "some value"
+
+        result = ProductIdentityResolverContract.validate_payload_for_c8c3(
+            payload,
+            expected_offer_id="TEST",
+        )
+
+        assert result["valid"] is False
+        assert any(field in e for e in result["errors"])
