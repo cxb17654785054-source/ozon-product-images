@@ -1275,3 +1275,166 @@ async def generate_ru_content(
             "updated_fields": updated_fields,
         },
     }
+
+
+# ============================================================================
+# C3: One-Click Guarded Listing Command Dry-Run Endpoint
+# ============================================================================
+
+
+@router.post("/one-click/dry-run/{product_id}")
+async def one_click_guarded_listing_dry_run(
+    product_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """One-click guarded listing command dry-run.
+
+    This endpoint simulates the backend command entry point for "one-click listing"
+    but remains a dry-run:
+    - No Ozon API calls
+    - No DB writes (except standard local preflight artifact generation)
+    - No stock/price/warehouse/product card updates
+    - No secrets/profile reads
+
+    Returns a comprehensive dry-run result including:
+    - Product identity
+    - Preflight summary
+    - C1 one_click_listing_action_plan
+    - C2 one_click_guarded_executor_dry_run
+    - Final decision with safety flags
+
+    Args:
+        product_id: CollectedProduct ID.
+
+    Returns:
+        Dry-run result with action plan, executor status, and safety flags.
+        All execution_allowed flags are always False.
+    """
+    product = await db.get(CollectedProduct, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Collected product not found")
+
+    try:
+        # Build preflight attempt package (read-only, generates local artifacts)
+        result = build_preflight_attempt_package(product, PREFLIGHT_DIR)
+        report = result.report
+    except PreListingOptimizationError as exc:
+        # Return safe failure structure instead of raising
+        return {
+            "success": False,
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+            },
+            "product_id": product_id,
+            "dry_run": True,
+            "execution_allowed": False,
+            "ozon_api_allowed": False,
+            "real_write_allowed": False,
+            "one_click_listing_action_plan": None,
+            "one_click_guarded_executor_dry_run": None,
+            "safety": {
+                "read_only": True,
+                "no_ozon_api_call": True,
+                "no_stock_write": True,
+                "no_price_write": True,
+                "no_image_import": True,
+                "no_publish": True,
+                "no_warehouse_write": True,
+            },
+        }
+    except Exception as exc:
+        import logging
+        logging.exception(f"Preflight error for product {product_id}")
+        # Return safe failure structure
+        return {
+            "success": False,
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": str(exc),
+            },
+            "product_id": product_id,
+            "dry_run": True,
+            "execution_allowed": False,
+            "ozon_api_allowed": False,
+            "real_write_allowed": False,
+            "one_click_listing_action_plan": None,
+            "one_click_guarded_executor_dry_run": None,
+            "safety": {
+                "read_only": True,
+                "no_ozon_api_call": True,
+                "no_stock_write": True,
+                "no_price_write": True,
+                "no_image_import": True,
+                "no_publish": True,
+                "no_warehouse_write": True,
+            },
+        }
+
+    # Extract C1 and C2 from preflight report
+    action_plan = report.get("one_click_listing_action_plan")
+    executor_dry_run = report.get("one_click_guarded_executor_dry_run")
+
+    # Build product identity
+    product_identity = {
+        "product_id": product_id,
+        "offer_id": getattr(product, "offer_id", None) or f"PLATFORM-{product_id}",
+        "ozon_product_id": getattr(product, "ozon_product_id", None),
+        "sku": getattr(product, "sku", None),
+    }
+
+    # Build preflight summary
+    preflight_summary = {
+        "score": report.get("score", 0),
+        "quality_level": report.get("quality_level", "LOW"),
+        "blockers": report.get("blockers", []),
+        "ready_for_high_quality_submit": report.get("ready_for_high_quality_submit", False),
+    }
+
+    # Build final decision
+    final_decision = "DRY_RUN_COMPLETE"
+    if executor_dry_run:
+        final_decision = executor_dry_run.get("final_decision", {}).get("decision", "DRY_RUN_COMPLETE")
+
+    # Build ready_actions summary (read-only, for information only)
+    # This lists which actions are READY in the plan, but does NOT mean they will be executed.
+    # All would_* flags are always False in dry-run mode.
+    ready_actions = []
+    if executor_dry_run:
+        steps = executor_dry_run.get("steps", [])
+        for step in steps:
+            if step.get("executor_status") == "DRY_RUN_READY_NOT_EXECUTED":
+                ready_actions.append(step.get("action"))
+
+    return {
+        "success": True,
+        "version": "one_click_guarded_listing_dry_run_v1",
+        "mode": "dry_run",
+        "product_id": product_id,
+        "product_identity": product_identity,
+        "preflight_summary": preflight_summary,
+        "one_click_listing_action_plan": action_plan,
+        "one_click_guarded_executor_dry_run": executor_dry_run,
+        "final_decision": final_decision,
+        "execution_allowed": False,
+        "ozon_api_allowed": False,
+        "real_write_allowed": False,
+        "would_publish": False,
+        "would_update_price": False,
+        "would_update_stock": False,
+        "would_import_images": False,
+        "ready_actions": ready_actions,
+        "safety": {
+            "read_only": True,
+            "no_ozon_api_call": True,
+            "no_stock_write": True,
+            "no_price_write": True,
+            "no_image_import": True,
+            "no_publish": True,
+            "no_warehouse_write": True,
+        },
+        "source": {
+            "preflight_run_id": result.run_id,
+            "artifact_path": str(PREFLIGHT_DIR / result.run_id),
+        },
+    }
