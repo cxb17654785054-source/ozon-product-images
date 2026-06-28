@@ -94,6 +94,7 @@ def build_warehouse_list_read_probe_runner(
     payload: dict[str, Any] | None = None,
     authorization_phrase: str | None = None,
     real_transport_available: bool = False,
+    authorize: bool = False,
     product_38_visible_by_api: bool | None = None,
 ) -> dict[str, Any]:
     """
@@ -111,6 +112,8 @@ def build_warehouse_list_read_probe_runner(
     - Old authorization phrases are blocked
     - Endpoint must be /v2/warehouse/list
     - Payload must be {} (empty)
+    - --real alone is blocked (needs --authorize + correct phrase)
+    - --authorize alone is blocked (needs --real + correct phrase)
 
     This function NEVER:
     - Calls Ozon API (skeleton phase)
@@ -127,6 +130,7 @@ def build_warehouse_list_read_probe_runner(
         payload: Payload dict (default: {})
         authorization_phrase: Authorization phrase (must be C9-H phrase)
         real_transport_available: Whether real transport is available (default: False)
+        authorize: Whether --authorize flag is set (default: False)
         product_38_visible_by_api: Whether Product 38 is visible by API (not used for authorization)
 
     Returns:
@@ -198,11 +202,23 @@ def build_warehouse_list_read_probe_runner(
             blocked_reasons.append(f"PAYLOAD_MUST_BE_EMPTY: got fields {list(payload.keys())}")
             runner_status = RUNNER_STATUS_BLOCKED
 
-    # Check real transport availability
-    # Even if authorization passes, --real mode requires real transport
-    if mode == "real" and not real_transport_available:
-        blocked_reasons.append("REAL_TRANSPORT_NOT_AVAILABLE: cannot execute real call without transport")
-        runner_status = RUNNER_STATUS_BLOCKED
+    # Check real transport availability and authorization flags
+    # For real mode, need ALL THREE: --real + --authorize + correct phrase
+    if mode == "real":
+        # --real alone is blocked
+        if not authorize:
+            blocked_reasons.append("REAL_MODE_REQUIRES_AUTHORIZE_FLAG")
+            runner_status = RUNNER_STATUS_BLOCKED
+
+        # --authorize alone (without correct phrase) is blocked
+        if authorize and authorization_phrase != REQUIRED_AUTHORIZATION_PHRASE:
+            blocked_reasons.append("AUTHORIZE_FLAG_REQUIRES_CORRECT_AUTHORIZATION_PHRASE")
+            runner_status = RUNNER_STATUS_BLOCKED
+
+        # Even with correct authorization, real transport must be available
+        if authorize and authorization_phrase == REQUIRED_AUTHORIZATION_PHRASE and not real_transport_available:
+            blocked_reasons.append("REAL_TRANSPORT_NOT_AVAILABLE: cannot execute real call without transport")
+            runner_status = RUNNER_STATUS_BLOCKED
 
     # Determine final decision
     final_decision = "BLOCKED"
@@ -212,13 +228,20 @@ def build_warehouse_list_read_probe_runner(
         if mode == "dry_run":
             final_decision = "WAITING_FOR_AUTHORIZED_READ_ONLY_PROBE"
             next_step = "DRY_RUN_PASSED_USE_REAL_MODE_WITH_TRANSPORT_FOR_EXECUTION"
-        elif mode == "real" and real_transport_available:
-            # This is still skeleton phase - no real transport available yet
-            final_decision = "BLOCKED_REAL_TRANSPORT_NOT_IMPLEMENTED"
-            next_step = "IMPLEMENT_REAL_OZON_TRANSPORT_FIRST"
-        else:
+        elif mode == "real" and authorize and real_transport_available:
+            # Authorization passed with all flags set
+            # Still blocked for now - this is C9-H.2 territory
+            final_decision = "READY_FOR_REAL_READ_ONLY_CALL"
+            next_step = "EXECUTE_REAL_WAREHOUSE_LIST_READ_ONLY_PROBE"
+        elif mode == "real" and not authorize:
+            final_decision = "BLOCKED_MISSING_AUTHORIZE_FLAG"
+            next_step = "ADD_AUTHORIZE_FLAG_AND_AUTHORIZATION_PHRASE"
+        elif mode == "real" and not real_transport_available:
             final_decision = "BLOCKED_NO_REAL_TRANSPORT"
             next_step = "WAIT_FOR_REAL_TRANSPORT_IMPLEMENTATION"
+        else:
+            final_decision = "BLOCKED_UNKNOWN_STATE"
+            next_step = "INVESTIGATE_RUNNER_STATE"
 
     # Build runner skeleton
     return {
@@ -231,6 +254,7 @@ def build_warehouse_list_read_probe_runner(
         "endpoint": endpoint,
         "method": method.upper(),
         "payload": payload,
+        "authorize": authorize,
         "authorization_status": authorization_status,
         "authorization_phrase_provided": authorization_phrase,
         "authorization_phrase_required": REQUIRED_AUTHORIZATION_PHRASE,
@@ -239,6 +263,7 @@ def build_warehouse_list_read_probe_runner(
         "blocked_reasons": blocked_reasons,
         "next_step": next_step,
         "product_38_visible_by_api": product_38_visible_by_api,  # Not used for authorization
+        "real_transport_available": real_transport_available,
         "safety": {
             "no_ozon_api_call": True,  # Skeleton phase
             "no_stock_write": True,

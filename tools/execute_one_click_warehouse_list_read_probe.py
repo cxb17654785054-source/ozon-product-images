@@ -17,16 +17,28 @@ Usage:
     # Dry-run (default)
     python tools/execute_one_click_warehouse_list_read_probe.py
 
-    # Try real mode (will be blocked due to no real transport)
+    # Try real mode (will be blocked due to missing --authorize or --authorization-phrase)
     python tools/execute_one_click_warehouse_list_read_probe.py --real
 
-Authorization phrase required for real mode (but still blocked):
+    # Full authorization (future C9-H.2, currently blocked due to no real transport)
+    python tools/execute_one_click_warehouse_list_read_probe.py \
+        --real \
+        --authorize \
+        --authorization-phrase "授权执行 C9-H warehouse list 只读探测" \
+        --json
+
+Authorization phrase required for real mode:
     授权执行 C9-H warehouse list 只读探测
 
 Blocked authorization phrases:
     授权执行 C9-B Product 38 stock=1 真实库存写入
     授权执行 C8-C.4 offer_id 只读探测
     授权执行 C8-C.1 product_id 只读探测
+
+Requirements for real mode (all three required):
+    1. --real flag
+    2. --authorize flag
+    3. --authorization-phrase with correct phrase
 """
 import sys
 from pathlib import Path
@@ -58,13 +70,23 @@ def main():
     parser.add_argument(
         "--real",
         action="store_true",
-        help="Try real mode (will be blocked due to no real transport)",
+        help="Try real mode (requires --authorize and --authorization-phrase)",
     )
     parser.add_argument(
-        "--authorization",
+        "--authorize",
+        action="store_true",
+        help="Authorize real mode (requires --real and correct --authorization-phrase)",
+    )
+    parser.add_argument(
+        "--authorization-phrase",
         type=str,
         default=None,
         help="Authorization phrase (required for real mode)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output as JSON (future use)",
     )
     args = parser.parse_args()
 
@@ -77,6 +99,7 @@ def main():
     print()
     print(f"Runner 版本: {RUNNER_VERSION}")
     print(f"模式: {mode}")
+    print(f"授权开关: {args.authorize}")
     print()
     print("目标:")
     print(f"  endpoint: {ALLOWED_ENDPOINT}")
@@ -96,6 +119,11 @@ def main():
     for phrase in FORBIDDEN_AUTHORIZATION_PHRASES:
         print(f"    - '{phrase}'")
     print()
+    print("真实模式要求 (三者缺一不可):")
+    print("  1. --real")
+    print("  2. --authorize")
+    print("  3. --authorization-phrase '正确短语'")
+    print()
 
     # Build transport contract
     print("=" * 60)
@@ -107,7 +135,7 @@ def main():
         endpoint=ALLOWED_ENDPOINT,
         method=ALLOWED_METHOD,
         payload={},
-        authorization_phrase=args.authorization,
+        authorization_phrase=args.authorization_phrase,
     )
 
     print(f"version: {transport['version']}")
@@ -149,13 +177,15 @@ def main():
         endpoint=ALLOWED_ENDPOINT,
         method=ALLOWED_METHOD,
         payload={},
-        authorization_phrase=args.authorization,
-        real_transport_available=False,  # No real transport in skeleton phase
+        authorization_phrase=args.authorization_phrase,
+        authorize=args.authorize,
+        real_transport_available=False,  # C9-H.1: transport prepared but not wired
         product_38_visible_by_api=None,  # Not used for authorization
     )
 
     print(f"version: {runner['version']}")
     print(f"mode: {runner['mode']}")
+    print(f"authorize: {runner['authorize']}")
     print(f"real_call_allowed: {runner['real_call_allowed']}")
     print(f"write_call_allowed: {runner['write_call_allowed']}")
     print()
@@ -193,11 +223,20 @@ def main():
         print("[OK] 没有读取凭据")
         print("[OK] 没有保存 raw response")
         sys.exit(0)
-    elif runner["runner_status"] == "AUTHORIZATION_PASSED_READ_ONLY_READY" and mode == "real":
-        print("[BLOCK] Authorization 通过，但 real transport 未实现")
-        print("[BLOCK] 需要先实现真实 Ozon transport")
+    elif runner["runner_status"] == "AUTHORIZATION_PASSED_READ_ONLY_READY" and mode == "real" and args.authorize:
+        print("[OK] Authorization 通过，但 real transport 未接线")
+        print("[INFO] C9-H.1 只准备 transport，不接线真实调用")
+        print("[INFO] 未来 C9-H.2 才允许用户执行真实调用")
         print("[OK] 没有真实 Ozon API 调用")
         print("[OK] 没有写库存")
+        sys.exit(2)
+    elif mode == "real" and not args.authorize:
+        print("[BLOCK] --real alone 缺少 --authorize")
+        print("[INFO] 真实模式需要同时: --real --authorize --authorization-phrase")
+        sys.exit(2)
+    elif mode == "real" and args.authorize and not args.authorization_phrase:
+        print("[BLOCK] --real --authorize 缺少 --authorization-phrase")
+        print(f"[INFO] 正确授权短语: '{get_required_authorization_phrase()}'")
         sys.exit(2)
     elif runner["runner_status"] == "WAITING_FOR_AUTHORIZATION":
         print("[BLOCK] 等待授权短语")

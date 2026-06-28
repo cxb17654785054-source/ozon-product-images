@@ -40,7 +40,7 @@ class TestRunnerDefaultMode:
     """Test default runner mode."""
 
     def test_default_mode_is_dry_run(self):
-        """Test 9: Default runner must dry-run."""
+        """Test 1: Default runner must dry-run."""
         runner = build_warehouse_list_read_probe_runner()
         assert runner["mode"] == "dry_run"
         assert runner["real_call_allowed"] is False
@@ -49,6 +49,7 @@ class TestRunnerDefaultMode:
         """Test 10: --real mode must be blocked without real transport."""
         runner = build_warehouse_list_read_probe_runner(
             mode="real",
+            authorize=True,
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
             real_transport_available=False,
         )
@@ -59,6 +60,7 @@ class TestRunnerDefaultMode:
         """Test: Real mode blocked even with correct authorization."""
         runner = build_warehouse_list_read_probe_runner(
             mode="real",
+            authorize=True,
             endpoint=ALLOWED_ENDPOINT,
             method=ALLOWED_METHOD,
             payload={},
@@ -67,6 +69,27 @@ class TestRunnerDefaultMode:
         )
         assert runner["real_call_allowed"] is False
         assert runner["runner_status"] == RUNNER_STATUS_BLOCKED
+
+    def test_real_alone_blocked(self):
+        """Test 2: --real alone must be blocked."""
+        runner = build_warehouse_list_read_probe_runner(
+            mode="real",
+            authorize=False,
+            authorization_phrase=None,
+        )
+        assert runner["real_call_allowed"] is False
+        assert any("REAL_MODE_REQUIRES_AUTHORIZE_FLAG" in r for r in runner["blocked_reasons"])
+
+    def test_authorize_alone_blocked(self):
+        """Test 3: --authorize alone must be blocked."""
+        runner = build_warehouse_list_read_probe_runner(
+            mode="dry_run",
+            authorize=True,
+            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+        )
+        # Even with authorize=True, dry_run mode doesn't trigger real call
+        assert runner["real_call_allowed"] is False
+        assert runner["mode"] == "dry_run"
 
 
 class TestAuthorizationPhrase:
@@ -89,7 +112,7 @@ class TestAuthorizationPhrase:
         assert runner["runner_status"] == RUNNER_STATUS_WAITING_FOR_AUTHORIZATION
 
     def test_old_phrase_c9b_blocked(self):
-        """Test 7: Old C9-B authorization phrase blocked."""
+        """Test 5: Old C9-B authorization phrase blocked."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase="授权执行 C9-B Product 38 stock=1 真实库存写入",
         )
@@ -97,7 +120,7 @@ class TestAuthorizationPhrase:
         assert runner["runner_status"] == RUNNER_STATUS_AUTHORIZATION_PHRASE_FORBIDDEN_OLD
 
     def test_old_phrase_c8c4_blocked(self):
-        """Test 7: Old C8-C.4 authorization phrase blocked."""
+        """Test 5: Old C8-C.4 authorization phrase blocked."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase="授权执行 C8-C.4 offer_id 只读探测",
         )
@@ -105,7 +128,7 @@ class TestAuthorizationPhrase:
         assert runner["runner_status"] == RUNNER_STATUS_AUTHORIZATION_PHRASE_FORBIDDEN_OLD
 
     def test_old_phrase_c8c1_blocked(self):
-        """Test 7: Old C8-C.1 authorization phrase blocked."""
+        """Test 5: Old C8-C.1 authorization phrase blocked."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase="授权执行 C8-C.1 product_id 只读探测",
         )
@@ -113,12 +136,24 @@ class TestAuthorizationPhrase:
         assert runner["runner_status"] == RUNNER_STATUS_AUTHORIZATION_PHRASE_FORBIDDEN_OLD
 
     def test_mismatch_authorization_blocked(self):
-        """Test: Mismatch authorization phrase blocked."""
+        """Test 4: Correct authorization phrase missing must be blocked."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase="wrong phrase",
         )
         assert runner["authorization_status"] == "MISMATCH"
         assert runner["runner_status"] == RUNNER_STATUS_AUTHORIZATION_PHRASE_MISMATCH
+
+    def test_real_mode_with_wrong_phrase_blocked(self):
+        """Test 4: Correct authorization phrase missing in real mode blocked."""
+        runner = build_warehouse_list_read_probe_runner(
+            mode="real",
+            authorize=True,
+            authorization_phrase="wrong phrase",
+            real_transport_available=True,
+        )
+        # Runner is blocked, and authorization_status shows mismatch
+        assert runner["authorization_status"] == "MISMATCH"
+        assert "AUTHORIZATION_PHRASE_MISMATCH" in str(runner["blocked_reasons"])
 
 
 class TestSafetyFlags:
@@ -200,7 +235,7 @@ class TestProduct38Visibility:
     """Test Product 38 visibility doesn't affect authorization."""
 
     def test_product_38_visible_true_no_effect(self):
-        """Test 15: Product 38 visible=True doesn't affect authorization."""
+        """Test 19: Product 38 visible=True doesn't affect authorization."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
             product_38_visible_by_api=True,
@@ -210,7 +245,7 @@ class TestProduct38Visibility:
         assert runner["real_call_allowed"] is False
 
     def test_product_38_visible_false_no_effect(self):
-        """Test 15: Product 38 visible=False doesn't affect authorization."""
+        """Test 19: Product 38 visible=False doesn't affect authorization."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
             product_38_visible_by_api=False,
@@ -219,7 +254,7 @@ class TestProduct38Visibility:
         # Authorization passes regardless of Product 38 visibility
 
     def test_product_38_visible_none_no_effect(self):
-        """Test 15: Product 38 visible=None doesn't affect authorization."""
+        """Test 19: Product 38 visible=None doesn't affect authorization."""
         runner = build_warehouse_list_read_probe_runner(
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
             product_38_visible_by_api=None,
@@ -331,14 +366,31 @@ class TestFinalDecision:
         )
         assert runner["final_decision"] == "WAITING_FOR_AUTHORIZED_READ_ONLY_PROBE"
 
-    def test_real_mode_blocked(self):
-        """Test: Real mode final_decision is blocked."""
+    def test_real_mode_with_authorize_and_transport_ready(self):
+        """Test 6: Correct authorization allows /v2/warehouse/list single read-only call."""
         runner = build_warehouse_list_read_probe_runner(
             mode="real",
+            authorize=True,
+            endpoint=ALLOWED_ENDPOINT,
+            method=ALLOWED_METHOD,
+            payload={},
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
-            real_transport_available=False,
+            real_transport_available=True,
+        )
+        # With all three flags set, should be ready
+        assert runner["runner_status"] == RUNNER_STATUS_AUTHORIZATION_PASSED_READ_ONLY_READY
+        assert runner["final_decision"] == "READY_FOR_REAL_READ_ONLY_CALL"
+
+    def test_real_mode_blocked_without_authorize(self):
+        """Test: Real mode final_decision is blocked without authorize flag."""
+        runner = build_warehouse_list_read_probe_runner(
+            mode="real",
+            authorize=False,
+            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+            real_transport_available=True,
         )
         assert "BLOCKED" in runner["final_decision"]
+        assert any("REAL_MODE_REQUIRES_AUTHORIZE_FLAG" in r for r in runner["blocked_reasons"])
 
     def test_waiting_for_authorization_final_decision(self):
         """Test: Missing authorization final_decision is blocked."""
