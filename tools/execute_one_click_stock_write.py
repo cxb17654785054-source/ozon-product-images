@@ -126,13 +126,36 @@ Security Notes:
 
     args = parser.parse_args()
 
+    if args.real:
+        if not args.authorize:
+            print("ERROR: --real requires --authorize")
+            sys.exit(1)
+        if not args.authorization_phrase:
+            print("ERROR: --real requires explicit --authorization-phrase")
+            print(f"Required phrase: '{REQUIRED_AUTHORIZATION_PHRASE}'")
+            sys.exit(1)
+        if args.authorization_phrase != REQUIRED_AUTHORIZATION_PHRASE:
+            print("ERROR: Authorization phrase mismatch")
+            print(f"Expected: '{REQUIRED_AUTHORIZATION_PHRASE}'")
+            print(f"Got: '{args.authorization_phrase}'")
+            sys.exit(1)
+
+    if args.warehouse_id == 123456:
+        print("WARNING: warehouse_id=123456 is a test example, not a real warehouse ID")
+        print("WARNING: This is not a valid real warehouse ID and will not work in production")
+        if args.real:
+            print("ERROR: Cannot use 123456 as warehouse_id for real execution")
+            print("ERROR: Please use a manually confirmed real warehouse ID")
+            sys.exit(1)
+
     # Determine authorization phrase
     authorization_phrase = None
     if args.authorize:
         if args.authorization_phrase:
             authorization_phrase = args.authorization_phrase
-        else:
-            # Use default required phrase
+        # Note: For --real, we already checked above
+        # For dry-run with --authorize but no phrase, use default (dry-run is safe)
+        elif not args.real:
             authorization_phrase = REQUIRED_AUTHORIZATION_PHRASE
 
     # Determine transport
