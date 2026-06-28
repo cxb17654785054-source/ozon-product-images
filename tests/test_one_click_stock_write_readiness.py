@@ -20,12 +20,14 @@ from app.services.one_click_stock_write_readiness import (
     PRODUCT_38_OZON_PRODUCT_ID,
     PRODUCT_38_SKU,
     ALLOWED_STOCK_VALUE,
+    ALLOWED_WAREHOUSE_ID_SOURCES,
+    FORBIDDEN_WAREHOUSE_ID_SOURCES,
     NEXT_AUTHORIZATION_PHRASE,
     STATUS_BLOCKED,
     STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE,
     StockWriteReadinessContract,
     build_stock_write_readiness_contract,
-    build_product_38_stock_write_readiness_contract,
+    build_product_38_stock_write_readiness_manual_warehouse,
 )
 
 
@@ -118,61 +120,146 @@ class TestStockWriteReadinessContract:
 
     # === validate_warehouse_id ===
 
-    def test_validate_warehouse_id_valid(self):
-        """Valid warehouse_id should pass."""
-        result = StockWriteReadinessContract.validate_warehouse_id(123456)
+    def test_validate_warehouse_id_valid_with_manual_source(self):
+        """Valid warehouse_id with manual_operator_input source should pass."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is True
         assert result["errors"] == []
         assert result["warehouse_ready"] is True
         assert result["warehouse_id"] == 123456
+        assert result["warehouse_id_source"] == "manual_operator_input"
 
-    def test_validate_warehouse_id_missing(self):
-        """Missing warehouse_id should fail."""
-        result = StockWriteReadinessContract.validate_warehouse_id(None)
+    def test_validate_warehouse_id_missing_source_blocked(self):
+        """Missing warehouse_id_source should be blocked."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source=None,
+        )
+
+        assert result["valid"] is False
+        assert any("WAREHOUSE_ID_SOURCE_MISSING" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_forbidden_source_blocked(self):
+        """Forbidden warehouse_id_source should be blocked."""
+        for forbidden_source in FORBIDDEN_WAREHOUSE_ID_SOURCES:
+            result = StockWriteReadinessContract.validate_warehouse_id(
+                123456,
+                warehouse_id_source=forbidden_source,
+            )
+
+            assert result["valid"] is False
+            assert any("WAREHOUSE_ID_SOURCE" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_unknown_source_blocked(self):
+        """Unknown warehouse_id_source should be blocked."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="random_unknown_source",
+        )
+
+        assert result["valid"] is False
+        assert any("WAREHOUSE_ID_SOURCE_NOT_ALLOWED" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_missing_value(self):
+        """Missing warehouse_id should fail with WAREHOUSE_ID_MISSING."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            None,
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is False
         assert "WAREHOUSE_ID_MISSING" in result["errors"]
         assert result["warehouse_ready"] is False
         assert result["warehouse_id"] is None
 
-    def test_validate_warehouse_id_zero(self):
+    def test_validate_warehouse_id_missing_both(self):
+        """Missing both warehouse_id and source should fail."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            None,
+            warehouse_id_source=None,
+        )
+
+        assert result["valid"] is False
+        assert "WAREHOUSE_ID_MISSING" in result["errors"]
+        assert any("WAREHOUSE_ID_SOURCE_MISSING" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_zero_blocked(self):
         """Warehouse ID 0 should fail."""
-        result = StockWriteReadinessContract.validate_warehouse_id(0)
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            0,
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is False
         assert result["warehouse_ready"] is False
         assert result["warehouse_id"] is None
 
-    def test_validate_warehouse_id_negative(self):
+    def test_validate_warehouse_id_negative_blocked(self):
         """Negative warehouse_id should fail."""
-        result = StockWriteReadinessContract.validate_warehouse_id(-1)
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            -1,
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is False
         assert result["warehouse_ready"] is False
         assert result["warehouse_id"] is None
 
-    def test_validate_warehouse_id_bool(self):
-        """Boolean warehouse_id should fail."""
-        result = StockWriteReadinessContract.validate_warehouse_id(True)
+    def test_validate_warehouse_id_string_value_blocked(self):
+        """String warehouse_id value should fail."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            "invalid",
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is False
-        assert result["warehouse_ready"] is False
         assert result["warehouse_id"] is None
 
-    def test_validate_warehouse_id_string_converted(self):
-        """Valid string warehouse_id should be converted to int."""
-        result = StockWriteReadinessContract.validate_warehouse_id("123456")
+    def test_validate_warehouse_id_env_source_blocked(self):
+        """warehouse_id_source from env_file should be blocked."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="env_file",
+        )
+
+        assert result["valid"] is False
+        assert any("WAREHOUSE_ID_SOURCE_FORBIDDEN" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_db_scan_source_blocked(self):
+        """warehouse_id_source from db_scan should be blocked."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="db_scan",
+        )
+
+        assert result["valid"] is False
+        assert any("WAREHOUSE_ID_SOURCE_FORBIDDEN" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_auto_detected_source_blocked(self):
+        """warehouse_id_source from auto_detected should be blocked."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="auto_detected",
+        )
+
+        assert result["valid"] is False
+        assert any("WAREHOUSE_ID_SOURCE_FORBIDDEN" in e for e in result["errors"])
+
+    def test_validate_warehouse_id_valid(self):
+        """Valid warehouse_id with allowed source should pass."""
+        result = StockWriteReadinessContract.validate_warehouse_id(
+            123456,
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert result["valid"] is True
+        assert result["errors"] == []
+        assert result["warehouse_ready"] is True
         assert result["warehouse_id"] == 123456
-
-    def test_validate_warehouse_id_invalid_string(self):
-        """Invalid string warehouse_id should fail."""
-        result = StockWriteReadinessContract.validate_warehouse_id("invalid")
-
-        assert result["valid"] is False
-        assert result["warehouse_id"] is None
 
     # === validate_stock_value ===
 
@@ -397,7 +484,9 @@ class TestBuildStockWriteReadinessContract:
 
     def test_returns_correct_structure(self):
         """Should return correct contract structure."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["version"] == VERSION
         assert contract["mode"] == "dry_run"
@@ -418,20 +507,46 @@ class TestBuildStockWriteReadinessContract:
         """Missing warehouse_id should result in BLOCKED."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=None,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["warehouse_ready"] is False
         assert "WAREHOUSE_ID_MISSING" in contract["blockers"]
         assert contract["final_decision"] == STATUS_BLOCKED
 
-    def test_valid_warehouse_id_ready(self):
-        """Valid warehouse_id should result in warehouse_ready=True."""
+    def test_missing_warehouse_id_source_blocked(self):
+        """Missing warehouse_id_source should result in BLOCKED."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source=None,
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert any("WAREHOUSE_ID_SOURCE_MISSING" in b for b in contract["blockers"])
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_forbidden_warehouse_id_source_blocked(self):
+        """Forbidden warehouse_id_source should result in BLOCKED."""
+        for forbidden_source in FORBIDDEN_WAREHOUSE_ID_SOURCES:
+            contract = build_stock_write_readiness_contract(
+                warehouse_id=123456,
+                warehouse_id_source=forbidden_source,
+            )
+
+            assert contract["warehouse_ready"] is False
+            assert any("WAREHOUSE_ID_SOURCE" in b for b in contract["blockers"])
+            assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_valid_warehouse_id_with_manual_source_ready(self):
+        """Valid warehouse_id with manual_operator_input should result in warehouse_ready=True."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["warehouse_ready"] is True
         assert contract["warehouse_id"] == 123456
+        assert contract["warehouse_id_source"] == "manual_operator_input"
         assert "WAREHOUSE_ID_MISSING" not in contract["blockers"]
 
     def test_wrong_product_id_blocked(self):
@@ -439,6 +554,7 @@ class TestBuildStockWriteReadinessContract:
         contract = build_stock_write_readiness_contract(
             local_product_id=99,  # Wrong
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["identity_locked"] is False
@@ -450,6 +566,7 @@ class TestBuildStockWriteReadinessContract:
         contract = build_stock_write_readiness_contract(
             offer_id="PLATFORM-99",  # Wrong
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["final_decision"] == STATUS_BLOCKED
@@ -460,6 +577,7 @@ class TestBuildStockWriteReadinessContract:
         contract = build_stock_write_readiness_contract(
             ozon_product_id=9999999999,  # Wrong
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["final_decision"] == STATUS_BLOCKED
@@ -470,6 +588,7 @@ class TestBuildStockWriteReadinessContract:
         contract = build_stock_write_readiness_contract(
             known_local_sku=9999999999,  # Wrong
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         # SKU mismatch is warning, not blocker
@@ -483,6 +602,7 @@ class TestBuildStockWriteReadinessContract:
         """Stock not equal to 1 should be blocked."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
             stock=2,  # Wrong
         )
 
@@ -494,6 +614,7 @@ class TestBuildStockWriteReadinessContract:
         """Stock 0 should be blocked."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
             stock=0,
         )
 
@@ -504,6 +625,7 @@ class TestBuildStockWriteReadinessContract:
         """Negative stock should be blocked."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
             stock=-1,
         )
 
@@ -514,12 +636,14 @@ class TestBuildStockWriteReadinessContract:
         """All valid should result in READY_FOR_AUTHORIZED_STOCK_WRITE."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
             stock=1,
         )
 
         assert contract["warehouse_ready"] is True
         assert contract["stock_ready"] is True
         assert contract["identity_locked"] is True
+        assert contract["warehouse_id_source"] == "manual_operator_input"
         assert contract["final_decision"] == STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE
         assert contract["blockers"] == []
 
@@ -527,6 +651,7 @@ class TestBuildStockWriteReadinessContract:
         """All safety flags must be False."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["real_stock_write_allowed"] is False
@@ -549,6 +674,7 @@ class TestBuildStockWriteReadinessContract:
         """Authorization should always be required."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         assert contract["authorization_required"] is True
@@ -567,6 +693,7 @@ class TestBuildStockWriteReadinessContract:
         """Payload preview should be correct."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
         )
 
         preview = contract["stock_write_payload_preview"]
@@ -579,13 +706,35 @@ class TestBuildStockWriteReadinessContract:
 
         assert contract["stock_write_endpoint"] == "/v2/products/stocks"
 
+    def test_env_source_blocked(self):
+        """warehouse_id_source from env_file should be blocked."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id=123456,
+            warehouse_id_source="env_file",
+        )
 
-class TestBuildProduct38StockWriteReadinessContract:
-    """Tests for build_product_38_stock_write_readiness_contract function."""
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_auto_detected_source_blocked(self):
+        """warehouse_id_source from auto_detected should be blocked."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id=123456,
+            warehouse_id_source="auto_detected",
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+
+class TestBuildProduct38StockWriteReadinessManualWarehouse:
+    """Tests for build_product_38_stock_write_readiness_manual_warehouse function."""
 
     def test_product_38_identity_locked(self):
         """Product 38 identity should be locked."""
-        contract = build_product_38_stock_write_readiness_contract()
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
 
         assert contract["local_product_id"] == 38
         assert contract["offer_id"] == "PLATFORM-38"
@@ -593,12 +742,74 @@ class TestBuildProduct38StockWriteReadinessContract:
         assert contract["known_local_sku"] == 4805980873
         assert contract["identity_locked"] is True
 
+    def test_warehouse_source_is_manual_operator_input(self):
+        """warehouse_id_source should be manual_operator_input."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
+
+        assert contract["warehouse_id_source"] == "manual_operator_input"
+
     def test_default_stock_is_one(self):
         """Default stock should be 1."""
-        contract = build_product_38_stock_write_readiness_contract()
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
 
         assert contract["target_stock"] == 1
         assert contract["stock_ready"] is True
+
+    def test_valid_warehouse_id_ready(self):
+        """Valid warehouse_id should result in READY_FOR_AUTHORIZED_STOCK_WRITE."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
+
+        assert contract["warehouse_ready"] is True
+        assert contract["warehouse_id"] == 123456
+        assert contract["final_decision"] == STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE
+
+    def test_invalid_warehouse_id_blocked(self):
+        """Invalid warehouse_id should result in BLOCKED."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=0,
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_stock_not_one_blocked(self):
+        """Stock not equal to 1 should be blocked."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+            stock=2,
+        )
+
+        assert contract["stock_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_safety_flags_all_false(self):
+        """All safety flags must be False even when ready."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
+
+        assert contract["final_decision"] == STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE
+        assert contract["real_stock_write_allowed"] is False
+        assert contract["write_api_allowed"] is False
+        assert contract["execution_allowed"] is False
+
+        safety = contract["safety"]
+        for key, value in safety.items():
+            assert value is False, f"{key} should be False"
+
+    def test_sellable_ready_after_stock_write(self):
+        """sellable_ready_after_stock_write should be True when all valid."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
+
+        assert contract["sellable_ready_after_stock_write"] is True
 
 
 class TestSecurityBlockers:
@@ -606,38 +817,50 @@ class TestSecurityBlockers:
 
     def test_raw_response_not_persisted(self):
         """Raw response should never be persisted."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["no_raw_response_save"] is True
         assert contract["safety"]["raw_response_persisted"] is False
 
     def test_no_credentials_print(self):
         """Credentials should never be printed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["safety"]["credentials_print_allowed"] is False
 
     def test_no_publish(self):
         """Publish should never be allowed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["safety"]["publish_allowed"] is False
 
     def test_no_image_import(self):
         """Image import should never be allowed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["safety"]["image_import_allowed"] is False
 
     def test_no_price_write(self):
         """Price write should never be allowed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["safety"]["price_write_allowed"] is False
 
     def test_no_warehouse_write(self):
         """Warehouse write should never be allowed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["safety"]["warehouse_write_allowed"] is False
 
@@ -645,6 +868,7 @@ class TestSecurityBlockers:
         """All safety flags must be False even when ready for authorized write."""
         contract = build_stock_write_readiness_contract(
             warehouse_id=123456,
+            warehouse_id_source="manual_operator_input",
             stock=1,
         )
 
@@ -659,12 +883,66 @@ class TestSecurityBlockers:
 
     def test_no_real_ozon_call_confirmed(self):
         """No real Ozon call should be confirmed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["no_real_ozon_call"] is True
 
     def test_no_credentials_read_confirmed(self):
         """No credentials read should be confirmed."""
-        contract = build_stock_write_readiness_contract()
+        contract = build_stock_write_readiness_contract(
+            warehouse_id_source="manual_operator_input",
+        )
 
         assert contract["no_credentials_read"] is True
+
+    def test_warehouse_id_zero_blocked(self):
+        """warehouse_id=0 should be blocked."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id=0,
+            warehouse_id_source="manual_operator_input",
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_warehouse_id_negative_blocked(self):
+        """warehouse_id=-1 should be blocked."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id=-1,
+            warehouse_id_source="manual_operator_input",
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_warehouse_id_string_blocked(self):
+        """warehouse_id='abc' should be blocked."""
+        contract = build_stock_write_readiness_contract(
+            warehouse_id="abc",
+            warehouse_id_source="manual_operator_input",
+        )
+
+        assert contract["warehouse_ready"] is False
+        assert contract["final_decision"] == STATUS_BLOCKED
+
+    def test_all_safety_flags_false_even_with_valid_warehouse(self):
+        """All safety flags must be False with valid warehouse_id=123456."""
+        contract = build_product_38_stock_write_readiness_manual_warehouse(
+            warehouse_id=123456,
+        )
+
+        # Should be ready
+        assert contract["final_decision"] == STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE
+
+        # But all safety flags must still be False
+        assert contract["real_stock_write_allowed"] is False
+        assert contract["write_api_allowed"] is False
+        assert contract["execution_allowed"] is False
+        assert contract["safety"]["stock_write_allowed"] is False
+        assert contract["safety"]["price_write_allowed"] is False
+        assert contract["safety"]["publish_allowed"] is False
+        assert contract["safety"]["image_import_allowed"] is False
+        assert contract["safety"]["raw_response_persisted"] is False
+        assert contract["safety"]["credentials_print_allowed"] is False

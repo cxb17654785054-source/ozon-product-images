@@ -54,6 +54,28 @@ FORBIDDEN_PAYLOAD_FIELDS = {
     "warehouse_id",  # warehouse must come from safe source, not payload
 }
 
+# Allowed warehouse_id sources (safe inputs only)
+ALLOWED_WAREHOUSE_ID_SOURCES = {
+    "manual_operator_input",  # Explicit manual input from operator
+}
+
+# Forbidden warehouse_id sources (unsafe inputs)
+FORBIDDEN_WAREHOUSE_ID_SOURCES = {
+    "env_file",
+    "secret",
+    "token",
+    "cookie",
+    "browser_profile",
+    "local_storage",
+    "chrome_cdp_profile",
+    "db_scan",
+    "auto_detected",
+    "unknown",
+    "missing",
+    "invalid_type",
+    "invalid_value",
+}
+
 # Status types
 STATUS_READY_FOR_AUTHORIZED_STOCK_WRITE = "READY_FOR_AUTHORIZED_STOCK_WRITE"
 STATUS_BLOCKED = "BLOCKED"
@@ -135,12 +157,66 @@ class StockWriteReadinessContract:
         }
 
     @staticmethod
-    def validate_warehouse_id(warehouse_id: int | None) -> dict[str, Any]:
+    def validate_warehouse_id_source(
+        warehouse_id_source: str | None,
+    ) -> dict[str, Any]:
         """
-        Validate warehouse_id is safe and valid.
+        Validate warehouse_id_source is from allowed safe source.
+
+        Args:
+            warehouse_id_source: Source of warehouse_id
+
+        Returns:
+            Validation result dict with:
+            - valid: True/False
+            - errors: List of validation errors
+            - source: The validated source
+        """
+        errors = []
+
+        if warehouse_id_source is None:
+            return {
+                "valid": False,
+                "errors": ["WAREHOUSE_ID_SOURCE_MISSING"],
+                "source": "missing",
+            }
+
+        # Check forbidden sources
+        if warehouse_id_source in FORBIDDEN_WAREHOUSE_ID_SOURCES:
+            errors.append(f"WAREHOUSE_ID_SOURCE_FORBIDDEN: {warehouse_id_source}")
+            return {
+                "valid": False,
+                "errors": errors,
+                "source": warehouse_id_source,
+            }
+
+        # Check allowed sources
+        if warehouse_id_source in ALLOWED_WAREHOUSE_ID_SOURCES:
+            return {
+                "valid": True,
+                "errors": [],
+                "source": warehouse_id_source,
+            }
+
+        # Unknown source - not allowed
+        errors.append(f"WAREHOUSE_ID_SOURCE_NOT_ALLOWED: {warehouse_id_source}")
+        return {
+            "valid": False,
+            "errors": errors,
+            "source": warehouse_id_source,
+        }
+
+    @staticmethod
+    def validate_warehouse_id(
+        warehouse_id: int | None,
+        warehouse_id_source: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Validate warehouse_id is safe and valid, with source validation.
 
         Args:
             warehouse_id: Warehouse ID (must be positive integer from safe source)
+            warehouse_id_source: Source of warehouse_id (must be from allowed sources)
 
         Returns:
             Validation result dict with:
@@ -151,6 +227,15 @@ class StockWriteReadinessContract:
         """
         errors = []
 
+        # First validate source
+        source_validation = StockWriteReadinessContract.validate_warehouse_id_source(
+            warehouse_id_source
+        )
+
+        if not source_validation["valid"]:
+            errors.extend(source_validation["errors"])
+
+        # Then validate warehouse_id value
         if warehouse_id is None:
             errors.append("WAREHOUSE_ID_MISSING")
             return {
@@ -158,7 +243,7 @@ class StockWriteReadinessContract:
                 "errors": errors,
                 "warehouse_ready": False,
                 "warehouse_id": None,
-                "warehouse_id_source": "missing",
+                "warehouse_id_source": warehouse_id_source or "missing",
             }
 
         # Check type
@@ -169,7 +254,7 @@ class StockWriteReadinessContract:
                 "errors": errors,
                 "warehouse_ready": False,
                 "warehouse_id": None,
-                "warehouse_id_source": "invalid_type",
+                "warehouse_id_source": warehouse_id_source or "invalid_type",
             }
 
         # Convert to int if possible
@@ -182,7 +267,7 @@ class StockWriteReadinessContract:
                     "errors": errors,
                     "warehouse_ready": False,
                     "warehouse_id": None,
-                    "warehouse_id_source": "invalid_value",
+                    "warehouse_id_source": warehouse_id_source or "invalid_value",
                 }
         except (ValueError, TypeError):
             errors.append(f"warehouse_id must be integer, got {type(warehouse_id).__name__}")
@@ -191,15 +276,19 @@ class StockWriteReadinessContract:
                 "errors": errors,
                 "warehouse_ready": False,
                 "warehouse_id": None,
-                "warehouse_id_source": "invalid_type",
+                "warehouse_id_source": warehouse_id_source or "invalid_type",
             }
 
+        # Both value and source must be valid
+        valid = len(errors) == 0
+        warehouse_ready = valid
+
         return {
-            "valid": True,
-            "errors": [],
-            "warehouse_ready": True,
+            "valid": valid,
+            "errors": errors,
+            "warehouse_ready": warehouse_ready,
             "warehouse_id": warehouse_id_int,
-            "warehouse_id_source": "safe_snapshot",
+            "warehouse_id_source": warehouse_id_source or "missing",
         }
 
     @staticmethod
@@ -454,14 +543,18 @@ def build_stock_write_readiness_contract(
 
     warnings.extend(identity_validation["warnings"])
 
-    # Validate warehouse_id
-    warehouse_validation = StockWriteReadinessContract.validate_warehouse_id(warehouse_id)
+    # Validate warehouse_id (with source)
+    warehouse_validation = StockWriteReadinessContract.validate_warehouse_id(
+        warehouse_id,
+        warehouse_id_source,
+    )
 
     if not warehouse_validation["valid"]:
         blockers.extend(warehouse_validation["errors"])
 
     warehouse_ready = warehouse_validation["warehouse_ready"]
     validated_warehouse_id = warehouse_validation["warehouse_id"]
+    validated_warehouse_id_source = warehouse_validation["warehouse_id_source"]
 
     # Validate stock
     stock_validation = StockWriteReadinessContract.validate_stock_value(stock)
@@ -503,9 +596,6 @@ def build_stock_write_readiness_contract(
     # Build safety flags
     safety = StockWriteReadinessContract.build_safety_flags()
 
-    # Determine warehouse_id_source string
-    warehouse_id_source_str = warehouse_id_source or warehouse_validation["warehouse_id_source"]
-
     return {
         "version": VERSION,
         "mode": "dry_run",
@@ -524,7 +614,7 @@ def build_stock_write_readiness_contract(
         # Warehouse status
         "warehouse_ready": warehouse_ready,
         "warehouse_id": validated_warehouse_id,
-        "warehouse_id_source": warehouse_id_source_str,
+        "warehouse_id_source": validated_warehouse_id_source,
 
         # Stock status
         "stock_ready": stock_ready,
@@ -561,23 +651,21 @@ def build_stock_write_readiness_contract(
     }
 
 
-def build_product_38_stock_write_readiness_contract(
-    warehouse_id: int | None = None,
-    warehouse_id_source: str | None = None,
+def build_product_38_stock_write_readiness_manual_warehouse(
+    warehouse_id: int,
     stock: int = ALLOWED_STOCK_VALUE,
 ) -> dict[str, Any]:
     """
-    Build Product 38 specific stock write readiness contract.
+    Build Product 38 stock write readiness with explicit manual warehouse_id input.
 
-    Convenience function with Product 38 identity locked.
+    This is the recommended API for C9-A.1: explicitly passes manual operator input.
 
     Args:
-        warehouse_id: Warehouse ID (optional)
-        warehouse_id_source: Source of warehouse_id (optional)
-        stock: Stock value (defaults to 1)
+        warehouse_id: Warehouse ID from manual operator input (must be positive integer)
+        stock: Stock value (defaults to 1 as required by C9)
 
     Returns:
-        Contract dict with Product 38 identity locked
+        Contract dict with Product 38 identity locked and manual warehouse source
     """
     return build_stock_write_readiness_contract(
         local_product_id=PRODUCT_38_LOCAL_ID,
@@ -585,6 +673,6 @@ def build_product_38_stock_write_readiness_contract(
         ozon_product_id=PRODUCT_38_OZON_PRODUCT_ID,
         known_local_sku=PRODUCT_38_SKU,
         warehouse_id=warehouse_id,
-        warehouse_id_source=warehouse_id_source,
+        warehouse_id_source="manual_operator_input",
         stock=stock,
     )
