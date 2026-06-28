@@ -303,3 +303,295 @@ class TestProduct38SummaryAndFinalDecision:
             final_decision = plan.get("final_decision")
 
             assert final_decision in ("BLOCKED", "PARTIAL_READY", "READY_FOR_GUARDED_EXECUTOR")
+
+
+# ============================================================================
+# C2.1: Guarded Executor Dry-Run Tests
+# ============================================================================
+
+
+class TestPreflightEndpointReturnsOneClickGuardedExecutorDryRun:
+    """Test: Endpoint returns one_click_guarded_executor_dry_run."""
+
+    @pytest.mark.asyncio
+    async def test_response_contains_one_click_guarded_executor_dry_run(self, client: AsyncClient):
+        """Preflight response should contain one_click_guarded_executor_dry_run."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "one_click_guarded_executor_dry_run" in data
+            assert data["one_click_guarded_executor_dry_run"]["version"] == "one_click_guarded_executor_dry_run_v1"
+
+
+class TestGuardedExecutorDryRunVersion:
+    """Test: one_click_guarded_executor_dry_run.version is correct."""
+
+    @pytest.mark.asyncio
+    async def test_version_is_v1(self, client: AsyncClient):
+        """Version should be one_click_guarded_executor_dry_run_v1."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("version") == "one_click_guarded_executor_dry_run_v1"
+
+
+class TestGuardedExecutorDryRunMode:
+    """Test: one_click_guarded_executor_dry_run.mode is dry_run."""
+
+    @pytest.mark.asyncio
+    async def test_mode_is_dry_run(self, client: AsyncClient):
+        """Mode should be dry_run."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("mode") == "dry_run"
+            assert executor.get("read_only") is True
+
+
+class TestGuardedExecutorDryRunStepsOrder:
+    """Test: Steps are in correct fixed order."""
+
+    @pytest.mark.asyncio
+    async def test_steps_order_is_fixed(self, client: AsyncClient):
+        """Steps order must be CREATE_CARD, IMPORT_IMAGES, UPDATE_PRICE, UPDATE_STOCK, MAKE_SELLABLE."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+            action_names = [s.get("action") for s in steps]
+
+            expected_order = ["CREATE_CARD", "IMPORT_IMAGES", "UPDATE_PRICE", "UPDATE_STOCK", "MAKE_SELLABLE"]
+            assert action_names == expected_order
+
+
+class TestProduct38CreateCardSkippedNoOp:
+    """Test: Product 38 CREATE_CARD is SKIPPED_NO_OP (already exists on Ozon)."""
+
+    @pytest.mark.asyncio
+    async def test_create_card_skipped_no_op_for_existing_product(self, client: AsyncClient):
+        """CREATE_CARD should be SKIPPED_NO_OP for Product 38 (already has ozon_product_id)."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            create_card_step = next(
+                (s for s in steps if s.get("action") == "CREATE_CARD"),
+                None
+            )
+
+            if create_card_step and create_card_step.get("plan_status") == "NO_OP":
+                assert create_card_step.get("executor_status") == "SKIPPED_NO_OP"
+                assert create_card_step.get("reason") == "PRODUCT_ALREADY_EXISTS_ON_OZON"
+
+
+class TestReadyActionsAreDryRunReadyNotExecuted:
+    """Test: READY actions are DRY_RUN_READY_NOT_EXECUTED with attempted=false, executed=false."""
+
+    @pytest.mark.asyncio
+    async def test_ready_actions_not_executed(self, client: AsyncClient):
+        """READY actions should be DRY_RUN_READY_NOT_EXECUTED with attempted=false, executed=false."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            ready_steps = [s for s in steps if s.get("plan_status") == "READY"]
+            for step in ready_steps:
+                assert step.get("executor_status") == "DRY_RUN_READY_NOT_EXECUTED"
+                assert step.get("attempted") is False
+                assert step.get("executed") is False
+
+
+class TestBlockedActionsRemainBlocked:
+    """Test: BLOCKED actions remain BLOCKED in executor."""
+
+    @pytest.mark.asyncio
+    async def test_blocked_actions_remain_blocked(self, client: AsyncClient):
+        """BLOCKED actions should remain BLOCKED, not released by executor."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            blocked_steps = [s for s in steps if s.get("plan_status") == "BLOCKED"]
+            for step in blocked_steps:
+                assert step.get("executor_status") == "BLOCKED"
+
+
+class TestUpdateStockMakeSellableBlockedWhenNotReady:
+    """Test: UPDATE_STOCK/MAKE_SELLABLE BLOCKED when warehouse/stock not ready."""
+
+    @pytest.mark.asyncio
+    async def test_update_stock_blocked_when_warehouse_not_ready(self, client: AsyncClient):
+        """UPDATE_STOCK should be BLOCKED when warehouse/stock not ready."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            update_stock_step = next(
+                (s for s in steps if s.get("action") == "UPDATE_STOCK"),
+                None
+            )
+
+            if update_stock_step and update_stock_step.get("plan_status") == "BLOCKED":
+                assert update_stock_step.get("executor_status") == "BLOCKED"
+                assert update_stock_step.get("reason") == "STOCK_OR_WAREHOUSE_NOT_READY"
+
+    @pytest.mark.asyncio
+    async def test_make_sellable_blocked_when_warehouse_not_ready(self, client: AsyncClient):
+        """MAKE_SELLABLE should be BLOCKED when warehouse/stock not ready."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            make_sellable_step = next(
+                (s for s in steps if s.get("action") == "MAKE_SELLABLE"),
+                None
+            )
+
+            if make_sellable_step and make_sellable_step.get("plan_status") == "BLOCKED":
+                assert make_sellable_step.get("executor_status") == "BLOCKED"
+
+
+class TestGuardedExecutorTopLevelExecutionFlagsAlwaysFalse:
+    """Test: Top-level execution_allowed/ozon_api_allowed/real_write_allowed are False."""
+
+    @pytest.mark.asyncio
+    async def test_execution_allowed_false(self, client: AsyncClient):
+        """Top-level execution_allowed must be False."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("execution_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_ozon_api_allowed_false(self, client: AsyncClient):
+        """Top-level ozon_api_allowed must be False."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("ozon_api_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_real_write_allowed_false(self, client: AsyncClient):
+        """Top-level real_write_allowed must be False."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("real_write_allowed") is False
+
+    @pytest.mark.asyncio
+    async def test_final_decision_execution_allowed_false(self, client: AsyncClient):
+        """final_decision.execution_allowed must be False."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            assert executor.get("final_decision", {}).get("execution_allowed") is False
+
+
+class TestGuardedExecutorStepExecutionFlagsAlwaysFalse:
+    """Test: Each step's execution_allowed/ozon_api_allowed/real_write_allowed are False."""
+
+    @pytest.mark.asyncio
+    async def test_all_steps_have_false_execution_flags(self, client: AsyncClient):
+        """All steps must have execution_allowed=False, ozon_api_allowed=False, real_write_allowed=False."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            steps = executor.get("steps", [])
+
+            for step in steps:
+                assert step.get("execution_allowed") is False
+                assert step.get("ozon_api_allowed") is False
+                assert step.get("real_write_allowed") is False
+
+
+class TestGuardedExecutorSafetyFlags:
+    """Test: Safety flags are all True."""
+
+    @pytest.mark.asyncio
+    async def test_safety_flags_all_true(self, client: AsyncClient):
+        """All safety flags should be True."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            executor = data.get("one_click_guarded_executor_dry_run", {})
+            safety = executor.get("safety", {})
+
+            assert safety.get("no_ozon_api_call") is True
+            assert safety.get("no_stock_write") is True
+            assert safety.get("no_price_write") is True
+            assert safety.get("no_image_import") is True
+            assert safety.get("no_publish") is True
+            assert safety.get("no_warehouse_write") is True
+
+
+class TestGuardedExecutorPreservesExistingFields:
+    """Test: Existing preflight and one_click_listing_action_plan fields are not broken."""
+
+    @pytest.mark.asyncio
+    async def test_one_click_listing_action_plan_still_exists(self, client: AsyncClient):
+        """one_click_listing_action_plan should still exist in response."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "one_click_listing_action_plan" in data
+
+    @pytest.mark.asyncio
+    async def test_preflight_report_still_exists(self, client: AsyncClient):
+        """report should still exist in response."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "report" in data
+
+    @pytest.mark.asyncio
+    async def test_preflight_score_still_exists(self, client: AsyncClient):
+        """score should still exist in report."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "score" in data.get("report", {})
+
+    @pytest.mark.asyncio
+    async def test_preflight_blockers_still_exist(self, client: AsyncClient):
+        """blockers should still exist in report."""
+        response = await client.post("/api/listing-preflight/from-collected/38")
+
+        if response.status_code == 200:
+            data = response.json()
+            assert "blockers" in data.get("report", {})

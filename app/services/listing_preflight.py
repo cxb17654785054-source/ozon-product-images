@@ -536,6 +536,9 @@ class ListingPreflightResult:
         # C1.1: Include one_click_listing_action_plan at top level
         if "one_click_listing_action_plan" in self.report:
             response["one_click_listing_action_plan"] = self.report["one_click_listing_action_plan"]
+        # C2.1: Include one_click_guarded_executor_dry_run at top level
+        if "one_click_guarded_executor_dry_run" in self.report:
+            response["one_click_guarded_executor_dry_run"] = self.report["one_click_guarded_executor_dry_run"]
         return response
 
 
@@ -1362,6 +1365,9 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
     # C1.1: Build one-click listing action plan
     from app.services.one_click_listing_action_plan import build_one_click_listing_action_plan
 
+    # C2.1: Build guarded executor dry-run
+    from app.services.one_click_guarded_executor_dry_run import build_one_click_guarded_executor_dry_run
+
     # Build product identity snapshot from real state resolver
     product_identity_snapshot = {
         "product_id": product.id,
@@ -1409,6 +1415,11 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         },
     )
 
+    # C2.1: Build guarded executor dry-run from action plan
+    one_click_guarded_executor_dry_run = build_one_click_guarded_executor_dry_run(
+        action_plan=one_click_listing_action_plan
+    )
+
     return {
         "score": score,
         "quality_level": quality_level,
@@ -1432,6 +1443,7 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "listing_release_policy": listing_release_policy,
         "product_real_state_noop": product_real_state_noop,
         "one_click_listing_action_plan": one_click_listing_action_plan,
+        "one_click_guarded_executor_dry_run": one_click_guarded_executor_dry_run,
     }
 
 
