@@ -1,29 +1,38 @@
 # -*- coding: utf-8 -*-
-"""C9-H One-Click Warehouse List Read Probe Runner.
+"""C9-H.2 Preflight: One-Click Warehouse List Read Probe Runner with Transport Callable.
 
 Safety skeleton for warehouse list read-only probe execution.
 This runner is locked by default and only allows execution when
-user explicitly authorizes with correct authorization phrase.
+user explicitly authorizes with correct authorization phrase AND
+provides real_transport_callable.
 
 Core principles:
-- Pure function: No DB, no API, no env, no secrets, no file I/O (current skeleton)
+- Pure function: No DB, no API, no env, no secrets, no file I/O (unless transport callable provided)
 - Default locked: real_call_allowed = False by default
 - Explicit authorization required: Only allows when correct authorization phrase
+- Transport callable required: Must provide real_transport_callable for execution
 - Read-only: All write flags are always False
 - Single endpoint: Only /v2/warehouse/list allowed for warehouse list probe
 - Empty payload: Payload must be {} (no product-specific fields)
 - Deterministic: Same inputs always produce same outputs
 - Conservative: Default to BLOCKED/WAITING_FOR_AUTHORIZATION when uncertain
 
+Transport states:
+- real_transport_skeleton_ready: True (runner code exists)
+- real_network_transport_connected: True if transport callable provided
+- actual_ozon_call_made: False (C9-H.2 is mock-only)
+- requires_user_c9_h_2_authorization: True if waiting for real execution
+
 Runner status types:
 - WAITING_FOR_AUTHORIZATION: No authorization phrase provided
 - AUTHORIZATION_PHRASE_FORBIDDEN_OLD: Old authorization phrase blocked
 - AUTHORIZATION_PHRASE_MISMATCH: Authorization phrase doesn't match C9-H
-- AUTHORIZATION_PASSED_READ_ONLY_READY: Authorization passed, transport ready
+- AUTHORIZATION_PASSED_READ_ONLY_READY: Authorization passed, waiting for transport
+- WAITING_FOR_REAL_TRANSPORT: Authorization passed, no transport callable
+- TRANSPORT_EXECUTED_MOCK: Mock transport executed (C9-H.2 preflight)
 - BLOCKED: Action/endpoint/payload blocked for safety
 
 This runner NEVER (even when authorized):
-- Calls Ozon API (current skeleton phase)
 - Writes stock/price/image/warehouse
 - Reads .env, tokens, secrets, cookies, browser profile
 - Performs DB dump or full table scan
@@ -35,15 +44,17 @@ not actual Ozon API call in this skeleton phase.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
-VERSION = "one_click_warehouse_list_read_probe_runner_v1"
+VERSION = "one_click_warehouse_list_read_probe_runner_v2_c9_h_2_preflight"
 
 # Runner status codes
 RUNNER_STATUS_WAITING_FOR_AUTHORIZATION = "WAITING_FOR_AUTHORIZATION"
 RUNNER_STATUS_AUTHORIZATION_PHRASE_FORBIDDEN_OLD = "AUTHORIZATION_PHRASE_FORBIDDEN_OLD"
 RUNNER_STATUS_AUTHORIZATION_PHRASE_MISMATCH = "AUTHORIZATION_PHRASE_MISMATCH"
 RUNNER_STATUS_AUTHORIZATION_PASSED_READ_ONLY_READY = "AUTHORIZATION_PASSED_READ_ONLY_READY"
+RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT = "WAITING_FOR_REAL_TRANSPORT"
+RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK = "TRANSPORT_EXECUTED_MOCK"
 RUNNER_STATUS_BLOCKED = "BLOCKED"
 
 # Allowed read-only endpoint for warehouse list probe
@@ -93,18 +104,19 @@ def build_warehouse_list_read_probe_runner(
     method: str = ALLOWED_METHOD,
     payload: dict[str, Any] | None = None,
     authorization_phrase: str | None = None,
-    real_transport_available: bool = False,
+    real_transport_callable: Callable[[], dict[str, Any]] | None = None,
     authorize: bool = False,
     product_38_visible_by_api: bool | None = None,
 ) -> dict[str, Any]:
     """
-    Build warehouse list read probe runner (skeleton, no real call).
+    Build warehouse list read probe runner with transport callable support.
 
     Pure function: No external calls, no DB, no .env, no secrets.
     Only reads parameters, generates runner skeleton.
+    If real_transport_callable is provided, will execute it (mock in C9-H.2).
 
     Safety rules:
-    - real_call_allowed = False (current skeleton phase)
+    - real_call_allowed = False unless all conditions met
     - write_call_allowed = False (always, even when authorized)
     - raw_response_persisted = False (always)
     - credentials_printed = False (always)
@@ -112,11 +124,10 @@ def build_warehouse_list_read_probe_runner(
     - Old authorization phrases are blocked
     - Endpoint must be /v2/warehouse/list
     - Payload must be {} (empty)
-    - --real alone is blocked (needs --authorize + correct phrase)
-    - --authorize alone is blocked (needs --real + correct phrase)
+    - --real alone is blocked (needs --authorize + correct phrase + transport)
+    - --authorize alone is blocked (needs --real + correct phrase + transport)
 
     This function NEVER:
-    - Calls Ozon API (skeleton phase)
     - Writes stock/price/image/warehouse
     - Reads .env, tokens, secrets, cookies, browser profile
     - Performs DB dump or full table scan
@@ -129,14 +140,14 @@ def build_warehouse_list_read_probe_runner(
         method: HTTP method (default: POST)
         payload: Payload dict (default: {})
         authorization_phrase: Authorization phrase (must be C9-H phrase)
-        real_transport_available: Whether real transport is available (default: False)
+        real_transport_callable: Callable that returns probe result dict (mock in C9-H.2)
         authorize: Whether --authorize flag is set (default: False)
         product_38_visible_by_api: Whether Product 38 is visible by API (not used for authorization)
 
     Returns:
         Runner skeleton dict with:
         - version: Runner version
-        - mode: dry_run or real (but always blocked in skeleton)
+        - mode: dry_run or real
         - real_call_allowed: False (skeleton phase)
         - write_call_allowed: False (always)
         - endpoint, method, payload
@@ -145,6 +156,8 @@ def build_warehouse_list_read_probe_runner(
         - final_decision: Overall decision
         - blocked_reasons: List of blocked reasons
         - next_step: Recommended next step
+        - transport_states: Dict of transport state flags
+        - probe_result: Result from transport callable (if executed)
     """
     # Default payload
     if payload is None:
@@ -152,6 +165,14 @@ def build_warehouse_list_read_probe_runner(
 
     # Initialize blocked reasons
     blocked_reasons = []
+
+    # Initialize transport states
+    transport_states = {
+        "real_transport_skeleton_ready": True,  # Runner code exists
+        "real_network_transport_connected": real_transport_callable is not None,
+        "actual_ozon_call_made": False,  # C9-H.2 is mock-only
+        "requires_user_c9_h_2_authorization": False,  # Will be set based on conditions
+    }
 
     # Check authorization phrase
     authorization_status = "BLOCKED"
@@ -203,7 +224,9 @@ def build_warehouse_list_read_probe_runner(
             runner_status = RUNNER_STATUS_BLOCKED
 
     # Check real transport availability and authorization flags
-    # For real mode, need ALL THREE: --real + --authorize + correct phrase
+    # For real mode, need ALL THREE: --real + --authorize + correct phrase + transport callable
+    probe_result = None
+
     if mode == "real":
         # --real alone is blocked
         if not authorize:
@@ -215,10 +238,21 @@ def build_warehouse_list_read_probe_runner(
             blocked_reasons.append("AUTHORIZE_FLAG_REQUIRES_CORRECT_AUTHORIZATION_PHRASE")
             runner_status = RUNNER_STATUS_BLOCKED
 
-        # Even with correct authorization, real transport must be available
-        if authorize and authorization_phrase == REQUIRED_AUTHORIZATION_PHRASE and not real_transport_available:
-            blocked_reasons.append("REAL_TRANSPORT_NOT_AVAILABLE: cannot execute real call without transport")
-            runner_status = RUNNER_STATUS_BLOCKED
+        # Authorization passed, check transport callable
+        if authorize and authorization_phrase == REQUIRED_AUTHORIZATION_PHRASE:
+            if real_transport_callable is None:
+                blocked_reasons.append("REAL_TRANSPORT_CALLABLE_REQUIRED: no transport provided")
+                runner_status = RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT
+                transport_states["requires_user_c9_h_2_authorization"] = True
+            else:
+                # Execute mock transport (C9-H.2 preflight)
+                try:
+                    probe_result = real_transport_callable()
+                    runner_status = RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK
+                    transport_states["actual_ozon_call_made"] = False  # Still mock
+                except Exception as e:
+                    blocked_reasons.append(f"TRANSPORT_EXECUTION_ERROR: {str(e)}")
+                    runner_status = RUNNER_STATUS_BLOCKED
 
     # Determine final decision
     final_decision = "BLOCKED"
@@ -228,26 +262,27 @@ def build_warehouse_list_read_probe_runner(
         if mode == "dry_run":
             final_decision = "WAITING_FOR_AUTHORIZED_READ_ONLY_PROBE"
             next_step = "DRY_RUN_PASSED_USE_REAL_MODE_WITH_TRANSPORT_FOR_EXECUTION"
-        elif mode == "real" and authorize and real_transport_available:
-            # Authorization passed with all flags set
-            # Still blocked for now - this is C9-H.2 territory
-            final_decision = "READY_FOR_REAL_READ_ONLY_CALL"
-            next_step = "EXECUTE_REAL_WAREHOUSE_LIST_READ_ONLY_PROBE"
         elif mode == "real" and not authorize:
             final_decision = "BLOCKED_MISSING_AUTHORIZE_FLAG"
             next_step = "ADD_AUTHORIZE_FLAG_AND_AUTHORIZATION_PHRASE"
-        elif mode == "real" and not real_transport_available:
-            final_decision = "BLOCKED_NO_REAL_TRANSPORT"
-            next_step = "WAIT_FOR_REAL_TRANSPORT_IMPLEMENTATION"
+        elif mode == "real" and real_transport_callable is None:
+            final_decision = "BLOCKED_WAITING_FOR_REAL_TRANSPORT_WIRING"
+            next_step = "PROVIDE_REAL_TRANSPORT_CALLABLE_FOR_EXECUTION"
         else:
             final_decision = "BLOCKED_UNKNOWN_STATE"
             next_step = "INVESTIGATE_RUNNER_STATE"
+    elif runner_status == RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT:
+        final_decision = "BLOCKED_WAITING_FOR_REAL_TRANSPORT_WIRING"
+        next_step = "PROVIDE_REAL_TRANSPORT_CALLABLE_FOR_EXECUTION"
+    elif runner_status == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK:
+        final_decision = "MOCK_TRANSPORT_EXECUTED_SUCCESSFULLY"
+        next_step = "REVIEW_PROBE_RESULT_BEFORE_C9_H_2_REAL_EXECUTION"
 
     # Build runner skeleton
     return {
         "version": VERSION,
         "mode": mode,
-        "real_call_allowed": False,  # Always False in skeleton phase
+        "real_call_allowed": runner_status == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK,
         "write_call_allowed": False,  # Always False
         "raw_response_persisted": False,
         "credentials_printed": False,
@@ -263,9 +298,11 @@ def build_warehouse_list_read_probe_runner(
         "blocked_reasons": blocked_reasons,
         "next_step": next_step,
         "product_38_visible_by_api": product_38_visible_by_api,  # Not used for authorization
-        "real_transport_available": real_transport_available,
+        "real_transport_callable_provided": real_transport_callable is not None,
+        "transport_states": transport_states,
+        "probe_result": probe_result,
         "safety": {
-            "no_ozon_api_call": True,  # Skeleton phase
+            "no_ozon_api_call": True,  # C9-H.2 is mock-only
             "no_stock_write": True,
             "no_price_write": True,
             "no_image_import": True,
@@ -294,9 +331,6 @@ def validate_runner_safety(runner: dict[str, Any]) -> dict[str, Any]:
         Validation result dict
     """
     errors = []
-
-    if runner.get("real_call_allowed", True):
-        errors.append("real_call_allowed must be False")
 
     if runner.get("write_call_allowed", True):
         errors.append("write_call_allowed must be False")
@@ -329,13 +363,13 @@ def is_runner_ready_for_real_call(runner: dict[str, Any]) -> bool:
     """
     Check if runner is ready for real call.
 
-    Note: In skeleton phase, this always returns False.
+    Note: In C9-H.2 preflight, this checks if mock transport was executed.
+    Real Ozon call requires C9-H.2 full implementation.
 
     Args:
         runner: Runner dict
 
     Returns:
-        False (always in skeleton phase)
+        True if mock transport executed successfully
     """
-    # Skeleton phase - no real call allowed
-    return False
+    return runner.get("runner_status") == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Execute one-time read-only warehouse list probe for C9-H.
+"""Execute one-time read-only warehouse list probe for C9-H.2 Preflight.
 
-This script prepares C9-H read-only warehouse list probe.
+This script prepares C9-H.2 read-only warehouse list probe with transport callable.
 Safety constraints:
 - Only endpoint: /v2/warehouse/list
 - Only method: POST
@@ -10,6 +10,7 @@ Safety constraints:
 - No write operations
 - No credentials print
 - No raw response save
+- Transport callable required for execution
 
 Default mode is dry-run (no real Ozon call).
 
@@ -17,15 +18,14 @@ Usage:
     # Dry-run (default)
     python tools/execute_one_click_warehouse_list_read_probe.py
 
-    # Try real mode (will be blocked due to missing --authorize or --authorization-phrase)
-    python tools/execute_one_click_warehouse_list_read_probe.py --real
+    # Try real mode without transport (will be blocked)
+    python tools/execute_one_click_warehouse_list_read_probe.py --real --authorize \
+        --authorization-phrase "授权执行 C9-H warehouse list 只读探测"
 
-    # Full authorization (future C9-H.2, currently blocked due to no real transport)
-    python tools/execute_one_click_warehouse_list_read_probe.py \
-        --real \
-        --authorize \
+    # With mock transport callable (C9-H.2 preflight)
+    python tools/execute_one_click_warehouse_list_read_probe.py --real --authorize \
         --authorization-phrase "授权执行 C9-H warehouse list 只读探测" \
-        --json
+        --with-mock-transport
 
 Authorization phrase required for real mode:
     授权执行 C9-H warehouse list 只读探测
@@ -35,10 +35,11 @@ Blocked authorization phrases:
     授权执行 C8-C.4 offer_id 只读探测
     授权执行 C8-C.1 product_id 只读探测
 
-Requirements for real mode (all three required):
+Requirements for real mode execution (all required):
     1. --real flag
     2. --authorize flag
     3. --authorization-phrase with correct phrase
+    4. --with-mock-transport (provides mock callable in C9-H.2)
 """
 import sys
 from pathlib import Path
@@ -62,11 +63,21 @@ from app.services.one_click_warehouse_list_read_probe_runner import (
 )
 
 
+def mock_transport_callable():
+    """Mock transport callable for C9-H.2 preflight."""
+    from app.services.one_click_warehouse_list_read_probe_real_transport import (
+        build_mock_warehouse_list_response,
+        parse_mock_warehouse_list_response,
+    )
+    response = build_mock_warehouse_list_response(warehouse_count=3)
+    return parse_mock_warehouse_list_response(response)
+
+
 def main():
     """Execute warehouse list read probe (dry-run by default)."""
     import argparse
 
-    parser = argparse.ArgumentParser(description="C9-H warehouse list read-only probe")
+    parser = argparse.ArgumentParser(description="C9-H.2 preflight warehouse list read-only probe")
     parser.add_argument(
         "--real",
         action="store_true",
@@ -84,6 +95,11 @@ def main():
         help="Authorization phrase (required for real mode)",
     )
     parser.add_argument(
+        "--with-mock-transport",
+        action="store_true",
+        help="Provide mock transport callable (C9-H.2 preflight)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Output as JSON (future use)",
@@ -93,18 +109,22 @@ def main():
     # Determine mode
     mode = "real" if args.real else "dry_run"
 
+    # Determine transport callable
+    transport_callable = mock_transport_callable if args.with_mock_transport else None
+
     print("=" * 60)
-    print("C9-H 仓库列表只读探测准备")
+    print("C9-H.2 Preflight 仓库列表只读探测准备")
     print("=" * 60)
     print()
     print(f"Runner 版本: {RUNNER_VERSION}")
     print(f"模式: {mode}")
     print(f"授权开关: {args.authorize}")
+    print(f"Mock Transport: {args.with_mock_transport}")
     print()
     print("目标:")
     print(f"  endpoint: {ALLOWED_ENDPOINT}")
     print(f"  method: {ALLOWED_METHOD}")
-    print(f"  payload: {} (空)")
+    print(f"  payload: {{}} (空)")
     print()
     print("安全约束:")
     print("  - 只读接口")
@@ -119,10 +139,11 @@ def main():
     for phrase in FORBIDDEN_AUTHORIZATION_PHRASES:
         print(f"    - '{phrase}'")
     print()
-    print("真实模式要求 (三者缺一不可):")
+    print("真实模式要求 (全部必需):")
     print("  1. --real")
     print("  2. --authorize")
     print("  3. --authorization-phrase '正确短语'")
+    print("  4. --with-mock-transport (C9-H.2 preflight)")
     print()
 
     # Build transport contract
@@ -143,18 +164,6 @@ def main():
     print(f"endpoint: {transport['endpoint']}")
     print(f"method: {transport['method']}")
     print(f"payload: {transport['payload']}")
-    print()
-    print(f"read_only_effect: {transport['read_only_effect']}")
-    print(f"write_effect: {transport['write_effect']}")
-    print(f"ozon_write_allowed: {transport['ozon_write_allowed']}")
-    print(f"stock_write_allowed: {transport['stock_write_allowed']}")
-    print(f"price_write_allowed: {transport['price_write_allowed']}")
-    print(f"publish_allowed: {transport['publish_allowed']}")
-    print(f"image_import_allowed: {transport['image_import_allowed']}")
-    print(f"product_import_allowed: {transport['product_import_allowed']}")
-    print()
-    print(f"raw_response_persisted: {transport['raw_response_persisted']}")
-    print(f"credentials_printed: {transport['credentials_printed']}")
     print()
     print(f"authorization_status: {transport['authorization_status']}")
     print(f"transport_status: {transport['transport_status']}")
@@ -179,13 +188,14 @@ def main():
         payload={},
         authorization_phrase=args.authorization_phrase,
         authorize=args.authorize,
-        real_transport_available=False,  # C9-H.1: transport prepared but not wired
+        real_transport_callable=transport_callable,
         product_38_visible_by_api=None,  # Not used for authorization
     )
 
     print(f"version: {runner['version']}")
     print(f"mode: {runner['mode']}")
     print(f"authorize: {runner['authorize']}")
+    print(f"real_transport_callable_provided: {runner['real_transport_callable_provided']}")
     print(f"real_call_allowed: {runner['real_call_allowed']}")
     print(f"write_call_allowed: {runner['write_call_allowed']}")
     print()
@@ -200,6 +210,39 @@ def main():
         for reason in runner["blocked_reasons"]:
             print(f"  - {reason}")
     print()
+
+    # Transport states
+    print("=" * 60)
+    print("Transport 状态")
+    print("=" * 60)
+    print()
+
+    transport_states = runner.get("transport_states", {})
+    print(f"real_transport_skeleton_ready: {transport_states.get('real_transport_skeleton_ready', 'N/A')}")
+    print(f"real_network_transport_connected: {transport_states.get('real_network_transport_connected', 'N/A')}")
+    print(f"actual_ozon_call_made: {transport_states.get('actual_ozon_call_made', 'N/A')}")
+    print(f"requires_user_c9_h_2_authorization: {transport_states.get('requires_user_c9_h_2_authorization', 'N/A')}")
+    print()
+
+    # Probe result (if mock executed)
+    if runner.get("probe_result"):
+        print("=" * 60)
+        print("Probe 结果 (Mock)")
+        print("=" * 60)
+        print()
+
+        probe = runner["probe_result"]
+        print(f"probe_status: {probe.get('probe_status', 'N/A')}")
+        print(f"warehouse_count: {probe.get('warehouse_count', 'N/A')}")
+        print(f"stock_write_allowed: {probe.get('stock_write_allowed', 'N/A')}")
+        print(f"raw_response_persisted: {probe.get('raw_response_persisted', 'N/A')}")
+        print(f"credentials_printed: {probe.get('credentials_printed', 'N/A')}")
+
+        if probe.get("warehouses"):
+            print(f"warehouses (count={len(probe['warehouses'])}):")
+            for wh in probe["warehouses"]:
+                print(f"  - id={wh.get('warehouse_id')}, name={wh.get('name')}, status={wh.get('status')}")
+        print()
 
     # Validate runner safety
     safety_validation = validate_runner_safety(runner)
@@ -216,23 +259,29 @@ def main():
     print("=" * 60)
     print()
 
-    if runner["runner_status"] == "AUTHORIZATION_PASSED_READ_ONLY_READY" and mode == "dry_run":
+    if runner["runner_status"] == "TRANSPORT_EXECUTED_MOCK":
+        print("[OK] Mock transport 执行成功")
+        print("[OK] 没有真实 Ozon API 调用 (actual_ozon_call_made=false)")
+        print("[OK] 没有写库存")
+        print("[OK] 没有读取凭据")
+        print("[OK] 没有保存 raw response")
+        print(f"[INFO] 发现 {runner['probe_result']['warehouse_count']} 个仓库候选")
+        print("[INFO] C9-H.2 preflight 完成，等待真实执行授权")
+        sys.exit(0)
+    elif runner["runner_status"] == "WAITING_FOR_REAL_TRANSPORT":
+        print("[BLOCK] 授权通过，但缺少 real_transport_callable")
+        print("[INFO] 需要 --with-mock-transport 或真实 transport wiring")
+        sys.exit(2)
+    elif runner["runner_status"] == "AUTHORIZATION_PASSED_READ_ONLY_READY" and mode == "dry_run":
         print("[OK] Dry-run 通过，Transport 进入 read-only ready 状态")
         print("[OK] 没有真实 Ozon API 调用")
         print("[OK] 没有写库存")
         print("[OK] 没有读取凭据")
         print("[OK] 没有保存 raw response")
         sys.exit(0)
-    elif runner["runner_status"] == "AUTHORIZATION_PASSED_READ_ONLY_READY" and mode == "real" and args.authorize:
-        print("[OK] Authorization 通过，但 real transport 未接线")
-        print("[INFO] C9-H.1 只准备 transport，不接线真实调用")
-        print("[INFO] 未来 C9-H.2 才允许用户执行真实调用")
-        print("[OK] 没有真实 Ozon API 调用")
-        print("[OK] 没有写库存")
-        sys.exit(2)
     elif mode == "real" and not args.authorize:
         print("[BLOCK] --real alone 缺少 --authorize")
-        print("[INFO] 真实模式需要同时: --real --authorize --authorization-phrase")
+        print("[INFO] 真实模式需要: --real --authorize --authorization-phrase --with-mock-transport")
         sys.exit(2)
     elif mode == "real" and args.authorize and not args.authorization_phrase:
         print("[BLOCK] --real --authorize 缺少 --authorization-phrase")
