@@ -448,16 +448,17 @@ async function listingRunSingle(index) {
   const log = document.getElementById('listing-run-log');
 
   if (!item?.productId) {
-    const errorMsg = '错误：当前商品缺少 product_id，无法调用 backend dry-run。';
+    const errorMsg = '错误：当前商品缺少 product_id，无法调用 C3 dry-run command endpoint。';
     if (log) log.textContent = errorMsg;
     appendListingRunLog(errorMsg);
     return;
   }
 
-  if (log) log.textContent = `正在调用 backend dry-run endpoint: /api/listing-preflight/from-collected/${item.productId}...`;
+  // C4: Wire to C3 dry-run command endpoint
+  if (log) log.textContent = `正在调用 C3 dry-run command endpoint: /api/listing-preflight/one-click/dry-run/${item.productId}...`;
 
   try {
-    const response = await fetch(`/api/listing-preflight/from-collected/${item.productId}`, {
+    const response = await fetch(`/api/listing-preflight/one-click/dry-run/${item.productId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -465,38 +466,178 @@ async function listingRunSingle(index) {
     const data = await response.json();
 
     if (!response.ok) {
-      const detail = data.detail?.message || data.detail?.error || data.detail || 'backend dry-run 失败';
+      const detail = data.detail?.message || data.detail?.error || data.detail || 'C3 dry-run command 失败';
       throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
     }
 
-    // Transform backend response to logs format for rendering
+    // Transform C3 response to logs format for rendering
     const logs = [];
-    logs.push(`[dry-run] 商品 ID: ${item.productId}`);
-    logs.push(`[dry-run] dry_run: true, ozon_api_allowed: false, would_publish: false`);
+    logs.push(`[C3-dry-run] 商品 ID: ${item.productId}`);
+    logs.push(`[C3-dry-run] mode: ${data.mode}, execution_allowed: ${data.execution_allowed}, ozon_api_allowed: ${data.ozon_api_allowed}, real_write_allowed: ${data.real_write_allowed}`);
 
-    if (data.blockers && data.blockers.length > 0) {
-      logs.push(`[blockers] 发现 ${data.blockers.length} 个阻断问题:`);
-      data.blockers.forEach((b, i) => logs.push(`  ${i + 1}. ${b}`));
+    // Safety flags
+    const safety = data.safety || {};
+    logs.push(`[safety] read_only=${safety.read_only}, no_ozon_api_call=${safety.no_ozon_api_call}, no_stock_write=${safety.no_stock_write}, no_price_write=${safety.no_price_write}`);
+
+    // would_* flags (always false in dry-run)
+    logs.push(`[would_flags] would_publish=${data.would_publish}, would_update_price=${data.would_update_price}, would_update_stock=${data.would_update_stock}, would_import_images=${data.would_import_images}`);
+
+    // ready_actions summary
+    const readyActions = data.ready_actions || [];
+    if (readyActions.length > 0) {
+      logs.push(`[ready_actions] ${readyActions.join(', ')}`);
     } else {
-      logs.push(`[blockers] 无阻断问题`);
+      logs.push(`[ready_actions] 无 READY 动作`);
     }
 
-    if (data.quality_report) {
-      logs.push(`[quality] 质量报告已生成`);
-    }
+    // Preflight summary
+    const preflightSummary = data.preflight_summary || {};
+    logs.push(`[preflight] score=${preflightSummary.score}, quality_level=${preflightSummary.quality_level}, blockers=${preflightSummary.blockers?.length || 0}`);
 
-    logs.push(`[dry-run] backend dry-run 完成，未调用 Ozon，未写 DB`);
+    logs.push(`[C3-dry-run] C3 dry-run command 完成，未调用 Ozon API，未写 DB`);
 
     renderListingDryRunLogs({ logs });
-    appendListingRunLog(`[dry-run] 商品 ${item.productId} backend dry-run 成功`);
+    appendListingRunLog(`[C3-dry-run] 商品 ${item.productId} C3 dry-run command 成功`);
 
-    // C1.2: Render one-click listing action plan
-    renderOneClickListingActionPlan(data, index);
+    // C4: Render C3 dry-run results (includes C1 action plan + C2 executor dry-run)
+    renderOneClickListingDryRunResult(data, index);
   } catch (error) {
-    const errorMsg = `backend dry-run 失败：${error.message}`;
+    const errorMsg = `C3 dry-run command 失败：${error.message}`;
     if (log) log.textContent = errorMsg;
     appendListingRunLog(errorMsg);
   }
+}
+
+function renderOneClickListingDryRunResult(data, index) {
+  const panel = document.getElementById('one-click-listing-action-plan-panel');
+  if (!panel) {
+    console.info('one-click-listing-action-plan-panel not found; skipping C3 dry-run result render');
+    return;
+  }
+
+  // C4: Render full C3 dry-run result (action plan + executor dry-run + final decision)
+  const actionPlan = data?.one_click_listing_action_plan;
+  const executorDryRun = data?.one_click_guarded_executor_dry_run;
+  const productIdentity = data?.product_identity || {};
+
+  if (!actionPlan && !executorDryRun) {
+    panel.innerHTML = '<div class="operator-empty">C3 dry-run 结果暂不可用</div>';
+    return;
+  }
+
+  const lines = [];
+
+  // Title and subtitle
+  lines.push('<div class="operator-panel-head" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 10px;">');
+  lines.push('<div>');
+  lines.push(`<div class="operator-panel-title">一键上架 Dry-Run Command 结果</div>`);
+  lines.push(`<div class="operator-panel-subtitle">C3 endpoint: 只读试运行，不会执行真实 Ozon 操作</div>`);
+  lines.push('</div>');
+  lines.push(`<span class="operator-status blocked">dry_run（只读试运行）</span>`);
+  lines.push('</div>');
+
+  // Mode and top-level safety flags
+  lines.push(`<div class="operator-issue" style="padding-top: 10px;"><strong>mode：</strong>${escapeHtml(data.mode || 'dry_run')}</div>`);
+  lines.push(`<div class="operator-issue"><strong>顶层执行开关：</strong>execution_allowed=${data.execution_allowed}, ozon_api_allowed=${data.ozon_api_allowed}, real_write_allowed=${data.real_write_allowed}</div>`);
+  lines.push(`<div class="operator-issue"><strong>would_* flags：</strong>would_publish=${data.would_publish}, would_update_price=${data.would_update_price}, would_update_stock=${data.would_update_stock}, would_import_images=${data.would_import_images}</div>`);
+
+  // Product identity
+  lines.push(`<div class="operator-issue"><strong>商品身份：</strong>product_id=${escapeHtml(productIdentity.product_id || 'N/A')}, offer_id=${escapeHtml(productIdentity.offer_id || 'N/A')}, ozon_product_id=${escapeHtml(productIdentity.ozon_product_id || 'N/A')}, sku=${escapeHtml(productIdentity.sku || 'N/A')}</div>`);
+
+  // ready_actions summary
+  const readyActions = data.ready_actions || [];
+  lines.push(`<div class="operator-issue"><strong>ready_actions：</strong>${readyActions.length > 0 ? readyActions.join(', ') : '无'}</div>`);
+
+  // Safety flags from C3
+  const safety = data.safety || {};
+  lines.push(`<div class="operator-issue"><strong>safety flags：</strong>read_only=${safety.read_only}, no_ozon_api_call=${safety.no_ozon_api_call}, no_stock_write=${safety.no_stock_write}, no_price_write=${safety.no_price_write}, no_image_import=${safety.no_image_import}, no_publish=${safety.no_publish}, no_warehouse_write=${safety.no_warehouse_write}</div>`);
+
+  // Preflight summary
+  const preflightSummary = data.preflight_summary || {};
+  lines.push(`<div class="operator-issue"><strong>preflight_summary：</strong>score=${preflightSummary.score}, quality_level=${preflightSummary.quality_level}, blockers=${preflightSummary.blockers?.length || 0}</div>`);
+
+  // C1 Action Plan section
+  if (actionPlan) {
+    const apVersion = actionPlan.version || 'unknown';
+    const apFinalDecision = actionPlan.final_decision || 'UNKNOWN';
+    const apSummary = actionPlan.summary || {};
+    const apActions = actionPlan.actions || [];
+
+    lines.push('<div style="padding-top: 12px; border-top: 1px solid var(--glass-border);">');
+    lines.push(`<div><strong>C1 动作计划 / Action Plan</strong></div>`);
+    lines.push(`<div class="operator-issue" style="padding-top: 8px;"><strong>version：</strong>${escapeHtml(apVersion)}</div>`);
+
+    const apDecisionClass = {
+      'READY_FOR_GUARDED_EXECUTOR': 'ready',
+      'PARTIAL_READY': 'stock-only',
+      'BLOCKED': 'blocked',
+    }[apFinalDecision] || 'waiting';
+    lines.push(`<div class="operator-issue"><strong>final_decision：</strong><span class="operator-status ${apDecisionClass}">${escapeHtml(apFinalDecision)}</span></div>`);
+    lines.push(`<div class="operator-issue"><strong>摘要：</strong>READY=${apSummary.ready_count || 0}, NO_OP=${apSummary.noop_count || 0}, BLOCKED=${apSummary.blocked_count || 0}, total=${apSummary.total || 5}</div>`);
+    lines.push('</div>');
+  }
+
+  // C2 Executor Dry-Run section
+  if (executorDryRun) {
+    const edrVersion = executorDryRun.version || 'unknown';
+    const edrSteps = executorDryRun.steps || [];
+    const edrSummary = executorDryRun.summary || {};
+
+    lines.push('<div style="padding-top: 12px; border-top: 1px solid var(--glass-border);">');
+    lines.push(`<div><strong>C2 Executor Dry-Run</strong></div>`);
+    lines.push(`<div class="operator-issue" style="padding-top: 8px;"><strong>version：</strong>${escapeHtml(edrVersion)}</div>`);
+    lines.push(`<div class="operator-issue"><strong>摘要：</strong>skipped_no_op=${edrSummary.skipped_no_op_count || 0}, dry_run_ready=${edrSummary.dry_run_ready_count || 0}, blocked=${edrSummary.blocked_count || 0}, total=${edrSummary.total || 5}</div>`);
+
+    // Steps in fixed order
+    lines.push('<div style="padding-top: 8px;"><strong>执行器步骤：</strong></div>');
+    lines.push('<div class="operator-products" style="padding-top: 8px;">');
+
+    edrSteps.forEach((step, i) => {
+      const actionName = step.action || `ACTION-${i + 1}`;
+      const planStatus = step.plan_status || 'UNKNOWN';
+      const executorStatus = step.executor_status || 'UNKNOWN';
+      const reason = step.reason || 'N/A';
+      const attempted = step.attempted;
+      const executed = step.executed;
+
+      const executorStatusClass = {
+        'SKIPPED_NO_OP': 'done',
+        'DRY_RUN_READY_NOT_EXECUTED': 'ready',
+        'BLOCKED': 'blocked',
+      }[executorStatus] || 'waiting';
+
+      let statusDescription = '';
+      if (executorStatus === 'SKIPPED_NO_OP') {
+        statusDescription = '已完成，已跳过（NO_OP）';
+      } else if (executorStatus === 'DRY_RUN_READY_NOT_EXECUTED') {
+        statusDescription = '条件满足，dry-run 试运行未执行';
+      } else if (executorStatus === 'BLOCKED') {
+        statusDescription = '条件不满足，自动阻断';
+      } else {
+        statusDescription = '状态未知';
+      }
+
+      lines.push(`<article class="operator-card">`);
+      lines.push(`<div class="operator-card-main">`);
+      lines.push(`<div><div class="operator-name">${escapeHtml(actionName)}</div></div>`);
+      lines.push(`<span class="operator-status ${executorStatusClass}">${escapeHtml(executorStatus)}</span>`);
+      lines.push('</div>');
+      lines.push(`<div class="operator-issue"><strong>plan_status：</strong>${escapeHtml(planStatus)}</div>`);
+      lines.push(`<div class="operator-issue"><strong>executor_status：</strong>${escapeHtml(statusDescription)}</div>`);
+      lines.push(`<div class="operator-issue"><strong>原因码：</strong>${escapeHtml(reason)}</div>`);
+      lines.push(`<div class="operator-issue"><strong>执行标记：</strong>attempted=${attempted}, executed=${executed}</div>`);
+      lines.push(`<div class="operator-issue"><strong>执行开关：</strong>execution_allowed=${step.execution_allowed}, ozon_api_allowed=${step.ozon_api_allowed}, real_write_allowed=${step.real_write_allowed}</div>`);
+      lines.push('</article>');
+    });
+
+    lines.push('</div>');
+    lines.push('</div>');
+  }
+
+  // Safety note
+  lines.push(`<div class="operator-issue" style="padding-top: 12px; border-top: 1px solid var(--glass-border);"><strong>安全说明：</strong>所有 execution_allowed / ozon_api_allowed / real_write_allowed 均为 false，所有 would_* flags 均为 false。不会执行真实 Ozon 操作。</div>`);
+
+  panel.innerHTML = lines.join('');
 }
 
 function renderOneClickListingActionPlan(data, index) {
