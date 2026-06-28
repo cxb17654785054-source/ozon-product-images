@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""C8-C.3 Product Identity Resolver Contract v1.
+"""C8-C.4 Product Identity Resolver Contract v2.
 
 Generic product identity resolver contract for Ozon product identity resolution.
 This module defines the contract and dry-run logic, not actual Ozon calls.
@@ -11,9 +11,9 @@ Core principles:
 - Contract-based: Input/output fields explicitly defined
 - Dry-run: No real Ozon calls in this module
 - Product 38 locked: Current execution safety anchor
-- Single endpoint: Only /v3/product/list allowed for C8-C.3
+- Single endpoint: Only /v3/product/list allowed for C8-C.4
 - Read-only: All write flags False
-- Authorization gated: New authorization phrase required
+- Authorization gated: New authorization phrase required (C8-C.4)
 - Transport guard: Transport injection pattern
 
 Identity status types:
@@ -45,15 +45,16 @@ PRODUCT_38_OFFER_ID = "PLATFORM-38"
 PRODUCT_38_OZON_PRODUCT_ID = 5178756010
 PRODUCT_38_SKU = 4805980873
 
-# Allowed endpoint for C8-C.3
+# Allowed endpoint for C8-C.4
 ALLOWED_ENDPOINT = "/v3/product/list"
 ALLOWED_METHOD = "POST"
 
-# Required authorization phrase for C8-C.3
-REQUIRED_AUTHORIZATION_PHRASE = "授权执行 C8-C.3 商品身份解析 offer_id 只读探测"
+# Required authorization phrase for C8-C.4 (real read probe)
+REQUIRED_AUTHORIZATION_PHRASE = "授权执行 C8-C.4 Product 38 offer_id 真实只读身份探测"
 
-# Forbidden old authorization phrases
+# Forbidden old authorization phrases (C8-B, C8-C.1, C8-C.3)
 FORBIDDEN_AUTHORIZATION_PHRASES = [
+    "授权执行 C8-C.3 商品身份解析 offer_id 只读探测",
     "授权执行 C8-C.1 product_id 只读探测",
     "授权执行 C8-B 只读探测",
 ]

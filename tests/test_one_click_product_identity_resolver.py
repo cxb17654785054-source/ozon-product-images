@@ -365,12 +365,13 @@ def test_no_write_operations():
 # === Test 16-17: Authorization phrase requirements ===
 
 def test_new_authorization_phrase_required():
-    """Test 16: New authorization phrase required."""
-    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.3 商品身份解析 offer_id 只读探测"
+    """Test 16: New authorization phrase required (C8-C.4)."""
+    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.4 Product 38 offer_id 真实只读身份探测"
 
 
 def test_old_authorization_phrases_in_forbidden_list():
     """Test 17: Old authorization phrases in forbidden list."""
+    assert "授权执行 C8-C.3 商品身份解析 offer_id 只读探测" in FORBIDDEN_AUTHORIZATION_PHRASES
     assert "授权执行 C8-C.1 product_id 只读探测" in FORBIDDEN_AUTHORIZATION_PHRASES
     assert "授权执行 C8-B 只读探测" in FORBIDDEN_AUTHORIZATION_PHRASES
 
@@ -645,13 +646,20 @@ def test_product_38_anchor_with_known_ids():
     assert contract["input_validation"]["input_summary"]["known_sku"] == PRODUCT_38_SKU
 
 
-def test_c8c3_authorization_phrase_unchanged():
-    """Test 4 (recheck): C8-C.3 authorization phrase unchanged."""
-    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.3 商品身份解析 offer_id 只读探测"
+def test_c8c4_authorization_phrase_unchanged():
+    """Test 4 (recheck): C8-C.4 authorization phrase unchanged."""
+    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.4 Product 38 offer_id 真实只读身份探测"
 
 
 def test_old_authorization_phrases_still_blocked():
     """Test 5 (recheck): Old authorization phrases still blocked."""
+    # C8-C.3 phrase blocked (newly added to forbidden list)
+    result_c8c3 = ProductIdentityResolverContract.validate_authorization_phrase(
+        "授权执行 C8-C.3 商品身份解析 offer_id 只读探测"
+    )
+    assert result_c8c3["valid"] is False
+    assert "Forbidden authorization phrase" in result_c8c3["reason"]
+
     # C8-C.1 phrase blocked
     result_c8c1 = ProductIdentityResolverContract.validate_authorization_phrase(
         "授权执行 C8-C.1 product_id 只读探测"
