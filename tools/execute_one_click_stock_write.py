@@ -10,14 +10,17 @@ It is designed to be safe:
 - No credentials printing
 
 IMPORTANT: This script does NOT perform real Ozon calls by default.
-It requires explicit authorization and transport injection for real execution.
+It requires explicit authorization and --real flag for real execution.
 
 Usage:
     # Dry-run mode (default, no real call)
     python tools/execute_one_click_stock_write.py --warehouse-id <ID>
 
-    # With authorization (still needs transport for real execution)
+    # With authorization (still dry-run by default)
     python tools/execute_one_click_stock_write.py --warehouse-id <ID> --authorize
+
+    # Real execution (requires authorization + --real)
+    python tools/execute_one_click_stock_write.py --warehouse-id <ID> --authorize --real
 
 Security:
     - Does NOT read .env
@@ -50,6 +53,10 @@ from app.services.one_click_stock_write_runner import (
     REQUIRED_AUTHORIZATION_PHRASE,
     run_stock_write,
 )
+from app.services.one_click_stock_write_real_transport import (
+    real_ozon_stock_write_transport,
+    real_ozon_stock_write_transport_safe,
+)
 
 
 def main():
@@ -62,13 +69,16 @@ Examples:
     # Dry-run mode (default, shows what would happen)
     python tools/execute_one_click_stock_write.py --warehouse-id 123456
 
-    # With authorization (still needs transport for real execution)
+    # With authorization (still dry-run by default)
     python tools/execute_one_click_stock_write.py --warehouse-id 123456 --authorize
 
+    # Real execution (requires authorization + --real)
+    python tools/execute_one_click_stock_write.py --warehouse-id 123456 --authorize --real
+
 Security Notes:
-    - This script does NOT perform real Ozon calls
+    - Real execution requires both --authorize AND --real
     - warehouse_id must be provided explicitly (no .env reads)
-    - Authorization phrase must match exactly for execution
+    - Authorization phrase must match exactly for real execution
     - Only Product 38 (offer_id=PLATFORM-38) is supported
     - Only stock=1 is supported
         """,
@@ -102,6 +112,13 @@ Security Notes:
     )
 
     parser.add_argument(
+        "--real",
+        action="store_true",
+        default=False,
+        help="Execute real Ozon API call (requires --authorize)",
+    )
+
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Output result as JSON",
@@ -118,18 +135,31 @@ Security Notes:
             # Use default required phrase
             authorization_phrase = REQUIRED_AUTHORIZATION_PHRASE
 
-    # Run guarded execution (no transport = dry-run)
+    # Determine transport
+    transport = None
+    if args.real and args.authorize:
+        # Use real transport with authorization
+        # Note: real_ozon_stock_write_transport_safe checks authorization again
+        transport = lambda endpoint, method, payload: real_ozon_stock_write_transport_safe(
+            endpoint, method, payload, authorization_phrase
+        )
+    elif args.real and not args.authorize:
+        # Block: real execution requires authorization
+        print("ERROR: --real requires --authorize")
+        sys.exit(1)
+
+    # Run guarded execution
     result = run_stock_write(
         authorization_phrase=authorization_phrase,
         warehouse_id=args.warehouse_id,
-        transport=None,  # No transport = no real call
+        transport=transport,
     )
 
     # Build output
     output = {
         "version": VERSION,
         "script": "execute_one_click_stock_write.py",
-        "mode": "dry_run" if args.dry_run else "execution",
+        "mode": "real_execution" if args.real else "dry_run",
         "product_38": {
             "offer_id": PRODUCT_38_OFFER_ID,
             "target_stock": ALLOWED_STOCK_VALUE,
@@ -147,7 +177,7 @@ Security Notes:
             "no_credentials_read": True,
             "no_credentials_printed": True,
             "no_raw_response_saved": True,
-            "no_real_ozon_call": True,
+            "no_real_ozon_call": not args.real,
             "only_product_38": True,
             "only_stock_1": True,
             "single_item_only": True,
