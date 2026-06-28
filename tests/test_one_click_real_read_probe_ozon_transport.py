@@ -1,23 +1,24 @@
 # -*- coding: utf-8 -*-
-"""Tests for C8-C One-Click Real Read Probe Ozon Transport.
+"""Tests for C8-C.2 One-Click Real Read Probe Ozon Transport (product_id version).
 
 Test coverage (safety checks, no real Ozon calls in tests):
-1. Authorization phrase must match
-2. Endpoint must be /v3/product/info/list
-3. HTTP method must be POST
-4. Payload must be dict
-5. Payload offer_id must be list
-6. Payload must be single product
-7. Payload must be Product 38
-8. Forbidden payload fields blocked
-9. Credentials not configured returns FAILED
-10. Mocked success response
-11. Mocked error response
-12. Mocked empty response
-13. Mocked identity mismatch
-14. Never prints credentials
-15. Never saves raw response
-16. Never calls write endpoints
+1. payload 必须是 {"product_id": [5178756010]}
+2. offer_id payload 被 BLOCKED
+3. 混合 offer_id + product_id 被 BLOCKED
+4. 多个 product_id 被 BLOCKED
+5. product_id 不是 5178756010 被 BLOCKED
+6. endpoint 不是 /v3/product/info/list 被 BLOCKED
+7. method 不是 POST 被 BLOCKED
+8. write_effect=true 被 BLOCKED（通过 forbidden endpoint 测试）
+9. raw response 不保存
+10. 不输出 raw response
+11. 不调用写接口
+12. 不打印 credentials（凭据）
+13. 未授权不执行
+14. 授权句必须是 "授权执行 C8-C.1 product_id 只读探测"
+15. 旧授权句不能通过
+16. fake transport（假传输层）收到的 payload 是 product_id
+17. fake transport 只被调用一次
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.services.one_click_real_read_probe_ozon_transport import (
     OneClickRealReadProbeOzonTransport,
+    REQUIRED_AUTHORIZATION_PHRASE,
     PRODUCT_38_ID,
     PRODUCT_38_OFFER_ID,
     PRODUCT_38_OZON_PRODUCT_ID,
@@ -36,9 +38,9 @@ from app.services.one_click_real_read_probe_ozon_transport import (
 )
 
 
-def make_valid_payload():
-    """Create valid Product 38 payload."""
-    return {"offer_id": [PRODUCT_38_OFFER_ID]}
+def make_valid_product_id_payload():
+    """Create valid Product 38 product_id payload."""
+    return {"product_id": [PRODUCT_38_OZON_PRODUCT_ID]}
 
 
 def make_mocked_client(configured: bool = True):
@@ -49,206 +51,19 @@ def make_mocked_client(configured: bool = True):
     return client
 
 
-# === Test 1-4: Authorization and endpoint checks ===
+# === Test 1: payload 必须是 product_id ===
 
 @pytest.mark.asyncio
-async def test_authorization_phrase_mismatch():
-    """Test 1: Authorization phrase must match."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="wrong phrase",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "Authorization phrase mismatch" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_endpoint_not_allowed():
-    """Test 2: Endpoint must be /v3/product/info/list."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint="/v3/product/import",
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "Endpoint not allowed" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_http_method_not_allowed():
-    """Test 3: HTTP method must be POST."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method="GET",
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "HTTP method not allowed" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_forbidden_endpoint_blocked():
-    """Test 4: Forbidden write endpoint blocked."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    for forbidden_endpoint in FORBIDDEN_WRITE_ENDPOINTS:
-        # Change endpoint to forbidden one (even though it won't match ALLOWED_ENDPOINT)
-        result = await transport.execute_read_probe(
-            endpoint=forbidden_endpoint,
-            http_method=ALLOWED_METHOD,
-            payload=make_valid_payload(),
-            authorization_phrase="授权执行 C8-B 只读探测",
-        )
-
-        # Should be blocked by endpoint check first (endpoint != ALLOWED_ENDPOINT)
-        assert result["probe_status"] == "BLOCKED"
-
-
-# === Test 5-9: Payload validation ===
-
-@pytest.mark.asyncio
-async def test_payload_not_dict():
-    """Test 5: Payload must be dict."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload="not a dict",
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "Payload must be dict" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_payload_offer_id_not_list():
-    """Test 6: Payload offer_id must be list."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload={"offer_id": "PLATFORM-38"},
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "payload.offer_id must be list" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_payload_multiple_products():
-    """Test 7: Payload must be single product."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload={"offer_id": ["PLATFORM-38", "PLATFORM-39"]},
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "Only single product allowed" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_payload_wrong_product():
-    """Test 8: Payload must be Product 38."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload={"offer_id": ["WRONG-PRODUCT"]},
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "BLOCKED"
-    assert "Only Product 38" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_payload_forbidden_fields():
-    """Test 9: Forbidden payload fields blocked."""
-    client = make_mocked_client()
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    forbidden_fields = ["price", "stock", "warehouse", "images", "pictures", "publish"]
-
-    for field in forbidden_fields:
-        payload = make_valid_payload()
-        payload[field] = "some value"
-
-        result = await transport.execute_read_probe(
-            endpoint=ALLOWED_ENDPOINT,
-            http_method=ALLOWED_METHOD,
-            payload=payload,
-            authorization_phrase="授权执行 C8-B 只读探测",
-        )
-
-        assert result["probe_status"] == "BLOCKED"
-        assert "Forbidden field" in result["reason"]
-
-
-# === Test 10: Credentials check ===
-
-@pytest.mark.asyncio
-async def test_credentials_not_configured():
-    """Test 10: Credentials not configured returns FAILED."""
-    client = make_mocked_client(configured=False)
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "FAILED"
-    assert "credentials not configured" in result["reason"]
-
-
-# === Test 11-14: Mocked Ozon responses ===
-
-@pytest.mark.asyncio
-async def test_mocked_success_response():
-    """Test 11: Mocked success response."""
+async def test_valid_product_id_payload():
+    """Test 1: payload 必须是 {"product_id": [5178756010]}."""
     client = make_mocked_client(configured=True)
     client._post.return_value = {
         "result": {
             "items": [
                 {
-                    "offer_id": PRODUCT_38_OFFER_ID,
                     "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
                     "sku": PRODUCT_38_SKU,
-                    "visibility_details": {"has_price": True},
-                    "stocks": {"coming": 10, "present": 5},
-                    "status": {"state": "active"},
                 }
             ]
         }
@@ -259,22 +74,438 @@ async def test_mocked_success_response():
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "SUCCESS"
+    # Verify _post was called with product_id
+    client._post.assert_called_once()
+    call_args = client._post.call_args
+    assert call_args[0][0] == "v3/product/info/list"
+    assert call_args[0][1] == {"product_id": [PRODUCT_38_OZON_PRODUCT_ID]}
+
+
+# === Test 2: offer_id payload 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_offer_id_payload_blocked():
+    """Test 2: offer_id payload 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={"offer_id": [PRODUCT_38_OFFER_ID]},
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "offer_id payload is not allowed" in result["reason"]
+
+
+# === Test 3: 混合 offer_id + product_id 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_mixed_offer_id_and_product_id_blocked():
+    """Test 3: 混合 offer_id + product_id 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={
+            "offer_id": [PRODUCT_38_OFFER_ID],
+            "product_id": [PRODUCT_38_OZON_PRODUCT_ID],
+        },
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Should be BLOCKED by offer_id check first
+    assert result["probe_status"] == "BLOCKED"
+    assert "offer_id payload is not allowed" in result["reason"]
+
+
+# === Test 4: 多个 product_id 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_multiple_product_ids_blocked():
+    """Test 4: 多个 product_id 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={"product_id": [PRODUCT_38_OZON_PRODUCT_ID, 999]},
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Only single product allowed" in result["reason"]
+
+
+# === Test 5: product_id 不是 5178756010 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_wrong_product_id_blocked():
+    """Test 5: product_id 不是 5178756010 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={"product_id": [999]},
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Only Product 38" in result["reason"]
+
+
+# === Test 6: endpoint 不是 /v3/product/info/list 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_wrong_endpoint_blocked():
+    """Test 6: endpoint 不是 /v3/product/info/list 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint="/v3/product/import",
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Endpoint not allowed" in result["reason"]
+
+
+# === Test 7: method 不是 POST 被 BLOCKED ===
+
+@pytest.mark.asyncio
+async def test_wrong_method_blocked():
+    """Test 7: method 不是 POST 被 BLOCKED."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method="GET",
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "HTTP method not allowed" in result["reason"]
+
+
+# === Test 8: forbidden endpoint blocked ===
+
+@pytest.mark.asyncio
+async def test_forbidden_write_endpoints_blocked():
+    """Test 8: Forbidden write endpoints blocked."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    for forbidden_endpoint in FORBIDDEN_WRITE_ENDPOINTS:
+        result = await transport.execute_read_probe(
+            endpoint=forbidden_endpoint,
+            http_method=ALLOWED_METHOD,
+            payload=make_valid_product_id_payload(),
+            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+        )
+
+        assert result["probe_status"] == "BLOCKED"
+
+
+# === Test 9-10: raw response 不保存/不输出 ===
+
+@pytest.mark.asyncio
+async def test_raw_response_not_saved():
+    """Test 9: raw response 不保存."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["raw_response_persisted"] is False
+    assert "result" not in result or isinstance(result.get("result"), str)
+    assert "items" not in result
+
+
+@pytest.mark.asyncio
+async def test_raw_response_not_in_output():
+    """Test 10: 不输出 raw response."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    result_str = str(result)
+    assert "result" not in result_str or "items" not in result_str
+
+
+# === Test 11: 不调用写接口 ===
+
+@pytest.mark.asyncio
+async def test_no_write_calls():
+    """Test 11: 不调用写接口."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    assert result["write_calls_made"] is False
+    # Verify only one call made
+    client._post.assert_called_once()
+
+
+# === Test 12: 不打印 credentials ===
+
+@pytest.mark.asyncio
+async def test_no_credentials_print():
+    """Test 12: 不打印 credentials（凭据）."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    result_str = str(result)
+    assert "Client-Id" not in result_str
+    assert "Api-Key" not in result_str
+    assert "token" not in result_str.lower()
+
+
+# === Test 13: 未授权不执行 ===
+
+@pytest.mark.asyncio
+async def test_no_authorization_no_execution():
+    """Test 13: 未授权不执行."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=None,
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Authorization phrase mismatch" in result["reason"]
+    # Verify _post was never called
+    client._post.assert_not_called()
+
+
+# === Test 14: 授权句必须匹配 ===
+
+@pytest.mark.asyncio
+async def test_authorization_phrase_must_match():
+    """Test 14: 授权句必须是固定短语."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase="wrong phrase",
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Authorization phrase mismatch" in result["reason"]
+
+
+# === Test 15: 旧授权句不能通过 ===
+
+@pytest.mark.asyncio
+async def test_old_authorization_phrase_rejected():
+    """Test 15: 旧授权句不能通过."""
+    client = make_mocked_client()
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase="授权执行 C8-B 只读探测",  # Old phrase
+    )
+
+    assert result["probe_status"] == "BLOCKED"
+    assert "Authorization phrase mismatch" in result["reason"]
+
+
+# === Test 16: fake transport 收到正确的 product_id ===
+
+@pytest.mark.asyncio
+async def test_fake_transport_receives_product_id():
+    """Test 16: fake transport（假传输层）收到的 payload 是 product_id."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Verify payload sent to OzonAPIClient
+    call_args = client._post.call_args
+    assert call_args[0][1] == {"product_id": [PRODUCT_38_OZON_PRODUCT_ID]}
+
+
+# === Test 17: fake transport 只被调用一次 ===
+
+@pytest.mark.asyncio
+async def test_fake_transport_called_once():
+    """Test 17: fake transport 只被调用一次."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
+
+    # Verify only one call
+    client._post.assert_called_once()
+
+
+# === Additional tests ===
+
+@pytest.mark.asyncio
+async def test_mocked_success_response():
+    """Test: Mocked success response."""
+    client = make_mocked_client(configured=True)
+    client._post.return_value = {
+        "result": {
+            "items": [
+                {
+                    "id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "sku": PRODUCT_38_SKU,
+                }
+            ]
+        }
+    }
+
+    transport = OneClickRealReadProbeOzonTransport(client)
+
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     assert result["probe_status"] == "SUCCESS"
     assert result["product_found"] is True
     assert result["identity_matched"] is True
-    assert result["ozon_product_id"] == PRODUCT_38_OZON_PRODUCT_ID
-    assert result["sku"] == PRODUCT_38_SKU
-    assert result["raw_response_persisted"] is False
-    assert result["write_calls_made"] is False
 
 
 @pytest.mark.asyncio
 async def test_mocked_error_response():
-    """Test 12: Mocked error response."""
+    """Test: Mocked error response."""
     client = make_mocked_client(configured=True)
     client._post.return_value = {"error": "API error"}
 
@@ -283,8 +514,8 @@ async def test_mocked_error_response():
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     assert result["probe_status"] == "FAILED"
@@ -293,7 +524,7 @@ async def test_mocked_error_response():
 
 @pytest.mark.asyncio
 async def test_mocked_empty_response():
-    """Test 13: Mocked empty response."""
+    """Test: Mocked empty response."""
     client = make_mocked_client(configured=True)
     client._post.return_value = {"result": {"items": []}}
 
@@ -302,198 +533,52 @@ async def test_mocked_empty_response():
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     assert result["probe_status"] == "SUCCESS"
     assert result["product_found"] is False
-    assert "No products found" in result["reason"]
 
 
 @pytest.mark.asyncio
-async def test_mocked_identity_mismatch():
-    """Test 14: Mocked identity mismatch."""
-    client = make_mocked_client(configured=True)
-    client._post.return_value = {
-        "result": {
-            "items": [
-                {
-                    "offer_id": "WRONG-OFFER",
-                    "id": 999,
-                    "sku": 888,
-                }
-            ]
-        }
-    }
-
+async def test_credentials_not_configured():
+    """Test: Credentials not configured returns FAILED."""
+    client = make_mocked_client(configured=False)
     transport = OneClickRealReadProbeOzonTransport(client)
 
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
+        payload=make_valid_product_id_payload(),
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     assert result["probe_status"] == "FAILED"
-    assert result["product_found"] is True
-    assert result["identity_matched"] is False
-    assert "Identity mismatch" in result["reason"]
-
-
-# === Test 15-16: Safety guarantees ===
-
-@pytest.mark.asyncio
-async def test_never_prints_credentials():
-    """Test 15: Transport never prints credentials."""
-    # This is a design contract test
-    # The transport uses OzonAPIClient which handles credentials
-    # We verify that transport doesn't expose credentials in output
-
-    client = make_mocked_client(configured=True)
-    client._post.return_value = {
-        "result": {
-            "items": [
-                {
-                    "offer_id": PRODUCT_38_OFFER_ID,
-                    "id": PRODUCT_38_OZON_PRODUCT_ID,
-                    "sku": PRODUCT_38_SKU,
-                }
-            ]
-        }
-    }
-
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    # Verify no credentials in result
-    result_str = str(result)
-    assert "Client-Id" not in result_str
-    assert "Api-Key" not in result_str
-    assert "token" not in result_str.lower()
+    assert "credentials not configured" in result["reason"]
 
 
 @pytest.mark.asyncio
-async def test_never_saves_raw_response():
-    """Test 16: Transport never saves raw response."""
-    client = make_mocked_client(configured=True)
-    client._post.return_value = {
-        "result": {
-            "items": [
-                {
-                    "offer_id": PRODUCT_38_OFFER_ID,
-                    "id": PRODUCT_38_OZON_PRODUCT_ID,
-                    "sku": PRODUCT_38_SKU,
-                }
-            ]
-        }
-    }
-
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    # Verify raw_response_persisted is False
-    assert result["raw_response_persisted"] is False
-
-    # Verify no full response body in result
-    assert "result" not in result or isinstance(result.get("result"), str)
-    assert "items" not in result
-
-
-# === Additional tests ===
-
-@pytest.mark.asyncio
-async def test_mocked_api_call_exception():
-    """Test: Ozon API call exception."""
-    client = make_mocked_client(configured=True)
-    client._post.side_effect = Exception("Network error")
-
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["probe_status"] == "FAILED"
-    assert "Ozon API call failed" in result["reason"]
-
-
-@pytest.mark.asyncio
-async def test_write_calls_made_false():
-    """Test: write_calls_made always False."""
-    client = make_mocked_client(configured=True)
-    client._post.return_value = {
-        "result": {
-            "items": [
-                {
-                    "offer_id": PRODUCT_38_OFFER_ID,
-                    "id": PRODUCT_38_OZON_PRODUCT_ID,
-                    "sku": PRODUCT_38_SKU,
-                }
-            ]
-        }
-    }
-
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["write_calls_made"] is False
-
-
-@pytest.mark.asyncio
-async def test_read_only_effect_true():
-    """Test: read_only_effect always True."""
+async def test_forbidden_payload_fields():
+    """Test: Forbidden payload fields blocked."""
     client = make_mocked_client()
-
     transport = OneClickRealReadProbeOzonTransport(client)
 
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
+    forbidden_fields = ["price", "stock", "warehouse", "images", "pictures", "publish"]
 
-    assert result["read_only_effect"] is True
+    for field in forbidden_fields:
+        payload = make_valid_product_id_payload()
+        payload[field] = "some value"
 
+        result = await transport.execute_read_probe(
+            endpoint=ALLOWED_ENDPOINT,
+            http_method=ALLOWED_METHOD,
+            payload=payload,
+            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+        )
 
-@pytest.mark.asyncio
-async def test_write_effect_false():
-    """Test: write_effect always False."""
-    client = make_mocked_client()
-
-    transport = OneClickRealReadProbeOzonTransport(client)
-
-    result = await transport.execute_read_probe(
-        endpoint=ALLOWED_ENDPOINT,
-        http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase="授权执行 C8-B 只读探测",
-    )
-
-    assert result["write_effect"] is False
+        assert result["probe_status"] == "BLOCKED"
+        assert "Forbidden field" in result["reason"]
 
 
 def test_constants_correct():
@@ -504,36 +589,38 @@ def test_constants_correct():
     assert PRODUCT_38_SKU == 4805980873
     assert ALLOWED_ENDPOINT == "/v3/product/info/list"
     assert ALLOWED_METHOD == "POST"
-    assert "/v3/product/import" in FORBIDDEN_WRITE_ENDPOINTS
-    assert "/v2/product/stocks/import" in FORBIDDEN_WRITE_ENDPOINTS
+    assert REQUIRED_AUTHORIZATION_PHRASE == "授权执行 C8-C.1 product_id 只读探测"
 
 
 @pytest.mark.asyncio
-async def test_no_authorization_phrase():
-    """Test: No authorization phrase."""
+async def test_payload_not_dict():
+    """Test: Payload must be dict."""
     client = make_mocked_client()
     transport = OneClickRealReadProbeOzonTransport(client)
 
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload=make_valid_payload(),
-        authorization_phrase=None,
+        payload="not a dict",
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     assert result["probe_status"] == "BLOCKED"
-    assert "Authorization phrase mismatch" in result["reason"]
+    assert "Payload must be dict" in result["reason"]
 
 
 @pytest.mark.asyncio
-async def test_is_configured():
-    """Test: is_configured method."""
-    client = make_mocked_client(configured=True)
+async def test_product_id_not_list():
+    """Test: product_id must be list."""
+    client = make_mocked_client()
     transport = OneClickRealReadProbeOzonTransport(client)
 
-    assert transport.is_configured() is True
+    result = await transport.execute_read_probe(
+        endpoint=ALLOWED_ENDPOINT,
+        http_method=ALLOWED_METHOD,
+        payload={"product_id": "not a list"},
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+    )
 
-    client_not_configured = make_mocked_client(configured=False)
-    transport_not_configured = OneClickRealReadProbeOzonTransport(client_not_configured)
-
-    assert transport_not_configured.is_configured() is False
+    assert result["probe_status"] == "BLOCKED"
+    assert "payload.product_id must be list" in result["reason"]

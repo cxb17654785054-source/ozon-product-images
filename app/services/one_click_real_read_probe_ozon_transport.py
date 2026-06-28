@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""C8-C One-Click Real Read Probe Ozon Transport.
+"""C8-C.2 One-Click Real Read Probe Ozon Transport (product_id version).
 
 Minimal transport for one-time real Ozon read-only probe.
 This transport ONLY allows:
 - endpoint: /v3/product/info/list
 - http_method: POST
-- payload: {"offer_id": ["PLATFORM-38"]} (single Product 38)
+- payload: {"product_id": [5178756010]} (single Product 38)
 
 Core principles:
-- One-time use: Only for C8-C single read probe
+- One-time use: Only for C8-C.2 single read probe
 - Read-only: Only /v3/product/info/list allowed
-- Single product: Only Product 38 (PLATFORM-38)
+- Single product: Only Product 38 (product_id=5178756010)
 - No credentials print: Never log/print Client-Id/Api-Key
 - No raw response persist: Only return summary
 - Fail fast: Exit on any error, no retry with write endpoints
@@ -22,6 +22,7 @@ This transport NEVER:
 - Saves raw response
 - Retries with fallback endpoints
 - Batches multiple products
+- Accepts offer_id payload (must use product_id)
 """
 from __future__ import annotations
 
@@ -42,6 +43,9 @@ PRODUCT_38_SKU = 4805980873
 ALLOWED_ENDPOINT = "/v3/product/info/list"
 ALLOWED_METHOD = "POST"
 
+# Required authorization phrase for C8-C.2
+REQUIRED_AUTHORIZATION_PHRASE = "授权执行 C8-C.1 product_id 只读探测"
+
 # Forbidden write endpoints (never call)
 FORBIDDEN_WRITE_ENDPOINTS = [
     "/v3/product/import",
@@ -51,6 +55,9 @@ FORBIDDEN_WRITE_ENDPOINTS = [
     "/v1/product/publish",
 ]
 
+# Forbidden payload fields
+FORBIDDEN_PAYLOAD_FIELDS = {"price", "stock", "warehouse", "images", "pictures", "publish"}
+
 
 class OneClickRealReadProbeOzonTransport:
     """
@@ -58,10 +65,11 @@ class OneClickRealReadProbeOzonTransport:
 
     Safety constraints:
     - Only allows /v3/product/info/list
-    - Only allows single Product 38 query
+    - Only allows single Product 38 query by product_id
     - Never prints credentials
     - Never saves raw response
     - Never calls write endpoints
+    - Rejects offer_id payload (must use product_id)
     """
 
     def __init__(self, client: OzonAPIClient | None = None):
@@ -85,13 +93,13 @@ class OneClickRealReadProbeOzonTransport:
         authorization_phrase: str | None = None,
     ) -> dict[str, Any]:
         """
-        Execute one-time read-only probe for Product 38.
+        Execute one-time read-only probe for Product 38 by product_id.
 
         Safety checks:
         1. endpoint must be /v3/product/info/list
         2. http_method must be POST
-        3. payload must only contain single Product 38 offer_id
-        4. authorization_phrase must match required phrase
+        3. payload must only contain single Product 38 product_id
+        4. authorization_phrase must match required phrase (C8-C.1)
         5. credentials must be configured
 
         Returns summary dict with:
@@ -105,9 +113,6 @@ class OneClickRealReadProbeOzonTransport:
 
         Never returns raw response body.
         """
-        # Required authorization phrase
-        required_phrase = "授权执行 C8-B 只读探测"
-
         # Default summary structure
         def make_summary(
             status: str,
@@ -134,11 +139,11 @@ class OneClickRealReadProbeOzonTransport:
                 **extra,
             }
 
-        # Check authorization phrase
-        if authorization_phrase != required_phrase:
+        # Check authorization phrase (C8-C.1 version)
+        if authorization_phrase != REQUIRED_AUTHORIZATION_PHRASE:
             return make_summary(
                 "BLOCKED",
-                f"Authorization phrase mismatch: expected '{required_phrase}'",
+                f"Authorization phrase mismatch: expected '{REQUIRED_AUTHORIZATION_PHRASE}'",
             )
 
         # Check endpoint
@@ -169,31 +174,37 @@ class OneClickRealReadProbeOzonTransport:
                 f"Payload must be dict, got {type(payload).__name__}",
             )
 
-        # Check offer_id in payload
-        offer_id_list = payload.get("offer_id", [])
-        if not isinstance(offer_id_list, list):
+        # BLOCK: offer_id payload is no longer allowed
+        if "offer_id" in payload:
             return make_summary(
                 "BLOCKED",
-                f"payload.offer_id must be list, got {type(offer_id_list).__name__}",
+                "offer_id payload is not allowed for C8-C.2, use product_id instead",
+            )
+
+        # Check product_id in payload
+        product_id_list = payload.get("product_id", [])
+        if not isinstance(product_id_list, list):
+            return make_summary(
+                "BLOCKED",
+                f"payload.product_id must be list, got {type(product_id_list).__name__}",
             )
 
         # Check single product
-        if len(offer_id_list) != 1:
+        if len(product_id_list) != 1:
             return make_summary(
                 "BLOCKED",
-                f"Only single product allowed, got {len(offer_id_list)} offer_ids",
+                f"Only single product allowed, got {len(product_id_list)} product_ids",
             )
 
         # Check Product 38 identity
-        if offer_id_list[0] != PRODUCT_38_OFFER_ID:
+        if product_id_list[0] != PRODUCT_38_OZON_PRODUCT_ID:
             return make_summary(
                 "BLOCKED",
-                f"Only Product 38 ({PRODUCT_38_OFFER_ID}) allowed, got {offer_id_list[0]}",
+                f"Only Product 38 (product_id={PRODUCT_38_OZON_PRODUCT_ID}) allowed, got {product_id_list[0]}",
             )
 
         # Check forbidden payload fields
-        forbidden_fields = {"price", "stock", "warehouse", "images", "pictures", "publish"}
-        for field in forbidden_fields:
+        for field in FORBIDDEN_PAYLOAD_FIELDS:
             if field in payload:
                 return make_summary(
                     "BLOCKED",
@@ -209,12 +220,10 @@ class OneClickRealReadProbeOzonTransport:
 
         # Execute real Ozon API call
         try:
-            # Use offer_id parameter for /v3/product/info/list
-            # Note: OzonAPIClient.get_product_info_list uses product_id parameter
-            # We need to use offer_id parameter instead
+            # Use product_id parameter for /v3/product/info/list
             result = await self._client._post(
                 "v3/product/info/list",
-                {"offer_id": offer_id_list},
+                {"product_id": product_id_list},
             )
 
             # Check for error
@@ -288,8 +297,7 @@ class OneClickRealReadProbeOzonTransport:
 
         # Check identity match
         identity_matched = (
-            offer_id == PRODUCT_38_OFFER_ID
-            and ozon_product_id == PRODUCT_38_OZON_PRODUCT_ID
+            ozon_product_id == PRODUCT_38_OZON_PRODUCT_ID
             and sku == PRODUCT_38_SKU
         )
         summary["identity_matched"] = identity_matched
@@ -298,9 +306,8 @@ class OneClickRealReadProbeOzonTransport:
             summary["probe_status"] = "FAILED"
             summary["reason"] = (
                 f"Identity mismatch: "
-                f"expected offer_id={PRODUCT_38_OFFER_ID}, "
-                f"ozon_product_id={PRODUCT_38_OZON_PRODUCT_ID}, sku={PRODUCT_38_SKU}; "
-                f"got offer_id={offer_id}, ozon_product_id={ozon_product_id}, sku={sku}"
+                f"expected ozon_product_id={PRODUCT_38_OZON_PRODUCT_ID}, sku={PRODUCT_38_SKU}; "
+                f"got ozon_product_id={ozon_product_id}, sku={sku}"
             )
             return summary
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Execute one-time real Ozon read-only probe for Product 38.
+"""Execute one-time real Ozon read-only probe for Product 38 by product_id.
 
-This script executes C8-C real read probe with user authorization.
+This script executes C8-C.2 real read probe with user authorization.
 Safety constraints:
 - Only endpoint: /v3/product/info/list
 - Only method: POST
-- Only payload: {"offer_id": ["PLATFORM-38"]}
+- Only payload: {"product_id": [5178756010]}
 - No write operations
 - No credentials print
 - No raw response save
@@ -15,7 +15,7 @@ Usage:
     python tools/execute_one_click_real_read_probe.py
 
 Authorization phrase required:
-    授权执行 C8-B 只读探测
+    授权执行 C8-C.1 product_id 只读探测
 """
 import asyncio
 import sys
@@ -27,24 +27,25 @@ sys.path.insert(0, str(project_root))
 
 from app.services.one_click_real_read_probe_ozon_transport import (
     OneClickRealReadProbeOzonTransport,
+    REQUIRED_AUTHORIZATION_PHRASE,
     ALLOWED_ENDPOINT,
     ALLOWED_METHOD,
-    PRODUCT_38_OFFER_ID,
+    PRODUCT_38_OZON_PRODUCT_ID,
 )
 
 
 async def main():
-    """Execute one-time real Ozon read probe."""
+    """Execute one-time real Ozon read probe by product_id."""
     print("=" * 60)
-    print("C8-C 真实 Ozon 只读探测")
+    print("C8-C.2 真实 Ozon 只读探测 (product_id 版本)")
     print("=" * 60)
     print()
-    print("授权确认: 授权执行 C8-B 只读探测")
+    print(f"授权确认: {REQUIRED_AUTHORIZATION_PHRASE}")
     print()
     print("目标:")
     print(f"  endpoint: {ALLOWED_ENDPOINT}")
     print(f"  method: {ALLOWED_METHOD}")
-    print(f"  payload: {{'offer_id': ['{PRODUCT_38_OFFER_ID}']}}")
+    print(f"  payload: {{'product_id': [{PRODUCT_38_OZON_PRODUCT_ID}]}}")
     print()
     print("安全约束:")
     print("  - 只读接口")
@@ -52,6 +53,7 @@ async def main():
     print("  - 无写操作")
     print("  - 不保存原始响应")
     print("  - 不打印凭据")
+    print("  - 不接受 offer_id payload")
     print()
 
     # Create transport
@@ -78,12 +80,12 @@ async def main():
     print("=" * 60)
     print()
 
-    # Execute probe
+    # Execute probe with product_id
     result = await transport.execute_read_probe(
         endpoint=ALLOWED_ENDPOINT,
         http_method=ALLOWED_METHOD,
-        payload={"offer_id": [PRODUCT_38_OFFER_ID]},
-        authorization_phrase="授权执行 C8-B 只读探测",
+        payload={"product_id": [PRODUCT_38_OZON_PRODUCT_ID]},
+        authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
     )
 
     # Print summary
