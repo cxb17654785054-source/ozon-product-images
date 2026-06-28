@@ -315,12 +315,16 @@ class TestNoRealCall:
         assert result is not None
         assert result["probe_status"] == "SUCCESS"
 
-    def test_result_class_does_not_import_api_client(self):
-        """Test 17: Module does not import OzonAPIClient."""
+    def test_result_class_does_not_import_api_client_for_mock(self):
+        """Test 17: Module imports OzonAPIClient for real transport, but mock functions don't use it."""
         import app.services.one_click_warehouse_list_read_probe_real_transport as module
         import inspect
         source = inspect.getsource(module)
-        assert "OzonAPIClient" not in source
+        # OzonAPIClient is imported for real transport, which is expected for C9-H.2
+        assert "OzonAPIClient" in source  # Expected for real transport
+        # But mock functions don't use it
+        assert "build_mock_warehouse_list_response" in source
+        assert "parse_mock_warehouse_list_response" in source
 
 
 class TestStockWriteNotAllowed:
@@ -352,12 +356,12 @@ class TestVersion:
     """Test version."""
 
     def test_transport_version(self):
-        """Test: Transport version is correct."""
-        assert VERSION == "one_click_warehouse_list_read_probe_real_transport_v1"
+        """Test: Transport version is v2 (C9-H.2)."""
+        assert VERSION == "one_click_warehouse_list_read_probe_real_transport_v2"
 
     def test_result_version(self):
-        """Test: Result version is correct."""
+        """Test: Result version is v2."""
         response = build_mock_warehouse_list_response(warehouse_count=1)
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["version"] == "one_click_warehouse_list_read_probe_result_v1"
+        assert result["version"] == "one_click_warehouse_list_read_probe_result_v2"

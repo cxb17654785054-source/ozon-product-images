@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""C9-H.1 Real Read-Only Warehouse List Probe Transport.
+"""C9-H.2 Real Read-Only Warehouse List Probe Transport with Ozon API wiring.
 
 Minimal transport for one-time real Ozon warehouse list read-only probe.
 This transport ONLY allows:
@@ -8,13 +8,14 @@ This transport ONLY allows:
 - payload: {} (empty, no product-specific fields)
 
 Core principles:
-- One-time use: Only for C9-H.1 single read-only warehouse list probe
+- One-time use: Only for C9-H.2 single read-only warehouse list probe
 - Read-only: Only /v2/warehouse/list allowed
 - Empty payload: No product-specific fields allowed
 - No credentials print: Never log/print Client-Id/Api-Key
 - No raw response persist: Only return summary
 - Fail fast: Exit on any error, no retry with write endpoints
 - No write operations: All write endpoints explicitly forbidden
+- Uses existing OzonAPIClient: No direct .env/secret read
 
 Response summary parser:
 - Extracts warehouse_count and warehouse summaries
@@ -29,21 +30,25 @@ This transport NEVER:
 - Retries with fallback endpoints
 - Accepts product-specific payload
 - Triggers stock write
+- Reads .env, tokens, secrets, cookies directly
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
+from app.services.ozon_api import OzonAPIClient
+
 logger = logging.getLogger(__name__)
 
-VERSION = "one_click_warehouse_list_read_probe_real_transport_v1"
+VERSION = "one_click_warehouse_list_read_probe_real_transport_v2"
 
 # Allowed read-only endpoint for warehouse list
 ALLOWED_ENDPOINT = "/v2/warehouse/list"
 ALLOWED_METHOD = "POST"
 
-# Required authorization phrase for C9-H.1
+# Required authorization phrase for C9-H.2
 REQUIRED_AUTHORIZATION_PHRASE = "授权执行 C9-H warehouse list 只读探测"
 
 # Forbidden old authorization phrases (must be blocked)
@@ -92,7 +97,7 @@ class WarehouseListReadProbeResult:
     Never triggers stock write.
     """
 
-    version: str = "one_click_warehouse_list_read_probe_result_v1"
+    version: str = "one_click_warehouse_list_read_probe_result_v2"
 
     def __init__(self, response: dict[str, Any] | None = None):
         """
@@ -130,6 +135,7 @@ class WarehouseListReadProbeResult:
             - stock_write_allowed: False (always)
             - field_schema_status: CONFIRMED / UNCONFIRMED / UNKNOWN
             - raw_response_persisted: False
+            - raw_response_returned: False
             - credentials_printed: False
             - next_step: REVIEW_WAREHOUSE_CANDIDATES_BEFORE_ANY_STOCK_WRITE
         """
@@ -240,6 +246,7 @@ class WarehouseListReadProbeResult:
             "field_schema_status": "CONFIRMED" if not self._errors else "UNCONFIRMED",
             "field_schema_errors": self._errors,
             "raw_response_persisted": False,
+            "raw_response_returned": False,
             "credentials_printed": False,
             "next_step": "REVIEW_WAREHOUSE_CANDIDATES_BEFORE_ANY_STOCK_WRITE",
         }
@@ -265,6 +272,7 @@ class WarehouseListReadProbeResult:
             "field_schema_status": "UNKNOWN",
             "field_schema_errors": ["NO_RESPONSE_RECEIVED"],
             "raw_response_persisted": False,
+            "raw_response_returned": False,
             "credentials_printed": False,
             "next_step": "INVESTIGATE_TRANSPORT_ERROR_BEFORE_RETRY",
         }
@@ -295,9 +303,160 @@ class WarehouseListReadProbeResult:
             "field_schema_status": "UNKNOWN",
             "field_schema_errors": [error_str],
             "raw_response_persisted": False,
+            "raw_response_returned": False,
             "credentials_printed": False,
             "next_step": "INVESTIGATE_BUSINESS_ERROR_BEFORE_RETRY",
         }
+
+
+class WarehouseListReadProbeTransport:
+    """
+    Minimal transport for one-time real Ozon warehouse list read-only probe.
+
+    Safety constraints:
+    - Only allows /v2/warehouse/list
+    - Only allows empty payload {}
+    - Never prints credentials
+    - Never saves raw response
+    - Never calls write endpoints
+    - Uses existing OzonAPIClient (no direct .env read)
+    """
+
+    def __init__(self, client: OzonAPIClient | None = None):
+        """
+        Initialize transport with optional OzonAPIClient.
+
+        Args:
+            client: Optional OzonAPIClient instance. If None, will create one.
+                    OzonAPIClient reads credentials from settings, not .env directly.
+        """
+        self._client = client or OzonAPIClient()
+        self._endpoint = ALLOWED_ENDPOINT
+        self._method = ALLOWED_METHOD
+        self._payload = {}
+
+    def _validate_safety(self) -> dict[str, Any]:
+        """
+        Validate transport safety constraints.
+
+        Returns:
+            Validation result dict
+        """
+        errors = []
+
+        # Check endpoint is allowed
+        if self._endpoint != ALLOWED_ENDPOINT:
+            errors.append(f"ENDPOINT_NOT_ALLOWED: only {ALLOWED_ENDPOINT} permitted")
+
+        # Check endpoint is not forbidden
+        if self._endpoint in FORBIDDEN_WRITE_ENDPOINTS:
+            errors.append(f"ENDPOINT_IS_FORBIDDEN_WRITE: {self._endpoint}")
+
+        # Check method
+        if self._method.upper() != ALLOWED_METHOD:
+            errors.append(f"METHOD_NOT_ALLOWED: only {ALLOWED_METHOD} permitted")
+
+        # Check payload is empty
+        if self._payload != {}:
+            errors.append(f"PAYLOAD_MUST_BE_EMPTY: got {self._payload}")
+
+        # Check payload has no forbidden fields
+        for field in FORBIDDEN_PAYLOAD_FIELDS:
+            if field in self._payload:
+                errors.append(f"PAYLOAD_HAS_FORBIDDEN_FIELD: {field}")
+
+        return {
+            "valid": len(errors) == 0,
+            "errors": errors,
+        }
+
+    async def execute_probe(self) -> dict[str, Any]:
+        """
+        Execute warehouse list read-only probe.
+
+        SAFETY: This method calls real Ozon API, but:
+        - Only /v2/warehouse/list endpoint
+        - Only empty payload {}
+        - Never saves raw response
+        - Never prints credentials
+        - Never triggers stock write
+
+        Returns:
+            Summary dict (same as WarehouseListReadProbeResult.parse())
+        """
+        # Validate safety constraints
+        safety_check = self._validate_safety()
+        if not safety_check["valid"]:
+            return {
+                "version": VERSION,
+                "probe_status": "BLOCKED",
+                "endpoint": self._endpoint,
+                "method": self._method,
+                "read_only_effect": True,
+                "write_effect": False,
+                "warehouse_count": 0,
+                "warehouses": [],
+                "candidate_warehouse_ids": [],
+                "stock_write_allowed": False,
+                "field_schema_status": "UNKNOWN",
+                "field_schema_errors": safety_check["errors"],
+                "raw_response_persisted": False,
+                "raw_response_returned": False,
+                "credentials_printed": False,
+                "next_step": "FIX_SAFETY_CONSTRAINTS_BEFORE_RETRY",
+            }
+
+        # Check client is configured
+        if not self._client.is_configured():
+            return {
+                "version": VERSION,
+                "probe_status": "TRANSPORT_ERROR",
+                "endpoint": self._endpoint,
+                "method": self._method,
+                "read_only_effect": True,
+                "write_effect": False,
+                "warehouse_count": 0,
+                "warehouses": [],
+                "candidate_warehouse_ids": [],
+                "stock_write_allowed": False,
+                "field_schema_status": "UNKNOWN",
+                "field_schema_errors": ["OZON_API_CLIENT_NOT_CONFIGURED"],
+                "raw_response_persisted": False,
+                "raw_response_returned": False,
+                "credentials_printed": False,
+                "next_step": "CONFIGURE_OZON_API_CLIENT_BEFORE_RETRY",
+            }
+
+        # Execute real API call (only /v2/warehouse/list)
+        try:
+            # OzonAPIClient._post uses endpoint without leading slash
+            endpoint_path = self._endpoint.lstrip("/")
+            response = await self._client._post(endpoint_path, self._payload)
+
+            # Parse response into summary
+            parser = WarehouseListReadProbeResult(response)
+            return parser.parse()
+
+        except Exception as e:
+            logger.error(f"Warehouse list probe failed: {e}")
+            return {
+                "version": VERSION,
+                "probe_status": "TRANSPORT_ERROR",
+                "endpoint": self._endpoint,
+                "method": self._method,
+                "read_only_effect": True,
+                "write_effect": False,
+                "warehouse_count": 0,
+                "warehouses": [],
+                "candidate_warehouse_ids": [],
+                "stock_write_allowed": False,
+                "field_schema_status": "UNKNOWN",
+                "field_schema_errors": [str(e)],
+                "raw_response_persisted": False,
+                "raw_response_returned": False,
+                "credentials_printed": False,
+                "next_step": "INVESTIGATE_TRANSPORT_ERROR_BEFORE_RETRY",
+            }
 
 
 def build_mock_warehouse_list_response(
@@ -365,6 +524,48 @@ def parse_mock_warehouse_list_response(response: dict[str, Any]) -> dict[str, An
     return parser.parse()
 
 
+def build_real_warehouse_list_probe_transport_callable(
+    client: OzonAPIClient | None = None,
+) -> callable:
+    """
+    Build real warehouse list probe transport callable for runner.
+
+    This callable is intended to be passed to runner's real_transport_callable parameter.
+    It will execute real Ozon API call when invoked.
+
+    SAFETY: The callable will only call /v2/warehouse/list with empty payload.
+    Never calls write endpoints, never prints credentials, never saves raw response.
+
+    Args:
+        client: Optional OzonAPIClient instance. If None, will create one.
+
+    Returns:
+        Callable that returns probe result dict
+    """
+    async def _async_probe():
+        transport = WarehouseListReadProbeTransport(client=client)
+        return await transport.execute_probe()
+
+    def _sync_wrapper():
+        """Sync wrapper for async probe (for use in runner)."""
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # If loop is already running, we need to use run_in_executor
+                # But for simplicity in CLI context, we use asyncio.run()
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    return asyncio.run(_async_probe())
+            else:
+                return loop.run_until_complete(_async_probe())
+        except RuntimeError:
+            # No event loop exists, create one
+            return asyncio.run(_async_probe())
+
+    return _sync_wrapper
+
+
 def validate_real_transport_safety() -> dict[str, Any]:
     """
     Validate real transport safety flags.
@@ -380,6 +581,7 @@ def validate_real_transport_safety() -> dict[str, Any]:
             "write_effect": False,
             "stock_write_allowed": False,
             "raw_response_persisted": False,
+            "raw_response_returned": False,
             "credentials_printed": False,
             "forbidden_endpoints_blocked": True,
             "forbidden_payload_fields_blocked": True,
