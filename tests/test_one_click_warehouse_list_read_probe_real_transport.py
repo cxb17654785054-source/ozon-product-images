@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Tests for C9-H.1 Real Read-Only Warehouse List Probe Transport.
+"""Tests for C9-H.2.1 Real Read-Only Warehouse List Probe Transport with Status Semantics.
 
 This test module validates:
-1. Response summary parser behavior
-2. Mock success response returns summary only
-3. Mock empty warehouse response has warehouse_count=0, stock_write_allowed=false
+1. Response summary parser behavior with status semantics
+2. Mock success response returns MOCK_SUCCESS, not REAL_SUCCESS
+3. Mock empty warehouse response has warehouse_count_evidence=MOCK_ONLY_NOT_REAL_EVIDENCE
 4. Mock multiple warehouse response doesn't auto-select
 5. Mock business error has probe_status=BUSINESS_ERROR
 6. raw_response_persisted=false
@@ -14,6 +14,9 @@ This test module validates:
 10. Field schema unconfirmed detection
 11. Forbidden endpoints blocked
 12. Forbidden payload fields blocked
+13. actual_ozon_call_made=false for mock
+14. warehouse_count_evidence tracking
+15. warehouse_discovery_status tracking
 
 SAFETY: This test module does NOT:
 - Call real Ozon API
@@ -38,45 +41,51 @@ from app.services.one_click_warehouse_list_read_probe_real_transport import (
 
 
 class TestWarehouseListReadProbeResult:
-    """Test WarehouseListReadProbeResult parser."""
+    """Test WarehouseListReadProbeResult parser with status semantics."""
 
-    def test_parse_success_response(self):
-        """Test 2: Mock success response returns summary only."""
+    def test_parse_mock_success_response(self):
+        """Test 2: Mock success response returns MOCK_SUCCESS, not REAL_SUCCESS."""
         response = build_mock_warehouse_list_response(
             warehouse_count=3,
         )
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["probe_status"] == "SUCCESS"
-        assert result["endpoint"] == ALLOWED_ENDPOINT
-        assert result["method"] == ALLOWED_METHOD
+        assert result["probe_status"] == "MOCK_SUCCESS"
+        assert result["actual_ozon_call_made"] is False
+        assert result["warehouse_count_evidence"] == "MOCK_ONLY_NOT_REAL_EVIDENCE"
+        assert result["warehouse_discovery_status"] == "NOT_REAL_EVIDENCE"
         assert result["warehouse_count"] == 3
         assert len(result["warehouses"]) == 3
         assert result["stock_write_allowed"] is False
         assert result["raw_response_persisted"] is False
+        assert result["raw_response_returned"] is False
         assert result["credentials_printed"] is False
         assert result["next_step"] == "REVIEW_WAREHOUSE_CANDIDATES_BEFORE_ANY_STOCK_WRITE"
 
-    def test_parse_empty_warehouse_response(self):
-        """Test 12: Mock empty warehouse response has warehouse_count=0, stock_write_allowed=false."""
+    def test_parse_mock_empty_warehouse_response(self):
+        """Test 12: Mock empty warehouse response has warehouse_count_evidence=MOCK_ONLY_NOT_REAL_EVIDENCE."""
         response = build_mock_warehouse_list_response(
             warehouse_count=0,
         )
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["probe_status"] == "SUCCESS"
+        assert result["probe_status"] == "MOCK_SUCCESS"
+        assert result["actual_ozon_call_made"] is False
+        assert result["warehouse_count_evidence"] == "MOCK_ONLY_NOT_REAL_EVIDENCE"
+        assert result["warehouse_discovery_status"] == "NOT_REAL_EVIDENCE"
         assert result["warehouse_count"] == 0
         assert len(result["warehouses"]) == 0
         assert len(result["candidate_warehouse_ids"]) == 0
         assert result["stock_write_allowed"] is False
 
-    def test_parse_multiple_warehouse_response_no_auto_select(self):
+    def test_parse_mock_multiple_warehouse_response_no_auto_select(self):
         """Test 13: Mock multiple warehouse response doesn't auto-select warehouse_id."""
         response = build_mock_warehouse_list_response(
             warehouse_count=5,
         )
         result = parse_mock_warehouse_list_response(response)
 
+        assert result["probe_status"] == "MOCK_SUCCESS"
         assert result["warehouse_count"] == 5
         assert len(result["candidate_warehouse_ids"]) == 5
         # Should not auto-select any specific warehouse
@@ -84,15 +93,16 @@ class TestWarehouseListReadProbeResult:
         for wh in result["warehouses"]:
             assert wh["can_be_candidate_for_stock_write"] == "UNVERIFIED"
 
-    def test_parse_business_error_response(self):
-        """Test 14: Mock business error has probe_status=BUSINESS_ERROR."""
+    def test_parse_mock_business_error_response(self):
+        """Test 14: Mock business error has probe_status=TRANSPORT_ERROR (error from mock)."""
         response = build_mock_warehouse_list_response(
             has_error=True,
             error_message="Mock business error",
         )
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["probe_status"] == "BUSINESS_ERROR"
+        assert result["probe_status"] == "TRANSPORT_ERROR"
+        assert result["actual_ozon_call_made"] is False
         assert result["warehouse_count"] == 0
         assert len(result["warehouses"]) == 0
         assert result["stock_write_allowed"] is False
@@ -102,7 +112,10 @@ class TestWarehouseListReadProbeResult:
         """Test: Transport error when no response."""
         result = WarehouseListReadProbeResult(None).parse()
 
-        assert result["probe_status"] == "TRANSPORT_ERROR"
+        assert result["probe_status"] == "CONFIGURATION_MISSING"
+        assert result["actual_ozon_call_made"] is False
+        assert result["warehouse_count_evidence"] == "NOT_AVAILABLE"
+        assert result["warehouse_discovery_status"] == "NOT_EXECUTED"
         assert result["warehouse_count"] == 0
         assert len(result["warehouses"]) == 0
         assert result["stock_write_allowed"] is False
@@ -116,7 +129,7 @@ class TestWarehouseListReadProbeResult:
         )
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["probe_status"] == "SUCCESS"
+        assert result["probe_status"] == "MOCK_SUCCESS"
         assert result["field_schema_status"] == "UNCONFIRMED"
         assert len(result["field_schema_errors"]) > 0
         # Should still have warehouses, but with field_schema_status=UNCONFIRMED
@@ -128,12 +141,71 @@ class TestWarehouseListReadProbeResult:
 
         assert result["raw_response_persisted"] is False
 
+    def test_raw_response_not_returned(self):
+        """Test: raw_response_returned=false."""
+        response = build_mock_warehouse_list_response(warehouse_count=1)
+        result = parse_mock_warehouse_list_response(response)
+
+        assert result["raw_response_returned"] is False
+
     def test_credentials_not_printed(self):
         """Test 16: credentials_printed=false."""
         response = build_mock_warehouse_list_response(warehouse_count=1)
         result = parse_mock_warehouse_list_response(response)
 
         assert result["credentials_printed"] is False
+
+
+class TestRealSuccessSemantics:
+    """Test REAL_SUCCESS status semantics."""
+
+    def test_real_success_only_when_actual_call_made(self):
+        """Test: REAL_SUCCESS only when actual_ozon_call_made=true."""
+        response = build_mock_warehouse_list_response(warehouse_count=3)
+        # Simulate real call
+        parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=True)
+        result = parser.parse()
+
+        assert result["probe_status"] == "REAL_SUCCESS"
+        assert result["actual_ozon_call_made"] is True
+        assert result["warehouse_count_evidence"] == "REAL_OZON_RESPONSE"
+        assert result["warehouse_discovery_status"] == "REAL_WAREHOUSE_CANDIDATES_FOUND"
+
+    def test_real_empty_warehouse_list(self):
+        """Test: REAL_EMPTY_WAREHOUSE_LIST only when actual call returns empty."""
+        response = build_mock_warehouse_list_response(warehouse_count=0)
+        parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=True)
+        result = parser.parse()
+
+        assert result["probe_status"] == "REAL_SUCCESS"
+        assert result["actual_ozon_call_made"] is True
+        assert result["warehouse_count_evidence"] == "REAL_OZON_RESPONSE"
+        assert result["warehouse_discovery_status"] == "REAL_EMPTY_WAREHOUSE_LIST"
+
+    def test_mock_response_not_real_evidence(self):
+        """Test: Mock response cannot be REAL_SUCCESS."""
+        response = build_mock_warehouse_list_response(warehouse_count=3)
+        result = parse_mock_warehouse_list_response(response)
+
+        # Even with warehouses, mock cannot be REAL_SUCCESS
+        assert result["probe_status"] == "MOCK_SUCCESS"
+        assert result["actual_ozon_call_made"] is False
+        assert result["warehouse_count_evidence"] == "MOCK_ONLY_NOT_REAL_EVIDENCE"
+
+
+class TestConfigurationMissing:
+    """Test CONFIGURATION_MISSING status."""
+
+    def test_ozon_api_not_configured_error(self):
+        """Test: Ozon API not configured returns CONFIGURATION_MISSING."""
+        response = {"error": "Ozon API not configured"}
+        parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=False)
+        result = parser.parse()
+
+        assert result["probe_status"] == "CONFIGURATION_MISSING"
+        assert result["actual_ozon_call_made"] is False
+        assert result["warehouse_count_evidence"] == "NOT_AVAILABLE"
+        assert result["warehouse_discovery_status"] == "NOT_EXECUTED"
 
 
 class TestMockResponseBuilder:
@@ -183,6 +255,7 @@ class TestRealTransportSafety:
         assert result["safety"]["write_effect"] is False
         assert result["safety"]["stock_write_allowed"] is False
         assert result["safety"]["raw_response_persisted"] is False
+        assert result["safety"]["raw_response_returned"] is False
         assert result["safety"]["credentials_printed"] is False
 
 
@@ -313,14 +386,14 @@ class TestNoRealCall:
         result = parse_mock_warehouse_list_response(response)
         # Should succeed without API credentials
         assert result is not None
-        assert result["probe_status"] == "SUCCESS"
+        assert result["probe_status"] == "MOCK_SUCCESS"
 
     def test_result_class_does_not_import_api_client_for_mock(self):
         """Test 17: Module imports OzonAPIClient for real transport, but mock functions don't use it."""
         import app.services.one_click_warehouse_list_read_probe_real_transport as module
         import inspect
         source = inspect.getsource(module)
-        # OzonAPIClient is imported for real transport, which is expected for C9-H.2
+        # OzonAPIClient is imported for real transport, which is expected for C9-H.2.1
         assert "OzonAPIClient" in source  # Expected for real transport
         # But mock functions don't use it
         assert "build_mock_warehouse_list_response" in source
@@ -330,10 +403,18 @@ class TestNoRealCall:
 class TestStockWriteNotAllowed:
     """Test stock write is never allowed."""
 
-    def test_success_response_does_not_allow_stock_write(self):
-        """Test 20: Any response cannot trigger stock write ready."""
+    def test_mock_success_response_does_not_allow_stock_write(self):
+        """Test 20: Mock response cannot trigger stock write ready."""
         response = build_mock_warehouse_list_response(warehouse_count=1)
         result = parse_mock_warehouse_list_response(response)
+
+        assert result["stock_write_allowed"] is False
+
+    def test_real_success_response_does_not_allow_stock_write(self):
+        """Test 20: Real response cannot trigger stock write."""
+        response = build_mock_warehouse_list_response(warehouse_count=1)
+        parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=True)
+        result = parser.parse()
 
         assert result["stock_write_allowed"] is False
 
@@ -356,12 +437,12 @@ class TestVersion:
     """Test version."""
 
     def test_transport_version(self):
-        """Test: Transport version is v2 (C9-H.2)."""
-        assert VERSION == "one_click_warehouse_list_read_probe_real_transport_v2"
+        """Test: Transport version is v3 (C9-H.2.1)."""
+        assert VERSION == "one_click_warehouse_list_read_probe_real_transport_v3"
 
     def test_result_version(self):
-        """Test: Result version is v2."""
+        """Test: Result version is v3."""
         response = build_mock_warehouse_list_response(warehouse_count=1)
         result = parse_mock_warehouse_list_response(response)
 
-        assert result["version"] == "one_click_warehouse_list_read_probe_result_v2"
+        assert result["version"] == "one_click_warehouse_list_read_probe_result_v3"

@@ -38,7 +38,9 @@ from app.services.one_click_warehouse_list_read_probe_runner import (
     RUNNER_STATUS_AUTHORIZATION_PASSED_READ_ONLY_READY,
     RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT,
     RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK,
+    RUNNER_STATUS_TRANSPORT_EXECUTED_REAL,
     RUNNER_STATUS_BLOCKED,
+    RUNNER_STATUS_BLOCKED_OZON_API_NOT_CONFIGURED,
 )
 
 
@@ -260,22 +262,40 @@ class TestValidateRunnerSafety:
 class TestIsRunnerReadyForRealCall:
     """Test is_runner_ready_for_real_call function."""
 
-    def test_runner_not_ready_without_transport(self):
-        """Test: Runner not ready without transport callable."""
-        runner = build_warehouse_list_read_probe_runner(
-            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
-        )
-        assert is_runner_ready_for_real_call(runner) is False
-
-    def test_runner_ready_after_mock_execution(self):
-        """Test: Runner ready after mock transport executed."""
+    def test_runner_not_ready_after_mock_execution(self):
+        """Test: Runner NOT ready after mock transport executed (need real Ozon call)."""
         runner = build_warehouse_list_read_probe_runner(
             mode="real",
             authorize=True,
             authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
             real_transport_callable=mock_transport_callable,
         )
+        # Mock execution does NOT make runner ready for real call
+        assert is_runner_ready_for_real_call(runner) is False
+        assert runner["runner_status"] == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK
+
+    def test_runner_ready_after_real_execution(self):
+        """Test: Runner ready only after REAL Ozon call executed."""
+        # Simulate real Ozon call by returning probe_result with actual_ozon_call_made=True
+        def real_transport_callable():
+            from app.services.one_click_warehouse_list_read_probe_real_transport import (
+                build_mock_warehouse_list_response,
+                WarehouseListReadProbeResult,
+            )
+            response = build_mock_warehouse_list_response(warehouse_count=1)
+            # Simulate real call
+            parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=True)
+            return parser.parse()
+
+        runner = build_warehouse_list_read_probe_runner(
+            mode="real",
+            authorize=True,
+            authorization_phrase=REQUIRED_AUTHORIZATION_PHRASE,
+            real_transport_callable=real_transport_callable,
+        )
+        # Only REAL execution makes runner ready
         assert is_runner_ready_for_real_call(runner) is True
+        assert runner["runner_status"] == RUNNER_STATUS_TRANSPORT_EXECUTED_REAL
 
 
 class TestProduct38Visibility:
@@ -413,4 +433,4 @@ class TestRunnerVersion:
         """Test: Runner version is correct."""
         runner = build_warehouse_list_read_probe_runner()
         assert runner["version"] == VERSION
-        assert VERSION == "one_click_warehouse_list_read_probe_runner_v2_c9_h_2_preflight"
+        assert VERSION == "one_click_warehouse_list_read_probe_runner_v3_c9_h_2_1"

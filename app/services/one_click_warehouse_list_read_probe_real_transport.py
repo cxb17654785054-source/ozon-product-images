@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""C9-H.2 Real Read-Only Warehouse List Probe Transport with Ozon API wiring.
+"""C9-H.2.1 Warehouse List Probe Transport with Status Semantics Fix.
 
 Minimal transport for one-time real Ozon warehouse list read-only probe.
 This transport ONLY allows:
@@ -17,11 +17,12 @@ Core principles:
 - No write operations: All write endpoints explicitly forbidden
 - Uses existing OzonAPIClient: No direct .env/secret read
 
-Response summary parser:
-- Extracts warehouse_count and warehouse summaries
-- Never returns raw response
-- Marks FIELD_SCHEMA_UNCONFIRMED if field names are unexpected
-- Never triggers stock write
+Status semantics (C9-H.2.1):
+- MOCK_SUCCESS: Mock transport executed, NOT real Ozon evidence
+- CONFIGURATION_MISSING: Ozon API not configured
+- TRANSPORT_NOT_EXECUTED: Transport not injected
+- REAL_SUCCESS: Only when actual_ozon_call_made=true
+- REAL_EMPTY_WAREHOUSE_LIST: Only when actual call returns empty list
 
 This transport NEVER:
 - Calls /v2/products/stocks, /v3/product/import, etc.
@@ -42,7 +43,7 @@ from app.services.ozon_api import OzonAPIClient
 
 logger = logging.getLogger(__name__)
 
-VERSION = "one_click_warehouse_list_read_probe_real_transport_v2"
+VERSION = "one_click_warehouse_list_read_probe_real_transport_v3"
 
 # Allowed read-only endpoint for warehouse list
 ALLOWED_ENDPOINT = "/v2/warehouse/list"
@@ -95,22 +96,33 @@ class WarehouseListReadProbeResult:
     Extracts summary from Ozon API response.
     Never saves raw response.
     Never triggers stock write.
+
+    Status semantics (C9-H.2.1):
+    - probe_status distinguishes MOCK vs REAL
+    - warehouse_count_evidence tracks evidence source
+    - warehouse_discovery_status tracks discovery state
     """
 
-    version: str = "one_click_warehouse_list_read_probe_result_v2"
+    version: str = "one_click_warehouse_list_read_probe_result_v3"
 
-    def __init__(self, response: dict[str, Any] | None = None):
+    def __init__(self, response: dict[str, Any] | None = None, is_mock: bool = False, actual_ozon_call_made: bool = False):
         """
         Initialize result parser with optional response.
 
         Args:
             response: Ozon API response dict (will not be persisted)
+            is_mock: Whether this is a mock response (default False)
+            actual_ozon_call_made: Whether real Ozon API was called (default False)
         """
         self._response = response
+        self._is_mock = is_mock
+        self._actual_ozon_call_made = actual_ozon_call_made
         self._parsed = False
         self._warehouses: list[dict[str, Any]] = []
         self._warehouse_count = 0
         self._probe_status = "UNKNOWN"
+        self._warehouse_count_evidence = "UNKNOWN"
+        self._warehouse_discovery_status = "UNKNOWN"
         self._field_schema_status = "UNKNOWN"
         self._errors: list[str] = []
 
@@ -122,22 +134,15 @@ class WarehouseListReadProbeResult:
         Returns summary only.
 
         Returns:
-            Summary dict with:
-            - version: Result version
-            - probe_status: SUCCESS / BUSINESS_ERROR / TRANSPORT_ERROR / BLOCKED
-            - endpoint: /v2/warehouse/list
-            - method: POST
-            - read_only_effect: True
-            - write_effect: False
-            - warehouse_count: Number of warehouses
-            - warehouses: List of warehouse summaries
-            - candidate_warehouse_ids: List of candidate warehouse IDs
+            Summary dict with status semantics:
+            - probe_status: MOCK_SUCCESS / REAL_SUCCESS / CONFIGURATION_MISSING / TRANSPORT_ERROR
+            - warehouse_count_evidence: MOCK_ONLY_NOT_REAL_EVIDENCE / REAL_OZON_RESPONSE / NOT_AVAILABLE
+            - warehouse_discovery_status: NOT_REAL_EVIDENCE / REAL_EMPTY_WAREHOUSE_LIST / NOT_EXECUTED
+            - actual_ozon_call_made: bool
             - stock_write_allowed: False (always)
-            - field_schema_status: CONFIRMED / UNCONFIRMED / UNKNOWN
             - raw_response_persisted: False
             - raw_response_returned: False
             - credentials_printed: False
-            - next_step: REVIEW_WAREHOUSE_CANDIDATES_BEFORE_ANY_STOCK_WRITE
         """
         if self._response is None:
             return self._build_empty_result()
@@ -162,8 +167,24 @@ class WarehouseListReadProbeResult:
             warehouse_summary = self._parse_warehouse(wh)
             self._warehouses.append(warehouse_summary)
 
-        # Determine probe status
-        self._probe_status = "SUCCESS"
+        # Determine probe status with semantics
+        if self._is_mock:
+            self._probe_status = "MOCK_SUCCESS"
+            self._warehouse_count_evidence = "MOCK_ONLY_NOT_REAL_EVIDENCE"
+            self._warehouse_discovery_status = "NOT_REAL_EVIDENCE"
+        elif self._actual_ozon_call_made:
+            self._probe_status = "REAL_SUCCESS"
+            self._warehouse_count_evidence = "REAL_OZON_RESPONSE"
+            if self._warehouse_count == 0:
+                self._warehouse_discovery_status = "REAL_EMPTY_WAREHOUSE_LIST"
+            else:
+                self._warehouse_discovery_status = "REAL_WAREHOUSE_CANDIDATES_FOUND"
+        else:
+            # Should not reach here, but fallback
+            self._probe_status = "UNKNOWN_STATE"
+            self._warehouse_count_evidence = "NOT_AVAILABLE"
+            self._warehouse_discovery_status = "UNKNOWN"
+
         self._parsed = True
 
         # Build summary
@@ -235,6 +256,9 @@ class WarehouseListReadProbeResult:
         return {
             "version": self.version,
             "probe_status": self._probe_status,
+            "actual_ozon_call_made": self._actual_ozon_call_made,
+            "warehouse_count_evidence": self._warehouse_count_evidence,
+            "warehouse_discovery_status": self._warehouse_discovery_status,
             "endpoint": ALLOWED_ENDPOINT,
             "method": ALLOWED_METHOD,
             "read_only_effect": True,
@@ -260,7 +284,10 @@ class WarehouseListReadProbeResult:
         """
         return {
             "version": self.version,
-            "probe_status": "TRANSPORT_ERROR",
+            "probe_status": "CONFIGURATION_MISSING",
+            "actual_ozon_call_made": False,
+            "warehouse_count_evidence": "NOT_AVAILABLE",
+            "warehouse_discovery_status": "NOT_EXECUTED",
             "endpoint": ALLOWED_ENDPOINT,
             "method": ALLOWED_METHOD,
             "read_only_effect": True,
@@ -274,7 +301,7 @@ class WarehouseListReadProbeResult:
             "raw_response_persisted": False,
             "raw_response_returned": False,
             "credentials_printed": False,
-            "next_step": "INVESTIGATE_TRANSPORT_ERROR_BEFORE_RETRY",
+            "next_step": "CONFIGURE_OZON_API_CLIENT_BEFORE_RETRY",
         }
 
     def _build_error_result(self, error: str | dict) -> dict[str, Any]:
@@ -289,9 +316,36 @@ class WarehouseListReadProbeResult:
         """
         error_str = str(error) if not isinstance(error, str) else error
 
+        # Check if error is "Ozon API not configured"
+        if "not configured" in error_str.lower():
+            return {
+                "version": self.version,
+                "probe_status": "CONFIGURATION_MISSING",
+                "actual_ozon_call_made": False,
+                "warehouse_count_evidence": "NOT_AVAILABLE",
+                "warehouse_discovery_status": "NOT_EXECUTED",
+                "endpoint": ALLOWED_ENDPOINT,
+                "method": ALLOWED_METHOD,
+                "read_only_effect": True,
+                "write_effect": False,
+                "warehouse_count": 0,
+                "warehouses": [],
+                "candidate_warehouse_ids": [],
+                "stock_write_allowed": False,
+                "field_schema_status": "UNKNOWN",
+                "field_schema_errors": [error_str],
+                "raw_response_persisted": False,
+                "raw_response_returned": False,
+                "credentials_printed": False,
+                "next_step": "CONFIGURE_OZON_API_CLIENT_BEFORE_RETRY",
+            }
+
         return {
             "version": self.version,
-            "probe_status": "BUSINESS_ERROR",
+            "probe_status": "TRANSPORT_ERROR",
+            "actual_ozon_call_made": self._actual_ozon_call_made,
+            "warehouse_count_evidence": "NOT_AVAILABLE",
+            "warehouse_discovery_status": "NOT_EXECUTED",
             "endpoint": ALLOWED_ENDPOINT,
             "method": ALLOWED_METHOD,
             "read_only_effect": True,
@@ -305,7 +359,7 @@ class WarehouseListReadProbeResult:
             "raw_response_persisted": False,
             "raw_response_returned": False,
             "credentials_printed": False,
-            "next_step": "INVESTIGATE_BUSINESS_ERROR_BEFORE_RETRY",
+            "next_step": "INVESTIGATE_TRANSPORT_ERROR_BEFORE_RETRY",
         }
 
 
@@ -382,7 +436,7 @@ class WarehouseListReadProbeTransport:
         - Never triggers stock write
 
         Returns:
-            Summary dict (same as WarehouseListReadProbeResult.parse())
+            Summary dict with status semantics
         """
         # Validate safety constraints
         safety_check = self._validate_safety()
@@ -390,6 +444,9 @@ class WarehouseListReadProbeTransport:
             return {
                 "version": VERSION,
                 "probe_status": "BLOCKED",
+                "actual_ozon_call_made": False,
+                "warehouse_count_evidence": "NOT_AVAILABLE",
+                "warehouse_discovery_status": "NOT_EXECUTED",
                 "endpoint": self._endpoint,
                 "method": self._method,
                 "read_only_effect": True,
@@ -410,7 +467,10 @@ class WarehouseListReadProbeTransport:
         if not self._client.is_configured():
             return {
                 "version": VERSION,
-                "probe_status": "TRANSPORT_ERROR",
+                "probe_status": "CONFIGURATION_MISSING",
+                "actual_ozon_call_made": False,
+                "warehouse_count_evidence": "NOT_AVAILABLE",
+                "warehouse_discovery_status": "NOT_EXECUTED",
                 "endpoint": self._endpoint,
                 "method": self._method,
                 "read_only_effect": True,
@@ -428,13 +488,18 @@ class WarehouseListReadProbeTransport:
             }
 
         # Execute real API call (only /v2/warehouse/list)
+        actual_ozon_call_made = False
         try:
             # OzonAPIClient._post uses endpoint without leading slash
             endpoint_path = self._endpoint.lstrip("/")
             response = await self._client._post(endpoint_path, self._payload)
+            # Mark actual call made only after successful API invocation
+            # If response contains "not configured", API wasn't actually called
+            if "error" not in response or "not configured" not in str(response.get("error", "")).lower():
+                actual_ozon_call_made = True
 
             # Parse response into summary
-            parser = WarehouseListReadProbeResult(response)
+            parser = WarehouseListReadProbeResult(response, is_mock=False, actual_ozon_call_made=actual_ozon_call_made)
             return parser.parse()
 
         except Exception as e:
@@ -442,6 +507,9 @@ class WarehouseListReadProbeTransport:
             return {
                 "version": VERSION,
                 "probe_status": "TRANSPORT_ERROR",
+                "actual_ozon_call_made": False,
+                "warehouse_count_evidence": "NOT_AVAILABLE",
+                "warehouse_discovery_status": "NOT_EXECUTED",
                 "endpoint": self._endpoint,
                 "method": self._method,
                 "read_only_effect": True,
@@ -518,9 +586,9 @@ def parse_mock_warehouse_list_response(response: dict[str, Any]) -> dict[str, An
         response: Mock response dict
 
     Returns:
-        Summary dict (same as WarehouseListReadProbeResult.parse())
+        Summary dict with MOCK_SUCCESS status semantics
     """
-    parser = WarehouseListReadProbeResult(response)
+    parser = WarehouseListReadProbeResult(response, is_mock=True, actual_ozon_call_made=False)
     return parser.parse()
 
 

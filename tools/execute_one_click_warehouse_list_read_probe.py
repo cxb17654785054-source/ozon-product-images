@@ -241,7 +241,7 @@ def main():
     print(f"actual_ozon_call_made: {transport_states.get('actual_ozon_call_made', 'N/A')}")
     print()
 
-    # Probe result
+    # Probe result status semantics
     if runner.get("probe_result"):
         print("=" * 60)
         print("Probe 结果")
@@ -250,6 +250,9 @@ def main():
 
         probe = runner["probe_result"]
         print(f"probe_status: {probe.get('probe_status', 'N/A')}")
+        print(f"actual_ozon_call_made: {probe.get('actual_ozon_call_made', 'N/A')}")
+        print(f"warehouse_count_evidence: {probe.get('warehouse_count_evidence', 'N/A')}")
+        print(f"warehouse_discovery_status: {probe.get('warehouse_discovery_status', 'N/A')}")
         print(f"warehouse_count: {probe.get('warehouse_count', 'N/A')}")
         print(f"stock_write_allowed: {probe.get('stock_write_allowed', 'N/A')}")
         print(f"raw_response_persisted: {probe.get('raw_response_persisted', 'N/A')}")
@@ -275,16 +278,36 @@ def main():
     print()
 
     if runner["runner_status"] == "TRANSPORT_EXECUTED_MOCK":
-        print("[OK] Probe 执行成功")
+        print("[OK] Mock transport 执行成功")
+        print("[WARN] mock 结果不是真实 Ozon 证据")
         print("[OK] 没有调用 /v2/products/stocks")
         print("[OK] 没有写库存")
         print("[OK] 没有打印完整凭据")
         print("[OK] 没有保存 raw response")
         print("[OK] stock_write_allowed = false")
         if runner.get("probe_result"):
-            print(f"[INFO] 发现 {runner['probe_result']['warehouse_count']} 个仓库候选")
+            print(f"[INFO] mock 发现 {runner['probe_result']['warehouse_count']} 个仓库候选（非真实证据）")
+            print(f"[INFO] warehouse_count_evidence = {runner['probe_result'].get('warehouse_count_evidence', 'N/A')}")
         print("[INFO] 返回仓库候选不等于允许写库存")
         sys.exit(0)
+    elif runner["runner_status"] == "TRANSPORT_EXECUTED_REAL":
+        print("[OK] 真实 Ozon API 调用执行成功")
+        print("[OK] 没有调用 /v2/products/stocks")
+        print("[OK] 没有写库存")
+        print("[OK] 没有打印完整凭据")
+        print("[OK] 没有保存 raw response")
+        print("[OK] stock_write_allowed = false")
+        if runner.get("probe_result"):
+            print(f"[INFO] 真实发现 {runner['probe_result']['warehouse_count']} 个仓库候选")
+            print(f"[INFO] warehouse_count_evidence = {runner['probe_result'].get('warehouse_count_evidence', 'N/A')}")
+        print("[INFO] 返回仓库候选不等于允许写库存")
+        sys.exit(0)
+    elif runner["runner_status"] == "BLOCKED_OZON_API_NOT_CONFIGURED":
+        print("[BLOCK] Ozon API 未配置")
+        print("[INFO] 需要: 配置 OZON_CLIENT_ID 和 OZON_API_KEY")
+        print("[INFO] probe_status = CONFIGURATION_MISSING")
+        print("[WARN] 未配置不能当成空仓库成功")
+        sys.exit(2)
     elif runner["runner_status"] == "WAITING_FOR_REAL_TRANSPORT":
         print("[BLOCK] 授权通过，但缺少 real_transport_callable")
         print("[INFO] 需要 --with-mock-transport (测试) 或正确授权 (生产)")

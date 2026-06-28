@@ -46,7 +46,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-VERSION = "one_click_warehouse_list_read_probe_runner_v2_c9_h_2_preflight"
+VERSION = "one_click_warehouse_list_read_probe_runner_v3_c9_h_2_1"
 
 # Runner status codes
 RUNNER_STATUS_WAITING_FOR_AUTHORIZATION = "WAITING_FOR_AUTHORIZATION"
@@ -55,7 +55,10 @@ RUNNER_STATUS_AUTHORIZATION_PHRASE_MISMATCH = "AUTHORIZATION_PHRASE_MISMATCH"
 RUNNER_STATUS_AUTHORIZATION_PASSED_READ_ONLY_READY = "AUTHORIZATION_PASSED_READ_ONLY_READY"
 RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT = "WAITING_FOR_REAL_TRANSPORT"
 RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK = "TRANSPORT_EXECUTED_MOCK"
+RUNNER_STATUS_TRANSPORT_EXECUTED_REAL = "TRANSPORT_EXECUTED_REAL"
+RUNNER_STATUS_TRANSPORT_NOT_EXECUTED = "TRANSPORT_NOT_EXECUTED"
 RUNNER_STATUS_BLOCKED = "BLOCKED"
+RUNNER_STATUS_BLOCKED_OZON_API_NOT_CONFIGURED = "BLOCKED_OZON_API_NOT_CONFIGURED"
 
 # Allowed read-only endpoint for warehouse list probe
 ALLOWED_ENDPOINT = "/v2/warehouse/list"
@@ -245,11 +248,21 @@ def build_warehouse_list_read_probe_runner(
                 runner_status = RUNNER_STATUS_WAITING_FOR_REAL_TRANSPORT
                 transport_states["requires_user_c9_h_2_authorization"] = True
             else:
-                # Execute mock transport (C9-H.2 preflight)
+                # Execute transport callable
                 try:
                     probe_result = real_transport_callable()
-                    runner_status = RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK
-                    transport_states["actual_ozon_call_made"] = False  # Still mock
+                    # Check if probe_result indicates configuration missing
+                    if probe_result and probe_result.get("probe_status") == "CONFIGURATION_MISSING":
+                        runner_status = RUNNER_STATUS_BLOCKED_OZON_API_NOT_CONFIGURED
+                        transport_states["actual_ozon_call_made"] = False
+                    elif probe_result and probe_result.get("actual_ozon_call_made") is True:
+                        # Real Ozon call was made
+                        runner_status = RUNNER_STATUS_TRANSPORT_EXECUTED_REAL
+                        transport_states["actual_ozon_call_made"] = True
+                    else:
+                        # Mock or transport not executed
+                        runner_status = RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK
+                        transport_states["actual_ozon_call_made"] = False
                 except Exception as e:
                     blocked_reasons.append(f"TRANSPORT_EXECUTION_ERROR: {str(e)}")
                     runner_status = RUNNER_STATUS_BLOCKED
@@ -277,12 +290,18 @@ def build_warehouse_list_read_probe_runner(
     elif runner_status == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK:
         final_decision = "MOCK_TRANSPORT_EXECUTED_SUCCESSFULLY"
         next_step = "REVIEW_PROBE_RESULT_BEFORE_C9_H_2_REAL_EXECUTION"
+    elif runner_status == RUNNER_STATUS_TRANSPORT_EXECUTED_REAL:
+        final_decision = "REAL_TRANSPORT_EXECUTED_SUCCESSFULLY"
+        next_step = "REVIEW_WAREHOUSE_CANDIDATES_BEFORE_ANY_STOCK_WRITE"
+    elif runner_status == RUNNER_STATUS_BLOCKED_OZON_API_NOT_CONFIGURED:
+        final_decision = "BLOCKED_OZON_API_NOT_CONFIGURED"
+        next_step = "CONFIGURE_OZON_API_CLIENT_BEFORE_RETRY"
 
     # Build runner skeleton
     return {
         "version": VERSION,
         "mode": mode,
-        "real_call_allowed": runner_status == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK,
+        "real_call_allowed": runner_status in [RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK, RUNNER_STATUS_TRANSPORT_EXECUTED_REAL],
         "write_call_allowed": False,  # Always False
         "raw_response_persisted": False,
         "credentials_printed": False,
@@ -363,13 +382,12 @@ def is_runner_ready_for_real_call(runner: dict[str, Any]) -> bool:
     """
     Check if runner is ready for real call.
 
-    Note: In C9-H.2 preflight, this checks if mock transport was executed.
-    Real Ozon call requires C9-H.2 full implementation.
+    Note: In C9-H.2.1, this checks if real Ozon call was actually made.
 
     Args:
         runner: Runner dict
 
     Returns:
-        True if mock transport executed successfully
+        True if actual_ozon_call_made=true (real Ozon call executed)
     """
-    return runner.get("runner_status") == RUNNER_STATUS_TRANSPORT_EXECUTED_MOCK
+    return runner.get("runner_status") == RUNNER_STATUS_TRANSPORT_EXECUTED_REAL
