@@ -661,6 +661,35 @@ async def test_extract_summary_with_identity_match():
 
 
 @pytest.mark.asyncio
+async def test_extract_summary_with_identity_match_no_sku():
+    """Test: _extract_summary with identity match but no SKU (acceptable for /v3/product/list)."""
+    transport = OneClickOfferIdRealReadProbeOzonTransport()
+
+    response = {
+        "result": {
+            "items": [
+                {
+                    "product_id": PRODUCT_38_OZON_PRODUCT_ID,
+                    "offer_id": PRODUCT_38_OFFER_ID,
+                    "visibility_details": {"has_price": True},
+                    "stocks": {"coming": 10, "present": 5},
+                    "status": {"state": "active"},
+                }
+            ]
+        }
+    }
+
+    summary = transport._extract_summary(response)
+
+    # Should still match if offer_id and ozon_product_id match
+    assert summary["probe_status"] == "SUCCESS"
+    assert summary["product_found"] is True
+    assert summary["identity_matched"] is True
+    assert summary["offer_id"] == PRODUCT_38_OFFER_ID
+    assert summary["ozon_product_id"] == PRODUCT_38_OZON_PRODUCT_ID
+
+
+@pytest.mark.asyncio
 async def test_extract_summary_with_identity_mismatch():
     """Test: _extract_summary with identity mismatch."""
     transport = OneClickOfferIdRealReadProbeOzonTransport()

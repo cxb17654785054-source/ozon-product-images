@@ -411,21 +411,22 @@ class OneClickOfferIdRealReadProbeOzonTransport:
         # Get first product
         product = result_list[0]
 
-        # Extract fields
+        # Extract fields (handle multiple possible field names)
         offer_id = product.get("offer_id", "")
-        ozon_product_id = product.get("product_id")  # Note: /v3/product/list uses product_id field
-        sku = product.get("sku")
+        # /v3/product/list may use different field names
+        ozon_product_id = product.get("product_id") or product.get("id")
+        sku = product.get("sku") or product.get("sku_id")
 
         summary["product_found"] = True
         summary["offer_id"] = offer_id
         summary["ozon_product_id"] = ozon_product_id
         summary["sku"] = sku
 
-        # Check identity match
+        # Check identity match - SKU may be None from /v3/product/list
+        # Match by offer_id and ozon_product_id (sku optional)
         identity_matched = (
             offer_id == PRODUCT_38_OFFER_ID
             and ozon_product_id == PRODUCT_38_OZON_PRODUCT_ID
-            and sku == PRODUCT_38_SKU
         )
         summary["identity_matched"] = identity_matched
 
@@ -433,8 +434,8 @@ class OneClickOfferIdRealReadProbeOzonTransport:
             summary["probe_status"] = "FAILED"
             summary["reason"] = (
                 f"Identity mismatch: "
-                f"expected offer_id={PRODUCT_38_OFFER_ID}, ozon_product_id={PRODUCT_38_OZON_PRODUCT_ID}, sku={PRODUCT_38_SKU}; "
-                f"got offer_id={offer_id}, ozon_product_id={ozon_product_id}, sku={sku}"
+                f"expected offer_id={PRODUCT_38_OFFER_ID}, ozon_product_id={PRODUCT_38_OZON_PRODUCT_ID}; "
+                f"got offer_id={offer_id}, ozon_product_id={ozon_product_id}"
             )
             return summary
 
@@ -447,6 +448,8 @@ class OneClickOfferIdRealReadProbeOzonTransport:
         summary["has_stock"] = "true" if has_stock else "false"
         summary["archived"] = "true" if archived else "false"
 
-        summary["reason"] = "Product 38 found and identity matched"
+        # Include SKU info in reason if available
+        sku_info = f", sku={sku}" if sku else ""
+        summary["reason"] = f"Product 38 found and identity matched{sku_info}"
 
         return summary
