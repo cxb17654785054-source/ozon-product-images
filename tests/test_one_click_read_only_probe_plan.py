@@ -233,10 +233,15 @@ def test_make_sellable_write_action_blocked():
     assert "MAKE_SELLABLE" in result["blocked_actions"]
 
 
-# === Test 10: allowed_read_methods: only read methods ===
+# === Test 10: allowed_read_methods: read-only effect methods ===
 
-def test_allowed_read_methods_only_get():
-    """Test allowed_read_methods only contains GET/read methods."""
+def test_allowed_read_methods_read_only_effect():
+    """Test allowed_read_methods contains only read-only effect methods.
+
+    Key distinction: HTTP method vs. write effect.
+    Some Ozon "read" APIs use POST (e.g., /v3/product/info/list).
+    These have read_only_effect=True, write_effect=False.
+    """
     result = build_one_click_read_only_probe_plan(
         product_identity_snapshot={
             "product_id": PRODUCT_38_ID,
@@ -247,18 +252,44 @@ def test_allowed_read_methods_only_get():
         },
     )
 
-    assert result["allowed_read_methods"] == list(ALLOWED_READ_METHODS)
+    assert result["allowed_read_methods"] == dict(ALLOWED_READ_METHODS)
 
-    # Verify all are read methods (no POST)
-    for method in result["allowed_read_methods"]:
-        assert method.startswith("/v")
-        assert "import" not in method or "info" in method  # info methods are read-only
+    # Verify all have read_only_effect=True and write_effect=False
+    for endpoint, info in result["allowed_read_methods"].items():
+        assert info["read_only_effect"] is True
+        assert info["write_effect"] is False
+        assert "http_method" in info
+        assert "purpose" in info
+
+
+def test_allowed_read_methods_can_use_post():
+    """Test that allowed_read_methods can include POST methods with read-only effect.
+
+    Ozon Seller API uses POST for some read operations.
+    HTTP method is not the criterion; write effect is.
+    """
+    result = build_one_click_read_only_probe_plan(
+        product_identity_snapshot={
+            "product_id": PRODUCT_38_ID,
+            "offer_id": PRODUCT_38_OFFER_ID,
+        },
+        probe_request={
+            "mode": "read_only_probe",
+        },
+    )
+
+    # /v3/product/info/list uses POST but is read-only effect
+    assert "/v3/product/info/list" in result["allowed_read_methods"]
+    info = result["allowed_read_methods"]["/v3/product/info/list"]
+    assert info["http_method"] == "POST"
+    assert info["read_only_effect"] is True
+    assert info["write_effect"] is False
 
 
 # === Test 11: forbidden_write_methods: must list write APIs ===
 
-def test_forbidden_write_methods_list_post_apis():
-    """Test forbidden_write_methods lists all POST/write APIs."""
+def test_forbidden_write_methods_list_write_apis():
+    """Test forbidden_write_methods lists all write effect APIs."""
     result = build_one_click_read_only_probe_plan(
         product_identity_snapshot={
             "product_id": PRODUCT_38_ID,
@@ -269,7 +300,13 @@ def test_forbidden_write_methods_list_post_apis():
         },
     )
 
-    assert result["forbidden_write_methods"] == list(FORBIDDEN_WRITE_METHODS)
+    assert result["forbidden_write_methods"] == dict(FORBIDDEN_WRITE_METHODS)
+
+    # Verify all have write_effect=True
+    for endpoint, info in result["forbidden_write_methods"].items():
+        assert info["write_effect"] is True
+        assert info["read_only_effect"] is False
+        assert "forbidden_reason" in info
 
     # Verify critical write methods are forbidden
     assert "/v3/product/import" in result["forbidden_write_methods"]

@@ -20,17 +20,17 @@ Probe plan status types:
 - PROBE_PLAN_NOT_AUTHORIZED: Real execution not authorized
 
 Allowed read methods:
-- /v3/product/info/list - Read product info (GET only)
-- /v2/product/info - Read product details (GET only)
-- /v1/product/import/info - Read import task status (GET only)
-- /v4/product/info/limit - Read quota limits (GET only)
+- /v3/product/info/list - Read product info (POST, read-only effect)
+- /v2/product/info - Read product details (POST, read-only effect)
+- /v1/product/import/info - Read import task status (POST, read-only effect)
+- /v4/product/info/limit - Read quota limits (POST, read-only effect)
 
 Forbidden write methods:
-- /v3/product/import - Create/update product (POST)
-- /v2/product/stocks/import - Update stock (POST)
-- /v1/product/import/pictures - Import images (POST)
-- /v2/product/price/update - Update price (POST)
-- /v1/product/publish - Publish product (POST)
+- /v3/product/import - Create/update product (POST, write effect)
+- /v2/product/stocks/import - Update stock (POST, write effect)
+- /v1/product/import/pictures - Import images (POST, write effect)
+- /v2/product/price/update - Update price (POST, write effect)
+- /v1/product/publish - Publish product (POST, write effect)
 
 The plan NEVER calls Ozon API. It only defines the contract.
 """
@@ -53,22 +53,76 @@ PRODUCT_38_OFFER_ID = "PLATFORM-38"
 PRODUCT_38_OZON_PRODUCT_ID = 5178756010
 PRODUCT_38_SKU = 4805980873
 
-# Allowed read methods (GET only)
-ALLOWED_READ_METHODS = (
-    "/v3/product/info/list",
-    "/v2/product/info",
-    "/v1/product/import/info",
-    "/v4/product/info/limit",
-)
+# Allowed read methods (read-only effect, may use POST in Ozon API)
+# Key distinction: HTTP method vs. write effect
+# - Some Ozon "read" APIs use POST (e.g., /v3/product/info/list)
+# - These have read_only_effect=True, write_effect=False
+ALLOWED_READ_METHODS = {
+    "/v3/product/info/list": {
+        "http_method": "POST",
+        "read_only_effect": True,
+        "write_effect": False,
+        "purpose": "get product info by identifiers",
+    },
+    "/v2/product/info": {
+        "http_method": "POST",
+        "read_only_effect": True,
+        "write_effect": False,
+        "purpose": "get product details",
+    },
+    "/v1/product/import/info": {
+        "http_method": "POST",
+        "read_only_effect": True,
+        "write_effect": False,
+        "purpose": "get import task status",
+    },
+    "/v4/product/info/limit": {
+        "http_method": "POST",
+        "read_only_effect": True,
+        "write_effect": False,
+        "purpose": "get product upload/update limits",
+    },
+}
 
-# Forbidden write methods (POST)
-FORBIDDEN_WRITE_METHODS = (
-    "/v3/product/import",
-    "/v2/product/stocks/import",
-    "/v1/product/import/pictures",
-    "/v2/product/price/update",
-    "/v1/product/publish",
-)
+# Forbidden write methods (real write effect)
+# These have write_effect=True and are blocked in read-only probe
+FORBIDDEN_WRITE_METHODS = {
+    "/v3/product/import": {
+        "http_method": "POST",
+        "read_only_effect": False,
+        "write_effect": True,
+        "purpose": "create/update product",
+        "forbidden_reason": "creates or modifies product data",
+    },
+    "/v2/product/stocks/import": {
+        "http_method": "POST",
+        "read_only_effect": False,
+        "write_effect": True,
+        "purpose": "update stock",
+        "forbidden_reason": "modifies inventory",
+    },
+    "/v1/product/import/pictures": {
+        "http_method": "POST",
+        "read_only_effect": False,
+        "write_effect": True,
+        "purpose": "import images",
+        "forbidden_reason": "modifies product images",
+    },
+    "/v2/product/price/update": {
+        "http_method": "POST",
+        "read_only_effect": False,
+        "write_effect": True,
+        "purpose": "update price",
+        "forbidden_reason": "modifies pricing",
+    },
+    "/v1/product/publish": {
+        "http_method": "POST",
+        "read_only_effect": False,
+        "write_effect": True,
+        "purpose": "publish product",
+        "forbidden_reason": "changes product visibility",
+    },
+}
 
 # All write actions are forbidden
 FORBIDDEN_WRITE_ACTIONS = (
@@ -128,8 +182,8 @@ def build_one_click_read_only_probe_plan(
             - credentials_print_allowed: Always False
             - probe_status: Overall probe plan status
             - product_identity: Product identity from input
-            - allowed_read_methods: List of allowed GET methods
-            - forbidden_write_methods: List of forbidden POST methods
+            - allowed_read_methods: Dict of allowed read-only effect methods
+            - forbidden_write_methods: Dict of forbidden write effect methods
             - safety: Safety flags all True
             - final_decision: Overall decision with execution_allowed=False
     """
@@ -145,8 +199,8 @@ def build_one_click_read_only_probe_plan(
             "credentials_print_allowed": False,
             "probe_status": status,
             "product_identity": product_identity_snapshot if product_identity_snapshot else None,
-            "allowed_read_methods": list(ALLOWED_READ_METHODS),
-            "forbidden_write_methods": list(FORBIDDEN_WRITE_METHODS),
+            "allowed_read_methods": dict(ALLOWED_READ_METHODS),
+            "forbidden_write_methods": dict(FORBIDDEN_WRITE_METHODS),
             "requested_actions": probe_request.get("requested_actions", []) if probe_request else [],
             "blocked_actions": probe_request.get("requested_actions", []) if probe_request else [],
             "safety": {
@@ -246,8 +300,8 @@ def build_one_click_read_only_probe_plan(
             "ozon_product_id": ozon_product_id,
             "sku": sku,
         },
-        "allowed_read_methods": list(ALLOWED_READ_METHODS),
-        "forbidden_write_methods": list(FORBIDDEN_WRITE_METHODS),
+        "allowed_read_methods": dict(ALLOWED_READ_METHODS),
+        "forbidden_write_methods": dict(FORBIDDEN_WRITE_METHODS),
         "requested_actions": probe_request.get("requested_actions", []) if probe_request else [],
         "blocked_actions": [],
         "safety": {
