@@ -1,0 +1,30 @@
+{
+  "offer_id": "NEW-PRODUCT-999",
+  "ozon_product_id": 5282758091,
+  "candidates": [
+    {
+      "filename": "candidate-44-pet-hanging-feeder.jpg",
+      "status": "failed",
+      "last_import_status": "OZON_VALIDATION_FAILED",
+      "ozon_error_code": "VALIDATION_ERROR",
+      "ozon_error_message": "VALIDATION ERROR",
+      "final_decision": "NOT_APPLIED",
+      "rank": 1
+    },
+    {
+      "filename": "candidate-45-heated-pet-bowl.jpg",
+      "status": "failed",
+      "last_import_status": "OZON_VALIDATION_FAILED",
+      "ozon_error_code": "VALIDATION_ERROR",
+      "ozon_error_message": "VALIDATION ERROR",
+      "final_decision": "NOT_APPLIED",
+      "rank": 2
+    },
+    {
+      "filename": "candidate-46-system-selected.jpg",
+      "status": "usable",
+      "rank": 3,
+      "confidence": 0.7
+    }
+  ]
+}
