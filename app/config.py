@@ -46,9 +46,9 @@ class Settings(BaseSettings):
     claude_api_key: str = ""
 
     # MiniMax AI API (俄语本地化)
-    minimax_api_url: str = "http://82.157.105.8:37853/v1"
+    minimax_api_url: str = "https://api.minimaxi.com/v1"
     minimax_api_key: str = ""
-    minimax_model: str = "MiniMax-M2.7-highspeed"
+    minimax_model: str = "MiniMax-M3"
 
     # Feishu notification
     feishu_webhook_url: str = ""
@@ -98,6 +98,19 @@ class Settings(BaseSettings):
 
     # Profit defaults
     default_exchange_rate_cny_rub: float = 12.5
+    
+    # Image processing configuration
+    baidu_translation_api_key: str = ""
+    baidu_translation_app_id: str = ""
+    baidu_translation_enabled: bool = False
+    
+    openai_api_key: str = ""
+    openai_image_model: str = "gpt-image-2"
+    openai_image_enabled: bool = False
+    
+    image_translation_enabled: bool = False
+    image_ai_generation_enabled: bool = False
+    image_real_execution: bool = False  # Default: dry-run mode
     default_return_rate: float = 0.05
     default_exchange_loss: float = 0.02
     default_domestic_shipping_cny: float = 3.0
