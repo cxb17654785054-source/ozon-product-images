@@ -104,6 +104,76 @@ def translate_cn_to_ru(text: str) -> str:
 
 
 # ============================================================
+# Tier 1.5: DS AI Translation (高质量翻译)
+# ============================================================
+
+def translate_ds(text: str) -> Optional[str]:
+    """DeepSeek AI翻译（高质量，适合电商文案）
+    
+    优势：
+    - 语境理解强（营销文案）
+    - 翻译自然（比百度API好）
+    - 支持长文本（详情图卖点）
+    
+    Returns:
+        str | None: 翻译结果，失败返回 None 触发兜底
+    """
+    if not text or text in ('默认', ''):
+        return ''
+    
+    s = _get_settings()
+    if not s or not s.ai_api_key:
+        return None
+    
+    try:
+        resp = requests.post(
+            s.ai_api_url.rstrip("/") + "/chat/completions",
+            headers={
+                "Authorization": f"Bearer {s.ai_api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": s.ai_model or "ds-chat",
+                "messages": [
+                    {"role": "system", "content": (
+                        "You are a professional e-commerce translator. "
+                        "Translate Chinese to Russian for product listings on Ozon marketplace. "
+                        "Make the translation natural, appealing, and suitable for Russian customers. "
+                        "Preserve product features and selling points. "
+                        "No explanations, no thinking, just the translation."
+                    )},
+                    {"role": "user", "content": f"Translate: {text}"},
+                ],
+                "temperature": 0.3,  # 较低temperature保证翻译准确性
+                "max_tokens": 1000,
+            },
+            timeout=30,
+        )
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            choices = data.get("choices", [])
+            if choices:
+                content = choices[0].get("message", {}).get("content", "")
+                if content:
+                    # 清理思考过程标签
+                    cleaned = re.sub(
+                        r'༰.*?ր', '', content,
+                        flags=re.DOTALL
+                    ).strip().strip('"\' ')
+                    
+                    if len(cleaned) > 2:
+                        return cleaned
+        
+        logger.warning(f"DS翻译失败: HTTP {resp.status_code}")
+        return None
+        
+    except Exception as e:
+        logger.warning(f"DS翻译失败: {e}")
+        return None
+
+
+# ============================================================
 # Tier 2: Baidu AI Text Translate (大模型文本翻译)
 # ============================================================
 
@@ -247,7 +317,7 @@ def translate_local_ollama(text: str) -> Optional[str]:
 # ============================================================
 
 def translate_sku_to_ru(text: str) -> str:
-    """三层翻译流水线: 字典 → Baidu AI → Ollama → 原文
+    """四层翻译流水线: 字典 → DeepSeek AI → Baidu AI → Ollama → 原文
 
     Args:
         text: 中文文本
@@ -266,19 +336,25 @@ def translate_sku_to_ru(text: str) -> str:
             if dict_result and not re.search(r'[一-龥]', dict_result):
                 return dict_result
 
-    # Tier 1: Baidu AI Text Translate
+    # Tier 1: DS AI Translation（新增，高质量）
+    ds_result = translate_ds(text)
+    if ds_result:
+        logger.info(f"DS AI OK: {text[:30]}... → {ds_result[:40]}")
+        return ds_result
+
+    # Tier 2: Baidu AI Text Translate
     baidu_result = translate_baidu(text)
     if baidu_result:
         logger.info(f"BaiduAI OK: {text[:30]}... → {baidu_result[:40]}")
         return baidu_result
 
-    # Tier 2: Local Ollama
+    # Tier 3: Local Ollama
     ollama_result = translate_local_ollama(text)
     if ollama_result and ollama_result != text:
         logger.info(f"Ollama fallback: {text[:30]}... → {ollama_result[:40]}")
         return ollama_result
 
-    # Tier 3: 返回原文
+    # Tier 4: 返回原文
     logger.info(f"All翻译失败, 保留原文: {text[:30]}")
     return text
 
