@@ -1,25 +1,88 @@
 # -*- coding: utf-8 -*-
 """
-MiniMax AI API 客户端
+通用 AI API 客户端
+支持 MiniMax、DeepSeek 等 OpenAI 兼容 API
 """
 
 import httpx
 import logging
 import re
+import json
+from pathlib import Path
 from typing import Optional, List, Dict, Any
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
 
-logger = logging.getLogger("minimax")
+logger = logging.getLogger("ai_client")
+
+# DeepSeek API 默认配置
+DEEPSEEK_API_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-chat"
+
+# 模块测试配置文件路径
+MODULE_TEST_CONFIG_FILE = Path(__file__).parent.parent.parent / "data" / "module_test_config.json"
+
+
+def _load_module_test_config() -> dict:
+    """从模块测试配置文件加载 AI API Key"""
+    if MODULE_TEST_CONFIG_FILE.exists():
+        try:
+            return json.loads(MODULE_TEST_CONFIG_FILE.read_text(encoding="utf-8"))
+        except:
+            pass
+    return {}
 
 
 class MiniMaxClient:
+    """
+    通用 AI 客户端，支持 MiniMax 和 DS API
+    
+    使用方式:
+    1. 首先检查 module_test_config.json 中的 ai_api_key (优先级最高)
+    2. 其次使用 settings.minimax_* 配置
+    3. 最后尝试环境变量 DEEPSEEK_API_KEY
+    """
     def __init__(self, api_url=None, api_key=None, model=None):
-        self.api_url = api_url or settings.minimax_api_url
-        self.api_key = api_key or settings.minimax_api_key
-        self.model = model or settings.minimax_model
+        # 优先使用模块测试配置文件中的 AI API Key
+        module_config = _load_module_test_config()
+        
+        if api_key is None:
+            # 优先级1: module_test_config.json
+            api_key = module_config.get("ai_api_key")
+            if api_key:
+                api_url = api_url or module_config.get("ai_api_url", DEEPSEEK_API_URL)
+                model = model or module_config.get("ai_model", DEEPSEEK_MODEL)
+                logger.info(f"使用模块测试配置: {api_url}, model={model}")
+        
+        # 优先级2: settings.minimax_*
+        if not api_key:
+            api_url = api_url or settings.minimax_api_url
+            api_key = settings.minimax_api_key
+            model = model or settings.minimax_model
+        
+        # 优先级3: 环境变量
+        if not api_key:
+            import os
+            api_key = os.environ.get("DEEPSEEK_API_KEY", "")
+            if api_key:
+                api_url = DEEPSEEK_API_URL
+                model = DEEPSEEK_MODEL
+        
+        self.api_url = api_url or DEEPSEEK_API_URL
+        self.api_key = api_key or ""
+        self.model = model or DEEPSEEK_MODEL
         self.timeout = 120.0
+        
+        # 检测是否使用 DeepSeek
+        self.is_ds = "ds" in self.api_url.lower()
+        
+        if not self.api_key:
+            logger.warning("AI API Key 未配置，内容生成将失败")
+        elif self.is_ds:
+            logger.info(f"AI 客户端: DeepSeek, model={self.model}")
+        else:
+            logger.info(f"AI 客户端: {self.api_url}, model={self.model}")
 
     def _strip_think_blocks(self, content):
         """剥离 MiniMax 的思考块"""

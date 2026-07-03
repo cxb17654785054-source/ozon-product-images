@@ -354,3 +354,408 @@ def _extract_safe_attribute_values(ozon_attrs: dict) -> list[str]:
                     if clean and len(clean) >= 3:
                         values.append(clean)
     return values
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 图片导入预检模块 (Image Import Preflight)
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Ozon 图片要求常量
+OZON_MIN_IMAGE_SIZE = 500        # 最小边长
+OZON_RECOMMENDED_SIZE = 1000     # 推荐边长
+OZON_MIN_ASPECT_RATIO = 0.5      # 最小宽高比
+OZON_MAX_ASPECT_RATIO = 2.0      # 最大宽高比
+OZON_SUPPORTED_ASPECT_RATIOS = [  # 推荐宽高比
+    (1, 1),     # 正方形
+    (3, 4),     # 竖版
+    (4, 3),     # 横版
+    (2, 3),     # 竖版 2:3
+]
+
+
+@dataclass
+class ImageImportComplianceReport:
+    """图片导入合规报告."""
+    url: str
+    is_compliant: bool = False
+    blockers: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    
+    # 图片元数据
+    width: int | None = None
+    height: int | None = None
+    aspect_ratio: float | None = None
+    format: str | None = None
+    file_size: int | None = None
+    
+    # 合规检查结果
+    size_ok: bool = False
+    aspect_ratio_ok: bool = False
+    cjk_text_detected: bool = False
+    watermark_detected: bool = False
+    blur_detected: bool = False
+    white_bg_detected: bool = False
+    platform_logo_detected: bool = False
+    
+    # 自动修复
+    auto_fix_available: list[str] = field(default_factory=list)
+    
+    # 质量评分
+    quality_score: float = 0.0  # 0-100
+    
+    def to_dict(self) -> dict:
+        return {
+            "url": self.url,
+            "is_compliant": self.is_compliant,
+            "blockers": self.blockers,
+            "warnings": self.warnings,
+            "width": self.width,
+            "height": self.height,
+            "aspect_ratio": self.aspect_ratio,
+            "format": self.format,
+            "file_size": self.file_size,
+            "size_ok": self.size_ok,
+            "aspect_ratio_ok": self.aspect_ratio_ok,
+            "cjk_text_detected": self.cjk_text_detected,
+            "watermark_detected": self.watermark_detected,
+            "blur_detected": self.blur_detected,
+            "white_bg_detected": self.white_bg_detected,
+            "platform_logo_detected": self.platform_logo_detected,
+            "auto_fix_available": self.auto_fix_available,
+            "quality_score": self.quality_score,
+        }
+
+
+def audit_image_for_ozon_import(
+    image_url: str,
+    download_image: bool = False,
+    check_content: bool = False,
+) -> ImageImportComplianceReport:
+    """
+    预检图片是否适合 Ozon 导入.
+    
+    Args:
+        image_url: 图片URL
+        download_image: 是否下载图片进行深度检查
+        check_content: 是否进行内容检查（OCR等）
+    
+    Returns:
+        ImageImportComplianceReport
+    """
+    report = ImageImportComplianceReport(url=image_url)
+    
+    # 1. URL 基础检查
+    if not image_url:
+        report.blockers.append("图片URL为空")
+        return report
+    
+    # 2. URL 协议检查
+    if not image_url.startswith(("http://", "https://")):
+        report.blockers.append(f"无效的URL协议: {image_url[:30]}")
+        return report
+    
+    # 3. URL 中的平台标识检查
+    if PLATFORM_LOGO_RE.search(image_url):
+        report.platform_logo_detected = True
+        report.warnings.append("URL中包含平台标识，建议使用公开托管的图片")
+    
+    # 4. 如果需要下载图片进行深度检查
+    if download_image:
+        try:
+            _audit_downloaded_image(image_url, report, check_content)
+        except Exception as e:
+            report.warnings.append(f"图片下载/检查失败: {str(e)[:50]}")
+    
+    # 5. 计算质量评分
+    report.quality_score = _calculate_image_quality_score(report)
+    
+    # 6. 判断是否合规
+    report.is_compliant = len(report.blockers) == 0
+    
+    return report
+
+
+def _audit_downloaded_image(
+    image_url: str,
+    report: ImageImportComplianceReport,
+    check_content: bool = False,
+) -> None:
+    """下载并检查图片."""
+    import tempfile
+    import urllib.request
+    
+    try:
+        from PIL import Image
+        import io
+    except ImportError:
+        report.warnings.append("PIL未安装，跳过图片尺寸检查")
+        return
+    
+    try:
+        # 下载图片
+        with urllib.request.urlopen(image_url, timeout=10) as response:
+            data = response.read()
+            report.file_size = len(data)
+            
+            # 检查文件大小（Ozon 最大 10MB）
+            if report.file_size > 10 * 1024 * 1024:
+                report.blockers.append(f"图片文件过大: {report.file_size / 1024 / 1024:.1f}MB > 10MB")
+            
+            # 打开图片
+            img = Image.open(io.BytesIO(data))
+            report.width, report.height = img.size
+            report.format = img.format
+            
+            # 检查尺寸
+            min_dimension = min(report.width, report.height)
+            if min_dimension < OZON_MIN_IMAGE_SIZE:
+                report.blockers.append(
+                    f"图片尺寸不足: {report.width}x{report.height}, "
+                    f"最小边长应 ≥ {OZON_MIN_IMAGE_SIZE}px"
+                )
+                report.auto_fix_available.append("resize_image")
+            elif min_dimension < OZON_RECOMMENDED_SIZE:
+                report.warnings.append(
+                    f"图片尺寸建议提升: {report.width}x{report.height}, "
+                    f"推荐边长 ≥ {OZON_RECOMMENDED_SIZE}px"
+                )
+            else:
+                report.size_ok = True
+            
+            # 检查宽高比
+            report.aspect_ratio = report.width / report.height
+            if not (OZON_MIN_ASPECT_RATIO <= report.aspect_ratio <= OZON_MAX_ASPECT_RATIO):
+                report.blockers.append(
+                    f"宽高比不在推荐范围: {report.aspect_ratio:.2f}, "
+                    f"推荐 {OZON_MIN_ASPECT_RATIO}-{OZON_MAX_ASPECT_RATIO}"
+                )
+            else:
+                report.aspect_ratio_ok = True
+            
+            # 检查图片格式
+            if report.format and report.format.upper() not in ("JPEG", "JPG", "PNG", "WEBP"):
+                report.warnings.append(f"图片格式非推荐: {report.format}, 推荐JPEG/PNG/WEBP")
+            
+            # 检查模糊度（拉普拉斯方差）
+            if _check_image_blur(img):
+                report.blur_detected = True
+                report.warnings.append("图片可能模糊，建议使用更清晰的图片")
+            
+            # 检查白底（简化版）
+            if _check_white_background(img):
+                report.white_bg_detected = True
+                report.warnings.append("图片可能为纯白背景，Ozon推荐场景图或非纯白背景")
+            
+            # 内容检查（OCR检测中文）
+            if check_content:
+                try:
+                    cjk_result = _detect_cjk_in_image(img)
+                    if cjk_result["has_cjk"]:
+                        report.cjk_text_detected = True
+                        report.blockers.append(
+                            f"图片中检测到中文文字: {cjk_result['text_preview']}"
+                        )
+                        report.auto_fix_available.append("translate_and_inpaint")
+                except Exception as e:
+                    report.warnings.append(f"OCR检查失败: {str(e)[:30]}")
+    
+    except urllib.error.URLError as e:
+        report.blockers.append(f"图片URL无法访问: {str(e)[:50]}")
+    except Exception as e:
+        report.blockers.append(f"图片处理失败: {str(e)[:50]}")
+
+
+def _check_image_blur(img: "Image.Image") -> bool:
+    """检查图片是否模糊（拉普拉斯方差法）."""
+    try:
+        import numpy as np
+        import cv2
+        
+        # 转换为灰度图
+        gray = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2GRAY)
+        
+        # 计算拉普拉斯方差
+        laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+        
+        # 阈值：低于100认为模糊
+        return laplacian_var < 100
+    except ImportError:
+        return False
+    except Exception:
+        return False
+
+
+def _check_white_background(img: "Image.Image") -> bool:
+    """检查图片是否为纯白背景."""
+    try:
+        import numpy as np
+        
+        # 转换为numpy数组
+        arr = np.array(img)
+        
+        # 检查边缘像素是否大部分为白色
+        if len(arr.shape) == 3:
+            # 彩色图
+            edges = np.concatenate([
+                arr[0, :, :],      # 上边
+                arr[-1, :, :],     # 下边
+                arr[:, 0, :],      # 左边
+                arr[:, -1, :],     # 右边
+            ])
+            # 白色阈值 (240-255)
+            white_pixels = np.sum(np.all(edges >= 240, axis=1)) if len(edges.shape) == 2 else 0
+            total_pixels = edges.shape[0]
+            white_ratio = white_pixels / total_pixels if total_pixels > 0 else 0
+            
+            return white_ratio > 0.9  # 90%以上边缘为白色
+        return False
+    except Exception:
+        return False
+
+
+def _detect_cjk_in_image(img: "Image.Image") -> dict:
+    """检测图片中的中文文字."""
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+        
+        ocr = RapidOCR()
+        result, _ = ocr(np.array(img))
+        
+        if result:
+            texts = [item[1] for item in result]
+            full_text = " ".join(texts)
+            has_cjk = bool(CJK_RE.search(full_text))
+            
+            return {
+                "has_cjk": has_cjk,
+                "text_count": len(texts),
+                "text_preview": full_text[:50] if full_text else "",
+                "texts": texts[:5],  # 只返回前5个
+            }
+        return {"has_cjk": False, "text_count": 0, "text_preview": "", "texts": []}
+    except ImportError:
+        return {"has_cjk": False, "text_count": 0, "text_preview": "OCR未安装", "texts": []}
+    except Exception as e:
+        return {"has_cjk": False, "text_count": 0, "text_preview": str(e)[:30], "texts": []}
+
+
+def _calculate_image_quality_score(report: ImageImportComplianceReport) -> float:
+    """计算图片质量评分（0-100）."""
+    score = 0.0
+    
+    # 基础URL检查（20分）
+    if report.url and report.url.startswith(("http://", "https://")):
+        score += 20
+    
+    # 尺寸检查（30分）
+    if report.size_ok:
+        score += 30
+    elif report.width and report.height:
+        min_dim = min(report.width, report.height)
+        if min_dim >= 300:
+            score += 15  # 部分分数
+    
+    # 宽高比检查（20分）
+    if report.aspect_ratio_ok:
+        score += 20
+    
+    # 无阻断项（30分）
+    if not report.blockers:
+        score += 30
+    elif len(report.blockers) == 1:
+        score += 15
+    
+    # 扣分项
+    if report.cjk_text_detected:
+        score -= 20
+    if report.blur_detected:
+        score -= 10
+    if report.watermark_detected:
+        score -= 10
+    if report.white_bg_detected:
+        score -= 5
+    
+    return max(0, min(100, score))
+
+
+def audit_images_for_ozon_import(
+    image_urls: list[str],
+    download_images: bool = False,
+    check_content: bool = False,
+) -> dict:
+    """
+    批量检查多个图片的合规性.
+    
+    Args:
+        image_urls: 图片URL列表
+        download_images: 是否下载图片进行深度检查
+        check_content: 是否进行内容检查
+    
+    Returns:
+        dict with:
+            - all_compliant: bool
+            - reports: List[ImageImportComplianceReport]
+            - summary: 统计信息
+            - compliant_urls: 通过的URL列表
+            - blocked_urls: 被阻断的URL列表
+    """
+    reports = []
+    compliant_urls = []
+    blocked_urls = []
+    
+    for url in image_urls:
+        report = audit_image_for_ozon_import(
+            url,
+            download_image=download_images,
+            check_content=check_content,
+        )
+        reports.append(report)
+        
+        if report.is_compliant:
+            compliant_urls.append(url)
+        else:
+            blocked_urls.append(url)
+    
+    # 统计信息
+    summary = {
+        "total": len(image_urls),
+        "compliant": len(compliant_urls),
+        "blocked": len(blocked_urls),
+        "compliance_rate": len(compliant_urls) / len(image_urls) * 100 if image_urls else 0,
+        "avg_quality_score": sum(r.quality_score for r in reports) / len(reports) if reports else 0,
+        "common_blockers": _get_common_blockers(reports),
+        "auto_fix_available": _get_auto_fix_options(reports),
+    }
+    
+    return {
+        "all_compliant": len(blocked_urls) == 0,
+        "reports": [r.to_dict() for r in reports],
+        "summary": summary,
+        "compliant_urls": compliant_urls,
+        "blocked_urls": blocked_urls,
+    }
+
+
+def _get_common_blockers(reports: list[ImageImportComplianceReport]) -> list[dict]:
+    """获取常见阻断原因."""
+    blocker_counts: dict[str, int] = {}
+    
+    for report in reports:
+        for blocker in report.blockers:
+            # 简化阻断原因
+            key = blocker.split(":")[0] if ":" in blocker else blocker
+            blocker_counts[key] = blocker_counts.get(key, 0) + 1
+    
+    return [
+        {"blocker": k, "count": v}
+        for k, v in sorted(blocker_counts.items(), key=lambda x: x[1], reverse=True)
+        [:5]  # 只返回前5个
+    ]
+
+
+def _get_auto_fix_options(reports: list[ImageImportComplianceReport]) -> list[str]:
+    """获取可用的自动修复选项."""
+    all_fixes = set()
+    for report in reports:
+        all_fixes.update(report.auto_fix_available)
+    return list(all_fixes)

@@ -9,12 +9,18 @@ from typing import Any
 # Version constants
 DETAIL_IMAGE_OCR_QUEUE_PREVIEW_VERSION = "detail_image_ocr_queue_v1_preview"
 LOCAL_OCR_EXECUTION_PLAN_VERSION = "local_ocr_execution_plan_v1"
+LOCAL_OCR_RESULT_EVIDENCE_VERSION = "local_ocr_result_evidence_v1"
 SOURCE_MANIFEST_VERSION = "image_asset_manifest_v1"
 
 # Status constants for queue items
 STATUS_QUEUED_FOR_OCR_PREVIEW = "QUEUED_FOR_OCR_PREVIEW"
 STATUS_PLANNED_ONLY = "PLANNED_ONLY"
 PLANNED_OPERATION_LOCAL_OCR = "LOCAL_OCR_TEXT_EXTRACTION"
+
+# Status constants for OCR result evidence
+STATUS_OCR_COMPLETED = "OCR_COMPLETED"
+STATUS_OCR_FAILED = "OCR_FAILED"
+STATUS_OCR_BLOCKED = "OCR_BLOCKED"
 
 # Import from collection_image_evidence for status constants
 from app.services.collection_image_evidence import (
@@ -425,4 +431,307 @@ def _plan_error_result(product_id: int, error: str) -> dict[str, Any]:
             "total_items": 0,
             "error": error,
         },
+    }
+
+
+# =============================================================================
+# local_ocr_result_evidence_v1 — 本地 OCR 结果证据
+# =============================================================================
+
+
+def execute_local_ocr_from_plan(
+    plan: dict[str, Any],
+    *,
+    execution_allowed: bool = False,
+) -> dict[str, Any]:
+    """
+    Execute local OCR from local_ocr_execution_plan_v1.
+
+    This function:
+    - Accepts only local_ocr_execution_plan_v1 as input
+    - Returns blocked status when execution_allowed=False (default)
+    - Only executes OCR when execution_allowed=True
+    - Never calls AI / vision / external API / Ozon
+    - Never writes to DB
+    - Captures OCR result with source evidence (url, local_path, sha256, order)
+    - Handles single image OCR failure gracefully (does not crash entire process)
+
+    Args:
+        plan: local_ocr_execution_plan_v1 dict
+        execution_allowed: Must be explicitly True to execute OCR (default False)
+
+    Returns:
+        local_ocr_result_evidence_v1 dict
+    """
+    # Validate plan version
+    source_version = plan.get("version", "")
+    if source_version != LOCAL_OCR_EXECUTION_PLAN_VERSION:
+        return _ocr_result_error(
+            product_id=plan.get("product_id", 0),
+            error=f"invalid plan version: expected {LOCAL_OCR_EXECUTION_PLAN_VERSION}, got {source_version}",
+        )
+
+    product_id = plan.get("product_id", 0)
+    planned_items = plan.get("planned_items") or []
+    excluded_items = plan.get("excluded_items") or []
+
+    # Rule 1: Default execution_allowed=False returns blocked
+    if not execution_allowed:
+        return {
+            "version": LOCAL_OCR_RESULT_EVIDENCE_VERSION,
+            "source_plan_version": LOCAL_OCR_EXECUTION_PLAN_VERSION,
+            "product_id": product_id,
+            "execution_allowed": False,
+            "ocr_executed": False,
+            "ocr_engine": {
+                "name": OCR_ENGINE_NAME,
+                "provider_type": OCR_ENGINE_TYPE,
+            },
+            "results": [],
+            "excluded_items": _carry_excluded_items(excluded_items),
+            "summary": {
+                "planned_count": len(planned_items),
+                "processed_count": 0,
+                "completed_count": 0,
+                "failed_count": 0,
+                "total_text_blocks": 0,
+                "total_cjk_text_blocks": 0,
+            },
+            "ai_allowed": False,
+            "vision_allowed": False,
+            "external_api_allowed": False,
+            "ozon_api_allowed": False,
+        }
+
+    # Rule 2: execution_allowed=True - execute OCR on planned_items only
+    results: list[dict[str, Any]] = []
+    completed_count = 0
+    failed_count = 0
+    total_text_blocks = 0
+    total_cjk_text_blocks = 0
+
+    for item in planned_items:
+        if not isinstance(item, dict):
+            continue
+
+        result = _execute_single_local_ocr(item)
+        results.append(result)
+
+        if result["status"] == STATUS_OCR_COMPLETED:
+            completed_count += 1
+            total_text_blocks += result.get("text_block_count", 0)
+            total_cjk_text_blocks += result.get("cjk_text_block_count", 0)
+        elif result["status"] == STATUS_OCR_FAILED:
+            failed_count += 1
+
+    return {
+        "version": LOCAL_OCR_RESULT_EVIDENCE_VERSION,
+        "source_plan_version": LOCAL_OCR_EXECUTION_PLAN_VERSION,
+        "product_id": product_id,
+        "execution_allowed": True,
+        "ocr_executed": True,
+        "ocr_engine": {
+            "name": OCR_ENGINE_NAME,
+            "provider_type": OCR_ENGINE_TYPE,
+        },
+        "results": results,
+        "excluded_items": _carry_excluded_items(excluded_items),
+        "summary": {
+            "planned_count": len(planned_items),
+            "processed_count": len(results),
+            "completed_count": completed_count,
+            "failed_count": failed_count,
+            "total_text_blocks": total_text_blocks,
+            "total_cjk_text_blocks": total_cjk_text_blocks,
+        },
+        "ai_allowed": False,
+        "vision_allowed": False,
+        "external_api_allowed": False,
+        "ozon_api_allowed": False,
+    }
+
+
+def _execute_single_local_ocr(item: dict[str, Any]) -> dict[str, Any]:
+    """
+    Execute local OCR on a single image item.
+
+    This function reads the image file and runs RapidOCR.
+    Returns OCR result with source evidence.
+    Does NOT call AI / external API / Ozon.
+    """
+    source_group = str(item.get("source_group") or "")
+    source_order = int(item.get("source_order") or 0)
+    source_url = str(item.get("source_url") or "")
+    local_path = str(item.get("local_path") or "")
+    sha256 = str(item.get("sha256") or "")
+
+    result_base = {
+        "source_group": source_group,
+        "source_order": source_order,
+        "source_url": source_url,
+        "local_path": local_path,
+        "sha256": sha256,
+    }
+
+    if not local_path:
+        return {
+            **result_base,
+            "status": STATUS_OCR_FAILED,
+            "text_blocks": [],
+            "text_block_count": 0,
+            "cjk_text_block_count": 0,
+            "error": "missing local_path",
+        }
+
+    path = Path(local_path)
+    if not path.exists():
+        return {
+            **result_base,
+            "status": STATUS_OCR_FAILED,
+            "text_blocks": [],
+            "text_block_count": 0,
+            "cjk_text_block_count": 0,
+            "error": "local file not found",
+        }
+
+    try:
+        ocr_result = _run_rapidocr(path)
+
+        text_blocks = []
+        cjk_count = 0
+        for block in ocr_result:
+            text = block.get("text", "")
+            confidence = block.get("confidence", 0.0)
+            bbox = block.get("bbox", [])
+            contains_cjk = _contains_cjk(text)
+
+            if contains_cjk:
+                cjk_count += 1
+
+            text_blocks.append({
+                "text": text,
+                "confidence": round(confidence, 4),
+                "bbox": bbox,
+                "contains_cjk": contains_cjk,
+            })
+
+        return {
+            **result_base,
+            "status": STATUS_OCR_COMPLETED,
+            "text_blocks": text_blocks,
+            "text_block_count": len(text_blocks),
+            "cjk_text_block_count": cjk_count,
+            "error": None,
+        }
+
+    except Exception as e:
+        return {
+            **result_base,
+            "status": STATUS_OCR_FAILED,
+            "text_blocks": [],
+            "text_block_count": 0,
+            "cjk_text_block_count": 0,
+            "error": str(e),
+        }
+
+
+def _run_rapidocr(image_path: Path) -> list[dict[str, Any]]:
+    """
+    Run RapidOCR on an image file.
+
+    Returns list of text blocks with text, confidence, and bbox.
+    This is the ONLY place that initializes RapidOCR.
+    """
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+
+        ocr = RapidOCR()
+        result, _ = ocr(str(image_path))
+
+        if result is None:
+            return []
+
+        blocks = []
+        for item in result:
+            # RapidOCR returns: [bbox, text, confidence]
+            bbox = item[0].tolist() if hasattr(item[0], "tolist") else list(item[0])
+            text = str(item[1])
+            confidence = float(item[2])
+
+            blocks.append({
+                "text": text,
+                "confidence": confidence,
+                "bbox": bbox,
+            })
+
+        return blocks
+
+    except ImportError:
+        raise RuntimeError("RapidOCR not installed. Install with: pip install rapidocr-onnxruntime")
+
+
+def _contains_cjk(text: str) -> bool:
+    """Check if text contains CJK characters (Chinese/Japanese/Korean)."""
+    for char in text:
+        code = ord(char)
+        # CJK Unified Ideographs
+        if 0x4E00 <= code <= 0x9FFF:
+            return True
+        # CJK Unified Ideographs Extension A
+        if 0x3400 <= code <= 0x4DBF:
+            return True
+        # CJK Unified Ideographs Extension B-F
+        if 0x20000 <= code <= 0x2CEAF:
+            return True
+        # Japanese Hiragana and Katakana
+        if 0x3040 <= code <= 0x30FF:
+            return True
+        # Korean Hangul
+        if 0xAC00 <= code <= 0xD7AF:
+            return True
+    return False
+
+
+def _carry_excluded_items(excluded_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Carry excluded items forward without modification."""
+    result = []
+    for item in excluded_items:
+        if isinstance(item, dict):
+            result.append({
+                "source_group": str(item.get("source_group") or ""),
+                "source_order": int(item.get("source_order") or 0),
+                "source_url": str(item.get("source_url") or ""),
+                "status": str(item.get("status") or ""),
+                "exclusion_reason": str(item.get("exclusion_reason") or ""),
+            })
+    return result
+
+
+def _ocr_result_error(product_id: int, error: str) -> dict[str, Any]:
+    """Return error result for invalid input."""
+    return {
+        "version": LOCAL_OCR_RESULT_EVIDENCE_VERSION,
+        "source_plan_version": LOCAL_OCR_EXECUTION_PLAN_VERSION,
+        "product_id": product_id,
+        "execution_allowed": False,
+        "ocr_executed": False,
+        "ocr_engine": {
+            "name": OCR_ENGINE_NAME,
+            "provider_type": OCR_ENGINE_TYPE,
+        },
+        "results": [],
+        "excluded_items": [],
+        "summary": {
+            "planned_count": 0,
+            "processed_count": 0,
+            "completed_count": 0,
+            "failed_count": 0,
+            "total_text_blocks": 0,
+            "total_cjk_text_blocks": 0,
+            "error": error,
+        },
+        "ai_allowed": False,
+        "vision_allowed": False,
+        "external_api_allowed": False,
+        "ozon_api_allowed": False,
     }

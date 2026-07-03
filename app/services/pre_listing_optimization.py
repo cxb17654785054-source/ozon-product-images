@@ -74,7 +74,7 @@ METADATA_ATTRIBUTE_GROUP_MARKERS = {
 CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
 CJK_RE = re.compile(r"[\u3400-\u9FFF]")
 CONTACT_RE = re.compile(r"(@|phone|tel|whatsapp|telegram|wechat|email|e-mail|contact)", re.IGNORECASE)
-PROMO_RE = re.compile(r"(sale|discount|promo|promotion|скидк|акци|цен[аы]|распродаж|%|руб)", re.IGNORECASE)
+PROMO_RE = re.compile(r"(sale|discount|promo|promotion|скидк|акци[яи]|цен[аы]|распродаж|%|руб)", re.IGNORECASE)
 OVERSELL_RE = re.compile(r"(best|top|bestseller|number\s*1|лучший|самый|хит|гарант)", re.IGNORECASE)
 
 
@@ -351,7 +351,67 @@ def _extract_attrs(product: CollectedProduct) -> tuple[dict, list[int], int | No
     except (TypeError, ValueError):
         type_id = None
 
+    # Auto-match type_id if missing using RussianCategoryIndex
+    if not type_id and product.ozon_category_id:
+        type_id = _auto_match_type_id(product)
+
     return attrs, required_ids, type_id
+
+
+def _auto_match_type_id(product: CollectedProduct) -> int | None:
+    """Auto-match type_id using RussianCategoryIndex when missing.
+
+    This ensures products without explicit type_id get automatically matched
+    based on product name, description, and Russian title.
+    """
+    try:
+        from app.services.russian_category_index import RussianCategoryIndex
+
+        index = RussianCategoryIndex()
+        index.build_index()
+
+        # Build search keywords from product data
+        keywords = []
+
+        # Use Russian title if available
+        if product.title_ru_seo:
+            keywords.append(product.title_ru_seo)
+
+        # Use original title
+        if product.title:
+            keywords.append(product.title)
+
+        # Use category name hints
+        if product.category_name:
+            keywords.append(product.category_name)
+
+        if not keywords:
+            return None
+
+        # Search for matching types
+        matches = index.search_by_keywords(keywords)
+
+        if matches:
+            # Prefer the shortest type_name (more generic)
+            matches.sort(key=lambda x: len(x.type_name))
+            best_match = matches[0]
+
+            # Store the matched type info for reference
+            import logging
+            logger = logging.getLogger("services.pre_listing_optimization")
+            logger.info(
+                f"Auto-matched type_id={best_match.type_id} ({best_match.type_name}) "
+                f"for product {product.offer_id or product.id} from keywords: {keywords[:2]}"
+            )
+
+            return best_match.type_id
+
+    except Exception as e:
+        import logging
+        logger = logging.getLogger("services.pre_listing_optimization")
+        logger.warning(f"Failed to auto-match type_id: {e}")
+
+    return None
 
 
 def _load_category_metadata(product: CollectedProduct, type_id: int | None) -> dict | None:

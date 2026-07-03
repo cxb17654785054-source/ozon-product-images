@@ -41,7 +41,7 @@ class AITranslationAdapter:
     # 支持的AI提供商
     PROVIDERS = {
         "ds": {
-            "api_url": "https://api.deepseek.com/v1/chat/completions",
+            "api_url": "https://api.deepseek.com/v1/chat/completions",  # 正确URL
             "model": "deepseek-chat",
             "supports_long_text": True
         },

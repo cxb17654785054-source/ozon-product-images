@@ -310,7 +310,8 @@ class OzonAPIClient:
         if not self.is_configured():
             return {"error": "Ozon API not configured"}
 
-        url = f"{self.base_url}/{endpoint}"
+        # Handle leading/trailing slashes to avoid double slashes in URL
+        url = f"{self.base_url.rstrip('/')}/{endpoint.lstrip('/')}"
 
         # Distinguish retryable vs non-retryable errors
         for attempt in range(retries):

@@ -23,7 +23,7 @@ from app.services.pre_listing_optimization import (
 from app.services.pipeline_validator import _load_valid_vision_report
 
 
-SCORE_VERSION = "2.5.0"
+SCORE_VERSION = "3.0.0-ozon-official"
 TARGET_SCORE = 90
 NO_BRAND_VALUE_RU = "Нет бренда"
 OZON_BRAND_ATTRIBUTE_ID = 85
@@ -161,38 +161,68 @@ def _extract_attributes(product: CollectedProduct) -> tuple[dict, list[int], int
     return attrs, parsed_required, type_id
 
 
+def _category_resolver_payload(
+    product: CollectedProduct,
+    category_id: int | None,
+    type_id: int | None,
+) -> dict:
+    attributes, _, _ = _extract_attributes(product)
+    description_parts = [
+        product.rich_description or "",
+        product.description or "",
+        product.category or "",
+        product.keyword_ru or "",
+    ]
+    return {
+        "name": product.name or "",
+        "title": product.title_ru_seo or product.keyword_ru or "",
+        "description": " ".join(part for part in description_parts if part),
+        "attributes": attributes,
+        "facts": {
+            "source_category": product.category,
+            "keyword_ru": product.keyword_ru,
+            "supplier": product.supplier,
+        },
+        "description_category_id": category_id,
+        "type_id": type_id,
+    }
+
+
+def _recommended_category_type_pair(resolver_result: dict) -> tuple[int, int] | None:
+    if not isinstance(resolver_result, dict) or resolver_result.get("selection_status") != "recommended":
+        return None
+    candidate = resolver_result.get("recommended_candidate")
+    if not isinstance(candidate, dict) or candidate.get("pair_safe_for_import") is not True:
+        return None
+    try:
+        category_id = int(candidate.get("description_category_id"))
+        type_id = int(candidate.get("type_id"))
+    except (TypeError, ValueError):
+        return None
+    return category_id, type_id
+
+
 def _resolve_listing_category_type(product: CollectedProduct, type_id: int | None) -> tuple[int | None, int | None]:
     category_id = product.ozon_category_id
-    if not category_id or not type_id:
-        return category_id, type_id
+    if category_id and type_id:
+        validation = validate_category_type_pair(category_id, type_id)
+        if (
+            validation.get("valid")
+            and validation.get("verified")
+            and validation.get("pair_safe_for_import") is True
+        ):
+            return category_id, type_id
 
-    validation = validate_category_type_pair(category_id, type_id)
-    if validation.get("valid") and validation.get("verified"):
-        return category_id, type_id
-    if validation.get("error_code") != "category_type_pair_rejected_by_ozon_import":
-        return category_id, type_id
+    from app.services import ozon_category_type_resolver
 
-    from app.services.ozon_category_matcher import OzonCategoryMatcher
-
-    matcher = OzonCategoryMatcher()
-    candidates = matcher.match_by_keywords(
-        name_cn=product.name or "",
-        name_ru=product.title_ru_seo or product.keyword_ru or "",
-        description=" ".join(
-            item
-            for item in [
-                product.rich_description or "",
-                product.description or "",
-                product.category or "",
-            ]
-            if item
-        ),
+    resolved_pair = _recommended_category_type_pair(
+        ozon_category_type_resolver.resolve_category_type(
+            _category_resolver_payload(product, category_id, type_id)
+        )
     )
-    candidates = matcher.check_confusable(candidates, f"{product.name or ''} {product.category or ''}", product.keyword_ru or "")
-    candidates = matcher.filter_invalid_category_type_pairs(candidates)
-    if candidates:
-        best = candidates[0]
-        return best.category_id, best.type_id
+    if resolved_pair:
+        return resolved_pair
+
     return category_id, type_id
 
 
@@ -990,97 +1020,165 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         return points
 
     score = 0
-    # Category/Type check (max 15) - must be verified against Ozon description-category tree.
-    category_type_validation = {
-        "valid": False,
-        "verified": False,
-        "error_code": "category_type_pair_missing",
-    }
+
+    # =========================================================================
+    # Ozon 官方内容评分标准 (满分 100 分)
+    # 参考: https://global-help.ozon.com/en/products/selling/pdp/content-rating
+    # =========================================================================
+    #
+    # 评分等级:
+    #   - 低 (0-39分): 信息不完整
+    #   - 标准 (40-79分): 基本信息已填写
+    #   - 高 (80-100分): 信息完善
+    #
+    # 评分组成:
+    #   - 媒体 (最高 45 分): 图片数量 + 视频
+    #   - 特性 (最高 30 分): 属性填充率
+    #   - 描述 (最高 25 分): 描述字符数 + Rich Content
+    # =========================================================================
+
+    # -------------------------------------------------------------------------
+    # 1. 媒体评分 (最高 45 分) - Ozon 官方标准
+    # -------------------------------------------------------------------------
+    # 评分规则:
+    #   - 8张图片 + 1个视频 = 45 分
+    #   - 仅 8 张以上图片 = 27 分
+    #   - 5-7 张图片 = 22.5 分
+    #   - 仅 1 个视频 = 18 分
+    #   - 3-4 张图片 = 13.5 分
+    #   - 1-2 张图片 = 4.5 分
+    #   - 无图片或视频 = 0 分
+    # -------------------------------------------------------------------------
+    has_video = bool(payload.get("video") or payload.get("videos"))
+    image_count = len(images)
+
+    if image_count >= 8 and has_video:
+        media_score = 45
+        media_status = "PASS"
+        media_detail = f"媒体评分满分: {image_count} 张图片 + 1 个视频"
+    elif image_count >= 8:
+        media_score = 27
+        media_status = "WARN"
+        media_detail = f"图片达标但缺少视频: {image_count} 张图片，建议添加视频以达到 45 分"
+    elif image_count >= 5:
+        media_score = 22.5
+        media_status = "WARN"
+        media_detail = f"图片数量中等: {image_count} 张图片，建议补充到 8 张以上并添加视频"
+    elif has_video and image_count == 0:
+        media_score = 18
+        media_status = "WARN"
+        media_detail = "仅有视频无图片，建议补充图片以达到更高分数"
+    elif image_count >= 3:
+        media_score = 13.5
+        media_status = "WARN"
+        media_detail = f"图片数量较少: {image_count} 张图片，建议补充到 8 张以上并添加视频"
+    elif image_count >= 1:
+        media_score = 4.5
+        media_status = "FAIL"
+        media_detail = f"图片严重不足: 仅 {image_count} 张图片，需要至少 5 张图片"
+    else:
+        media_score = 0
+        media_status = "FAIL"
+        media_detail = "无图片或视频，无法通过内容评分"
+
+    score += add("media", "媒体 (Ozon官方)", media_status, media_detail, media_score, 45)
+
+    # -------------------------------------------------------------------------
+    # 2. 特性评分 (最高 30 分) - Ozon 官方标准
+    # -------------------------------------------------------------------------
+    # 评分规则 (基于属性填充率):
+    #   - >70% 特性已填写 = 30 分
+    #   - 50%-70% 特性已填写 = 15 分
+    #   - 15%-50% 特性已填写 = 7.5 分
+    #   - <15% 特性已填写 = 0 分
+    #
+    # 注意: 强制性特性不计入评分，因为缺少它们产品无法通过审核
+    # -------------------------------------------------------------------------
+    # 计算总属性数和已填充属性数
+    total_attr_ids = set(required_attr_ids) if required_attr_ids else set()
+    # 从 payload 中获取所有属性 ID
+    payload_attr_ids = set(str(k) for k in payload_attrs.keys() if payload_attrs.get(k) not in (None, "", [], {}))
+
+    # 如果有元数据中的属性列表，使用它
     if description_category_id and type_id:
-        category_type_validation = validate_category_type_pair(description_category_id, type_id)
-    category_ok = bool(category_type_validation.get("valid") and category_type_validation.get("verified"))
-    category_detail = (
-        "description_category_id/type_id 已通过 Ozon 官方类目树校验"
-        if category_ok
-        else (
-            "description_category_id/type_id 未通过 Ozon 官方类目树校验: "
-            f"description_category_id={description_category_id}, type_id={type_id}, "
-            f"error_code={category_type_validation.get('error_code')}"
-        )
-    )
-    score += add(
-        "category_type",
-        "类目与商品类型",
-        "PASS" if category_ok else "FAIL",
-        category_detail,
-        15 if category_ok else 0,
-        15,
-    )
+        from app.services.ozon_category_metadata import get_cached_metadata
+        metadata = get_cached_metadata(description_category_id, type_id)
+        if metadata:
+            # 优先使用 all_attribute_ids，如果没有则合并 required 和 optional
+            all_attr_ids = metadata.get("all_attribute_ids", [])
+            if not all_attr_ids:
+                required_ids = metadata.get("required_attribute_ids", [])
+                optional_ids = metadata.get("optional_attribute_ids", [])
+                all_attr_ids = list(set(required_ids + optional_ids))
+            if all_attr_ids:
+                total_attr_ids = set(str(aid) for aid in all_attr_ids)
 
-    # Required attributes check (max 20) - 检查 payload 中的属性
-    required_filled = [
-        attr_id for attr_id in required_attr_ids
-        if str(attr_id) in payload_attrs and payload_attrs.get(str(attr_id)) not in (None, "", [], {})
-    ]
-    if required_attr_ids:
-        attr_status = "PASS" if len(required_filled) == len(required_attr_ids) else "FAIL"
-        attr_detail = f"必填属性 {len(required_filled)}/{len(required_attr_ids)}"
-        attr_points = 20 if attr_status == "PASS" else max(0, int(20 * len(required_filled) / len(required_attr_ids)))
-    elif category_ok and type_id:
-        # Has category and type_id but no required attributes list
-        # This means metadata hasn't been loaded or this category truly has no required attributes
+    # 如果没有元数据，使用 payload 中的属性数量作为基准
+    if not total_attr_ids:
+        # 估算: 假设至少需要 10 个属性才能达到高质量
+        total_attr_ids = set(str(k) for k in payload_attrs.keys())
+        # 如果少于 5 个属性，添加一些常见的必需属性 ID 作为参考
+        if len(total_attr_ids) < 5:
+            total_attr_ids.update(["estimated_attr_1", "estimated_attr_2", "estimated_attr_3", "estimated_attr_4", "estimated_attr_5"])
+
+    filled_count = len(payload_attr_ids.intersection(total_attr_ids)) if total_attr_ids else 0
+    total_count = len(total_attr_ids) if total_attr_ids else 1
+    fill_rate = filled_count / total_count if total_count > 0 else 0
+
+    if fill_rate > 0.70:
+        attr_score = 30
+        attr_status = "PASS"
+        attr_detail = f"属性填充率 {fill_rate*100:.1f}% ({filled_count}/{total_count})，达到高质量标准"
+    elif fill_rate >= 0.50:
+        attr_score = 15
         attr_status = "WARN"
-        attr_detail = "缺少必填属性清单，请先调用元数据缓存接口或属性自动填充"
-        attr_points = 10  # Partial points - allow progress but flag for improvement
+        attr_detail = f"属性填充率 {fill_rate*100:.1f}% ({filled_count}/{total_count})，建议填充更多属性"
+    elif fill_rate >= 0.15:
+        attr_score = 7.5
+        attr_status = "WARN"
+        attr_detail = f"属性填充率 {fill_rate*100:.1f}% ({filled_count}/{total_count})，需要补充更多属性"
     else:
+        attr_score = 0
         attr_status = "FAIL"
-        attr_detail = "没有可解释的必填属性清单，无法保证任意类目高质量上架"
-        attr_points = 0
-    score += add("required_attrs", "必填属性", attr_status, attr_detail, attr_points, 20)
+        attr_detail = f"属性填充率 {fill_rate*100:.1f}% ({filled_count}/{total_count})，严重不足"
 
-    # Optional attributes check (max 15) - 使用 payload_attrs
-    optional_count = max(0, len([v for v in payload_attrs.values() if v not in (None, "", [], {})]) - len(required_filled))
-    if optional_count >= 10:
-        optional_status, optional_points = "PASS", 15
-    elif optional_count >= 5:
-        optional_status, optional_points = "WARN", 8
+    score += add("attributes", "特性 (Ozon官方)", attr_status, attr_detail, attr_score, 30)
+
+    # -------------------------------------------------------------------------
+    # 3. 描述评分 (最高 25 分) - Ozon 官方标准
+    # -------------------------------------------------------------------------
+    # 评分规则:
+    #   - 101-500 字符 (无 Rich Content) = 25 分
+    #   - 501+ 字符 (无 Rich Content) = 12.5 分 (过长反而分数低)
+    #   - 有 Rich Content = 12.5 分
+    #   - <101 字符且无 Rich Content = 0 分
+    #
+    # 注意: Ozon 官方对描述长度的评分是反直觉的:
+    #   - 短描述 (101-500字符) 反而得分更高
+    #   - 长描述或有 Rich Content 得分反而低
+    # 这可能是因为 Ozon 更看重简洁有效的描述
+    # -------------------------------------------------------------------------
+    has_rich_content = bool(payload.get("rich_content") or "rich" in description.lower() or "<" in description)
+    desc_len = len(description)
+
+    if has_rich_content:
+        desc_score = 12.5
+        desc_status = "WARN"
+        desc_detail = f"描述包含 Rich Content (长度 {desc_len} 字符)，得分 12.5 分"
+    elif desc_len >= 501:
+        desc_score = 12.5
+        desc_status = "WARN"
+        desc_detail = f"描述过长 ({desc_len} 字符)，建议精简到 101-500 字符以获得更高分数"
+    elif desc_len >= 101:
+        desc_score = 25
+        desc_status = "PASS"
+        desc_detail = f"描述长度适中 ({desc_len} 字符)，达到满分标准"
     else:
-        optional_status, optional_points = "WARN", max(0, optional_count)
-    score += add("optional_attrs", "可选属性精细度", optional_status, f"可选属性 {optional_count} 项", optional_points, 15)
+        desc_score = 0
+        desc_status = "FAIL"
+        desc_detail = f"描述过短 ({desc_len} 字符)，需要至少 101 字符"
 
-    # Russian title check (max 12)
-    title_ok = 20 <= len(title) <= 200 and _has_cyrillic(title) and not _has_cjk(title)
-    score += add(
-        "title_ru",
-        "俄文标题",
-        "PASS" if title_ok else "FAIL",
-        "俄文标题长度与语言合格" if title_ok else "标题必须是俄文、20-200 字符且无中文",
-        12 if title_ok else 0,
-        12,
-    )
-
-    # Russian description check (max 12)
-    desc_ok = len(description) >= 500 and _has_cyrillic(description) and not _has_cjk(description)
-    score += add(
-        "description_ru",
-        "俄文描述/Rich 内容",
-        "PASS" if desc_ok else "WARN",
-        "俄文描述达到 500 字符以上" if desc_ok else "俄文描述不足 500 字符或质量不足，会拉低内容评级",
-        12 if desc_ok else 4,
-        12,
-    )
-
-    # Image count check (max 16) - integrate with image compliance guard
-    has_primary = payload.get("primary_image")
-    if len(images) >= 5 and has_primary:
-        image_status = "PASS"
-    elif len(images) >= 3:
-        image_status = "WARN"
-    else:
-        image_status = "FAIL"
-    image_points = 16 if image_status == "PASS" else (9 if image_status == "WARN" else 0)
-    primary_str = "有" if has_primary else "无"
-    score += add("images", "图片数量与主图", image_status, f"图片 {len(images)} 张，主图 {primary_str}", image_points, 16)
+    score += add("description", "描述 (Ozon官方)", desc_status, desc_detail, desc_score, 25)
 
     # Image compliance guard integration
     img_plan, img_report = build_image_prompt_plan(product)
@@ -1220,27 +1318,110 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         "detail": ocr_queue_detail,
     }
 
-    # Logistics check (max 10)
-    dims_ok = all(_positive(payload.get(k)) for k in ("depth", "width", "height", "weight"))
-    score += add(
-        "logistics",
-        "价格/物流/重量尺寸",
-        "PASS" if dims_ok and payload.get("price") else "FAIL",
-        "价格、重量、尺寸完整" if dims_ok and payload.get("price") else "缺少价格、重量或尺寸",
-        10 if dims_ok and payload.get("price") else 0,
-        10,
-    )
+    # =========================================================================
+    # Gate 检查（不计入 Ozon 官方评分，但影响上架资格）
+    # 这些检查是平台自身的质量门槛，不是 Ozon 官方内容评分的一部分
+    # =========================================================================
 
-    # SKU check (max 5)
+    # Gate 1: 类目与商品类型校验
+    category_type_validation = {
+        "valid": False,
+        "verified": False,
+        "error_code": "category_type_pair_missing",
+    }
+    if description_category_id and type_id:
+        category_type_validation = validate_category_type_pair(description_category_id, type_id)
+    category_ok = bool(
+        category_type_validation.get("valid")
+        and category_type_validation.get("verified")
+        and category_type_validation.get("pair_safe_for_import") is True
+    )
+    category_detail = (
+        "类目校验通过"
+        if category_ok
+        else f"类目校验失败: description_category_id={description_category_id}, type_id={type_id}"
+    )
+    category_check = {
+        "code": "category_type_gate",
+        "label": "类目校验 Gate",
+        "status": "PASS" if category_ok else "FAIL",
+        "detail": category_detail,
+        "points": 0,
+    }
+    checks.append(category_check)
+    score_breakdown["category_type_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if category_ok else "FAIL",
+        "detail": category_detail,
+    }
+    if not category_ok:
+        blockers.append(category_detail)
+        recommendations.append("[类目校验] 需要正确的类目和商品类型配对")
+
+    # Gate 2: 俄文标题检查
+    title_ok = 20 <= len(title) <= 200 and _has_cyrillic(title) and not _has_cjk(title)
+    title_check = {
+        "code": "title_gate",
+        "label": "俄文标题 Gate",
+        "status": "PASS" if title_ok else "FAIL",
+        "detail": "俄文标题合格" if title_ok else "标题必须是俄文、20-200字符且无中文",
+        "points": 0,
+    }
+    checks.append(title_check)
+    score_breakdown["title_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if title_ok else "FAIL",
+        "detail": title_check["detail"],
+    }
+    if not title_ok:
+        blockers.append("标题不符合俄文要求")
+        recommendations.append("[标题] 标题必须是俄文、20-200字符且无中文")
+
+    # Gate 3: 物流/价格/尺寸检查
+    dims_ok = all(_positive(payload.get(k)) for k in ("depth", "width", "height", "weight"))
+    logistics_ok = dims_ok and payload.get("price")
+    logistics_check = {
+        "code": "logistics_gate",
+        "label": "物流信息 Gate",
+        "status": "PASS" if logistics_ok else "FAIL",
+        "detail": "价格、重量、尺寸完整" if logistics_ok else "缺少价格、重量或尺寸",
+        "points": 0,
+    }
+    checks.append(logistics_check)
+    score_breakdown["logistics_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if logistics_ok else "FAIL",
+        "detail": logistics_check["detail"],
+    }
+    if not logistics_ok:
+        blockers.append("缺少物流信息")
+        recommendations.append("[物流] 需要完整的价格、重量和尺寸信息")
+
+    # Gate 4: SKU 选择检查
     sku_options = _load_json(product.sku_options, [])
     sku_ok = not sku_options or len(sku_options) == 1 or product.sku_selected_index is not None
-    if sku_ok:
-        sku_detail = "SKU 已唯一或已选择"
-    else:
-        sku_detail = "多 SKU 商品必须先选择要上架的 SKU"
-    score += add("sku", "SKU 选择", "PASS" if sku_ok else "FAIL", sku_detail, 5 if sku_ok else 0, 5)
+    sku_check = {
+        "code": "sku_gate",
+        "label": "SKU 选择 Gate",
+        "status": "PASS" if sku_ok else "FAIL",
+        "detail": "SKU 已唯一或已选择" if sku_ok else "多 SKU 商品必须先选择要上架的 SKU",
+        "points": 0,
+    }
+    checks.append(sku_check)
+    score_breakdown["sku_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if sku_ok else "FAIL",
+        "detail": sku_check["detail"],
+    }
+    if not sku_ok:
+        blockers.append("SKU 未选择")
+        recommendations.append("[SKU] 多 SKU 商品需要先选择要上架的 SKU")
 
-    # Forbidden text check (max 10)
+    # Gate 5: 禁词与平台规则检查
     forbidden_hits = []
     if _has_cjk(all_text):
         forbidden_hits.append("中文残留")
@@ -1250,40 +1431,59 @@ def audit_listing_payload(product: CollectedProduct, payload: dict) -> dict:
         forbidden_hits.append("价格/折扣词")
     if OVERSELL_RE.search(all_text):
         forbidden_hits.append("夸张营销词")
-    forbidden_status = "FAIL" if forbidden_hits else "PASS"
-    score += add(
-        "forbidden_text",
-        "禁词与平台规则",
-        forbidden_status,
-        "、".join(forbidden_hits) if forbidden_hits else "未发现中文、价格、折扣、联系方式或夸张词",
-        10 if not forbidden_hits else 0,
-        10,
-    )
+    forbidden_check = {
+        "code": "forbidden_text_gate",
+        "label": "禁词检查 Gate",
+        "status": "PASS" if not forbidden_hits else "FAIL",
+        "detail": "、".join(forbidden_hits) if forbidden_hits else "未发现禁词",
+        "points": 0,
+    }
+    checks.append(forbidden_check)
+    score_breakdown["forbidden_text_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if not forbidden_hits else "FAIL",
+        "detail": forbidden_check["detail"],
+    }
+    if forbidden_hits:
+        blockers.append(f"发现禁词: {', '.join(forbidden_hits)}")
+        recommendations.append("[禁词] 清理中文、联系方式、价格折扣词或夸张营销词")
 
-    # Stock safety check (max 5)
+    # Gate 6: 库存安全检查（不应在 payload 中包含库存）
     stock_keys = {"stock", "stocks", "warehouse_id", "warehouse"}
     has_stock = any(key in payload for key in stock_keys)
-    if has_stock:
-        stock_detail = "payload 含库存或仓库字段"
-    else:
-        stock_detail = "payload 不包含库存/仓库字段"
-    stock_status = "FAIL" if has_stock else "PASS"
-    stock_pts = 5 if not has_stock else 0
-    score += add("no_stock_mutation", "库存安全", stock_status, stock_detail, stock_pts, 5)
+    stock_check = {
+        "code": "stock_safety_gate",
+        "label": "库存安全 Gate",
+        "status": "PASS" if not has_stock else "FAIL",
+        "detail": "payload 不包含库存字段" if not has_stock else "payload 不应包含库存字段",
+        "points": 0,
+    }
+    checks.append(stock_check)
+    score_breakdown["stock_safety_gate"] = {
+        "earned": 0,
+        "max": 0,
+        "status": "PASS" if not has_stock else "FAIL",
+        "detail": stock_check["detail"],
+    }
 
-    # Cap score at 100
+    # Cap score at 100 (Ozon 官方评分满分 100 分)
     score = max(0, min(100, score))
 
     # Gate summary: all gates must pass for ready_for_high_quality_submit
+    # 这些是平台自身的质量门槛，不是 Ozon 官方内容评分的一部分
     gate_summary = {
         "category_type": category_ok,
-        "required_attrs": attr_status == "PASS",
         "russian_content": title_ok,
-        "images": image_status != "FAIL" and img_compliance_status == "PASS",
-        "logistics": dims_ok and bool(payload.get("price")),
+        "logistics": logistics_ok,
+        "sku": sku_ok,
         "forbidden_text": len(forbidden_hits) == 0,
         "no_stock_mutation": not has_stock,
-        # P1: Add image gate summary entries
+        "media_quality": media_status != "FAIL",
+        "attributes_quality": attr_status != "FAIL",
+        "description_quality": desc_status != "FAIL",
+        # Image gates
+        "image_compliance": img_compliance_status == "PASS",
         "image_package_preview": img_preview_status != "FAIL",
         "detail_image_ocr_queue": ocr_queue_status != "FAIL",
     }

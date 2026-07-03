@@ -32,6 +32,11 @@ from app.services.ozon_api import OzonAPIClient
 PRODUCT_38_OZON_PRODUCT_ID = 5178756010
 PRODUCT_38_OFFER_ID = "PLATFORM-38"
 
+VERSION = "one_click_stock_write_real_transport_v1"
+TRANSPORT_STATUS_LOCKED = "LOCKED"
+EXECUTION_STATUS_BLOCKED = "BLOCKED"
+FINAL_DECISION_BLOCKED = "BLOCKED"
+
 
 def adapt_items_to_stocks(
     payload: dict[str, Any],
@@ -68,6 +73,7 @@ def adapt_items_to_stocks(
 
     # Extract fields
     offer_id = item.get("offer_id")
+    item_product_id = item.get("product_id", product_id)
     stock = item.get("stock")
     warehouse_id = item.get("warehouse_id")
 
@@ -83,7 +89,7 @@ def adapt_items_to_stocks(
         "stocks": [
             {
                 "offer_id": offer_id,
-                "product_id": product_id,
+                "product_id": int(item_product_id),
                 "stock": int(stock),
                 "warehouse_id": int(warehouse_id),
             }
@@ -97,6 +103,7 @@ async def real_ozon_stock_write_transport_async(
     endpoint: str,
     method: str,
     payload: dict[str, Any],
+    real_execution_allowed: bool = False,
 ) -> dict[str, Any]:
     """
     Real Ozon API stock write transport (async).
@@ -137,6 +144,37 @@ async def real_ozon_stock_write_transport_async(
 
     # Adapt payload
     stocks_payload = adapt_items_to_stocks(payload)
+    stock_item = stocks_payload["stocks"][0]
+
+    if not real_execution_allowed:
+        return {
+            "version": VERSION,
+            "transport_status": TRANSPORT_STATUS_LOCKED,
+            "execution_status": EXECUTION_STATUS_BLOCKED,
+            "final_decision": FINAL_DECISION_BLOCKED,
+            "stock_applied": False,
+            "success": False,
+            "status_code": None,
+            "summary": {
+                "endpoint": endpoint,
+                "method": method,
+                "offer_id": stock_item["offer_id"],
+                "product_id": stock_item["product_id"],
+                "stock": stock_item["stock"],
+                "warehouse_id": stock_item["warehouse_id"],
+            },
+            "error": "Real execution not allowed (development-stage lock)",
+            "blocked": True,
+            "ozon_api_called": False,
+            "real_execution_allowed": False,
+            "safety": {
+                "no_ozon_api_call": True,
+                "no_raw_response_persist": True,
+                "no_credentials_print": True,
+                "payload_validated": True,
+                "real_execution_locked": True,
+            },
+        }
 
     # Create Ozon API client
     client = OzonAPIClient()
@@ -147,6 +185,7 @@ async def real_ozon_stock_write_transport_async(
             "status_code": None,
             "summary": None,
             "error": "Ozon API not configured (missing client_id or api_key)",
+            "ozon_api_called": False,
         }
 
     try:
@@ -167,6 +206,7 @@ async def real_ozon_stock_write_transport_async(
                 "warehouse_id": stocks_list[0]["warehouse_id"],
             },
             "error": None,
+            "ozon_api_called": True,
         }
 
     except Exception as e:
@@ -175,6 +215,7 @@ async def real_ozon_stock_write_transport_async(
             "status_code": None,
             "summary": None,
             "error": str(e),
+            "ozon_api_called": True,
         }
 
 
@@ -182,6 +223,7 @@ def real_ozon_stock_write_transport(
     endpoint: str,
     method: str,
     payload: dict[str, Any],
+    real_execution_allowed: bool = False,
 ) -> dict[str, Any]:
     """
     Real Ozon API stock write transport (sync wrapper).
@@ -215,17 +257,23 @@ def real_ozon_stock_write_transport(
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future = executor.submit(
                     asyncio.run,
-                    real_ozon_stock_write_transport_async(endpoint, method, payload)
+                    real_ozon_stock_write_transport_async(
+                        endpoint, method, payload, real_execution_allowed
+                    )
                 )
                 return future.result()
         else:
             return loop.run_until_complete(
-                real_ozon_stock_write_transport_async(endpoint, method, payload)
+                real_ozon_stock_write_transport_async(
+                    endpoint, method, payload, real_execution_allowed
+                )
             )
     except RuntimeError:
         # No event loop, create new one
         return asyncio.run(
-            real_ozon_stock_write_transport_async(endpoint, method, payload)
+            real_ozon_stock_write_transport_async(
+                endpoint, method, payload, real_execution_allowed
+            )
         )
 
 
@@ -269,4 +317,9 @@ def real_ozon_stock_write_transport_safe(
         }
 
     # Call real transport
-    return real_ozon_stock_write_transport(endpoint, method, payload)
+    return real_ozon_stock_write_transport(
+        endpoint,
+        method,
+        payload,
+        real_execution_allowed=True,
+    )

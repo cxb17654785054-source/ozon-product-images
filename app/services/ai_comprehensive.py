@@ -7,12 +7,11 @@ AI 全息商品分析服务
 """
 import json, re, logging, base64, httpx
 from typing import Optional, Dict, Any, List
+from app.config import settings
 from app.services.minimax_client import MiniMaxClient
 
 logger = logging.getLogger("ai_comprehensive")
-MODEL = "MiniMax-M2.7-highspeed"  # 更快的MiniMax模型
-VLM_URL = "http://82.157.105.8:37853/v1/coding_plan/vlm"
-VLM_KEY = "sk-4a9173b18332bdcc579470cca3767c39"
+MODEL = "MiniMax-M3"
 
 PROMPT = """你是一个1688商品数据分析专家。从提供的HTML中提取结构化数据，输出JSON。
 
@@ -101,32 +100,59 @@ async def comprehensive_analysis(
 
 
 async def _analyze_image_vlm(image_url: str) -> Optional[Dict]:
-    """用 MiniMax VLM 分析一张商品图片"""
+    """Analyze one product image with the configured MiniMax vision model."""
     try:
-        # 下载图片
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(image_url)
             if resp.status_code != 200:
                 return None
             img_b64 = base64.b64encode(resp.content).decode()
 
-        # 调用 VLM 端点
+        api_url = settings.minimax_api_url.rstrip("/") + "/chat/completions"
+        api_key = settings.minimax_api_key
+        model = settings.minimax_model or MODEL
+        if not api_key:
+            return None
+
         async with httpx.AsyncClient(timeout=30) as client:
-            vlm_resp = await client.post(VLM_URL, json={
-                "prompt": "仔细分析这张商品图片，提取所有可见信息：商品规格、尺寸、材质、颜色、文字说明等。"
-                          "如果图片中有参数表、尺寸表等文字信息，完整提取。输出JSON格式。",
-                "image_url": f"data:image/jpeg;base64,{img_b64}"
-            }, headers={"Authorization": f"Bearer {VLM_KEY}"})
+            vlm_resp = await client.post(
+                api_url,
+                json={
+                    "model": model,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": (
+                                        "Analyze this product image and extract visible product "
+                                        "specifications, dimensions, material, color, and text. "
+                                        "Return JSON only."
+                                    ),
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"},
+                                },
+                            ],
+                        }
+                    ],
+                    "temperature": 0.1,
+                    "max_tokens": 2048,
+                },
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            )
 
         if vlm_resp.status_code != 200:
             return None
 
         data = vlm_resp.json()
-        content = data.get("content", "")
+        choices = data.get("choices", [])
+        content = choices[0].get("message", {}).get("content", "") if choices else data.get("content", "")
         if not content:
             return None
 
-        # 尝试从内容中解析JSON
         parsed = _parse_json(content)
         if parsed:
             return parsed
@@ -135,7 +161,6 @@ async def _analyze_image_vlm(image_url: str) -> Optional[Dict]:
     except Exception as e:
         logger.warning(f"VLM error for {image_url[:50]}: {e}")
         return None
-
 
 def _merge_image_specs(result: Dict, image_spec: Dict):
     """将图片分析结果合并到主结果中"""
