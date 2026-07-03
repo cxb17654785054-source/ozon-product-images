@@ -31,6 +31,7 @@ from typing import List, Dict, Any, Optional
 from dataclasses import dataclass, field
 
 from app.services.image_download_service import ImageDownloadService
+from app.services.github_image_host_service import GitHubImageHostService
 
 logger = logging.getLogger("services.image_optimization_pipeline")
 
@@ -63,7 +64,8 @@ class ImageOptimizationPipeline:
         download_service: Optional[ImageDownloadService] = None,
         ozon_client: Optional[Any] = None,
         translation_adapter: Optional[Any] = None,
-        ai_gen_service: Optional[Any] = None
+        ai_gen_service: Optional[Any] = None,
+        github_host_service: Optional[GitHubImageHostService] = None
     ):
         """
         初始化图片优化管线
@@ -73,6 +75,7 @@ class ImageOptimizationPipeline:
             ozon_client: Ozon API客户端
             translation_adapter: 翻译适配器（用于详情图翻译）
             ai_gen_service: AI生图服务
+            github_host_service: GitHub图床服务
         """
         self.download_service = download_service or ImageDownloadService()
         self.ozon_client = ozon_client
@@ -83,6 +86,9 @@ class ImageOptimizationPipeline:
         
         # AI生图服务（延迟初始化）
         self._ai_gen_service = ai_gen_service
+        
+        # GitHub图床服务（延迟初始化）
+        self._github_host_service = github_host_service
     
     async def process_product_images(
         self,
@@ -186,16 +192,22 @@ class ImageOptimizationPipeline:
                     ai_main_image=result.ai_generated_main_image
                 )
                 
+                logger.info(f"上传结果: {upload_result}")
+                
                 if upload_result.get("success"):
                     result.ozon_image_urls = upload_result.get("ozon_urls", [])
                     result.steps_completed.append("upload_to_ozon")
                     result.success = True
+                    logger.info(f"✅ 上传成功，Ozon URLs: {len(result.ozon_image_urls)}")
                 else:
-                    result.errors.append(f"上传失败: {upload_result.get('error', 'Unknown')}")
+                    error_msg = upload_result.get("error", "Unknown error")
+                    result.errors.append(f"上传失败: {error_msg}")
                     result.steps_failed.append("upload_to_ozon")
+                    logger.error(f"❌ 上传失败: {error_msg}")
             else:
                 result.warnings.append("上传未执行（dry-run模式）")
                 result.success = True
+                logger.info("Dry-run模式，跳过上传")
             
         except Exception as e:
             logger.error(f"图片优化失败: {e}")
@@ -379,42 +391,102 @@ class ImageOptimizationPipeline:
         translated_images: List[str],
         ai_main_image: Optional[str]
     ) -> Dict[str, Any]:
-        """上传图片到Ozon"""
+        """上传图片到Ozon（通过GitHub图床）"""
         try:
-            # 准备上传的图片URL列表
-            # 优先级：AI生成主图 > 第一张下载图
-            images_to_upload = []
-            
+            # 准备本地图片路径列表
+            # 优先级：AI生成主图 > 翻译图 > 原始下载图
+            local_images = []
+
             if ai_main_image:
-                images_to_upload.append(ai_main_image)
-            
+                local_images.append(ai_main_image)
+
             # 其他图片（最多8张）
-            images_to_upload.extend(translated_images[:8 - len(images_to_upload)])
-            
-            # 调用现有的上传方法
-            upload_result = await self.ozon_client.update_product_images(
-                product_id=product_id,
-                images=images_to_upload
-            )
-            
-            # 解析结果
-            if "images" in upload_result:
-                ozon_urls = [img.get("url") for img in upload_result["images"]]
-                logger.info(f"上传成功: {len(ozon_urls)} 张图片")
-                return {
-                    "success": True,
-                    "ozon_urls": ozon_urls
-                }
-            else:
-                error = upload_result.get("error", "Unknown error")
-                logger.error(f"上传失败: {error}")
+            remaining_slots = 8 - len(local_images)
+            local_images.extend(translated_images[:remaining_slots])
+
+            if not local_images:
+                # 如果没有处理过的图片，使用下载的原图
+                local_images.extend(downloaded_images[:8])
+
+            logger.info(f"准备上传 {len(local_images)} 张图片到Ozon（通过GitHub图床）")
+
+            # 初始化GitHub图床服务
+            if not self._github_host_service:
+                self._github_host_service = GitHubImageHostService()
+
+            # 上传到GitHub并获取公网URL
+            public_urls = []
+            for idx, local_path in enumerate(local_images):
+                image_type = "main" if idx == 0 else f"detail_{idx}"
+
+                upload_result = await self._github_host_service.upload_image(
+                    local_path=local_path,
+                    product_id=product_id,
+                    image_type=image_type
+                )
+
+                if upload_result.success and upload_result.public_url:
+                    public_urls.append(upload_result.public_url)
+                    logger.info(f"✅ 图片{idx+1}上传到GitHub: {upload_result.public_url}")
+                else:
+                    logger.error(f"❌ 图片{idx+1}上传失败: {upload_result.error}")
+
+            if not public_urls:
                 return {
                     "success": False,
-                    "error": error
+                    "error": "所有图片上传到GitHub失败"
                 }
-                
+
+            logger.info(f"✅ 成功上传 {len(public_urls)} 张图片到GitHub")
+            logger.info(f"公网URL列表: {public_urls}")
+
+            # 调用Ozon API上传图片（使用GitHub公网URL）
+            upload_result = await self.ozon_client.update_product_images(
+                product_id=product_id,
+                images=public_urls
+            )
+
+            logger.info(f"Ozon API响应: {upload_result}")
+
+            # 解析结果
+            if "error" in upload_result:
+                error_msg = upload_result.get("error", "Unknown error from Ozon API")
+                logger.error(f"Ozon API返回错误: {error_msg}")
+                return {
+                    "success": False,
+                    "error": error_msg,
+                    "api_response": upload_result,
+                    "github_urls": public_urls
+                }
+
+            if "images" in upload_result or upload_result.get("result"):
+                # 成功标志：有images字段或result字段
+                ozon_urls = []
+
+                if "images" in upload_result:
+                    ozon_urls = [img.get("url") for img in upload_result.get("images", [])]
+
+                logger.info(f"✅ Ozon上传成功: {len(ozon_urls)} 张图片")
+                return {
+                    "success": True,
+                    "ozon_urls": ozon_urls,
+                    "github_urls": public_urls,
+                    "api_response": upload_result
+                }
+            else:
+                # 未知的响应格式
+                logger.error(f"未知的Ozon API响应格式: {upload_result}")
+                return {
+                    "success": False,
+                    "error": "Unknown response format from Ozon API",
+                    "api_response": upload_result,
+                    "github_urls": public_urls
+                }
+
         except Exception as e:
             logger.error(f"上传异常: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
             return {
                 "success": False,
                 "error": str(e)
